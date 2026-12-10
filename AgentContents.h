@@ -7,6 +7,24 @@ inline bool isSourceFile(const QString &name){
     return extension=="py" || extension=="cpp" || extension=="h" || extension=="hpp";
 }
 
+// Characters as a reader counts them: Unicode code points, line breaks included; carriage returns, a byte-order
+// mark and leading or trailing blank space excluded.
+inline qsizetype characters(QString text){
+    text.remove('\r');
+    if(text.startsWith(QChar(0xFEFF)))text.remove(0,1);
+    return text.trimmed().toUcs4().size();
+}
+
+// The text without its first line when that line is a Markdown heading, such as a chapter title.
+inline QString withoutTitle(QString text){
+    text.remove('\r');
+    if(text.startsWith(QChar(0xFEFF)))text.remove(0,1);
+    text=text.trimmed();
+    if(!text.startsWith('#'))return text;
+    const qsizetype end=text.indexOf('\n');
+    return end<0?QString():text.mid(end+1).trimmed();
+}
+
 inline void remember(QJsonObject &snapshot,const QString &actor,bool persistent,
                      const QString &key,const QString &exchange) {
     static const QString session=QUuid::createUuid().toString(QUuid::WithoutBraces);

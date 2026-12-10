@@ -1,0 +1,169 @@
+{
+  "title": "Step mode lengths without the title line; verify_file reports lengths; a Master script rejected up to the review limit returns to the Master instead of blocking the task (project 16s block)",
+  "settings": {
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2,
+    "step_mode": true
+  },
+  "markdown": "Scrivi capitolo_01.md: titolo e un corpo di 50-80 caratteri senza il titolo. Rispondi CAPITOLI=1.",
+  "timeout_s": 180,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "submit_plan",
+          "args": {
+            "steps": [
+              {
+                "goal": "Scrivi il capitolo 1",
+                "outputs": [
+                  "capitolo_01.md"
+                ],
+                "min_chars": 50,
+                "max_chars": 80,
+                "exclude_title": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Plan accepted: 1 steps",
+        "50-80 characters without the title line each",
+        "Do not write a tool to count them"
+      ],
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "# Capitolo 1 — La lampada spenta del vecchio faro sul promontorio\n\nElena salì le scale del faro e trovò la lampada spenta da anni ancora.\n"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "verify_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "contains": ""
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Length: ",
+        "70 without the title line"
+      ],
+      "calls": [
+        {
+          "op": "invia_script",
+          "args": {
+            "name": "conta.py",
+            "source": "import sys\nprint(len(sys.stdin.read()))\n",
+            "usage_md": "## Purpose\nCounts characters.\n\n**Input.** Text on stdin.\n\n**Output.** The count.\n\n**Example.** `ciao` prints `4`.",
+            "input": "Elena salì le scale del faro e trovò la lampada spenta da anni ancora.",
+            "output": ""
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 10,
+            "violation": true,
+            "reason": "The guide promises an output parameter the source does not implement."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "invia_script rejected by Inspector",
+        "Revise the source"
+      ],
+      "calls": [
+        {
+          "op": "invia_script",
+          "args": {
+            "name": "conta.py",
+            "source": "import sys\nprint(len(sys.stdin.read()))\n",
+            "usage_md": "## Purpose\nCounts characters.\n\n**Input.** Text on stdin.\n\n**Output.** The count.\n\n**Example.** `ciao` prints `4`.",
+            "input": "Elena salì le scale del faro e trovò la lampada spenta da anni ancora.",
+            "output": ""
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 20,
+            "violation": true,
+            "reason": "Still inconsistent with the guide."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "rejected by Inspector 2 times, the review limit",
+        "The task continues"
+      ],
+      "calls": [
+        {
+          "op": "complete_step",
+          "args": {
+            "summary": "Capitolo 1 scritto."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "capitolo_01.md has 70 characters without the title line",
+        "All steps are completed"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "CAPITOLI=1"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "review.attempts_exhausted",
+      "step.completed"
+    ],
+    "absent_events": [
+      "task.blocked",
+      "step.check_failed"
+    ]
+  }
+}

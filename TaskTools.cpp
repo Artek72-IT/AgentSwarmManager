@@ -1790,7 +1790,15 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             check="HTML markup present. Browser behavior was not tested";
         }
         if(ok && !expected.isEmpty())check+=". Expected snippet found";
-        finish(ok,(ok?"Check passed: ":"Check failed: ")+check+".");return;
+        QString length;
+        if(!binary){
+            // Lets an agent check a length requirement without writing a counting tool.
+            const qsizetype all=AgentContents::characters(value),body=AgentContents::characters(AgentContents::withoutTitle(value));
+            length=QString("\nLength: %1 characters").arg(all);
+            if(body!=all)length+=QString(", %1 without the title line").arg(body);
+            length+=" (Unicode characters, line breaks included).";
+        }
+        finish(ok,(ok?"Check passed: ":"Check failed: ")+check+"."+length);return;
     }
     if(indexRead || action=="list_tools" || action=="tool_guide" || action=="run_tool"){
         const auto catalog=testedTools();

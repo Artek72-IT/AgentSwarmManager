@@ -22,13 +22,6 @@ bool binaryOutput(const QString &name){
     return binary.contains(QFileInfo(name).suffix().toLower());
 }
 
-// Characters as a reader counts them: Unicode code points, line breaks included, carriage returns and
-// leading or trailing blank space excluded.
-qsizetype characters(QString text){
-    text.remove('\r');
-    return text.trimmed().toUcs4().size();
-}
-
 QString shortened(const QString &text,qsizetype length){
     return text.size()>length?text.left(length-1)+QChar(0x2026):text;
 }
@@ -46,10 +39,12 @@ QStringList names(const QJsonValue &value){
 
 QString lengthRule(const QJsonObject &step){
     const qint64 minimum=step.value("min_chars").toInteger(),maximum=step.value("max_chars").toInteger();
-    if(minimum && maximum)return QString("%1-%2 characters").arg(minimum).arg(maximum);
-    if(minimum)return QString("at least %1 characters").arg(minimum);
-    if(maximum)return QString("at most %1 characters").arg(maximum);
-    return {};
+    QString rule;
+    if(minimum && maximum)rule=QString("%1-%2 characters").arg(minimum).arg(maximum);
+    else if(minimum)rule=QString("at least %1 characters").arg(minimum);
+    else if(maximum)rule=QString("at most %1 characters").arg(maximum);
+    if(!rule.isEmpty() && step.value("exclude_title").toBool())rule+=" without the title line";
+    return rule;
 }
 
 // Validates the steps of submit_plan or revise_plan and returns them in the stored form.
@@ -57,8 +52,8 @@ bool parseSteps(const QJsonValue &value,qsizetype room,QJsonArray &steps,QString
     const auto input=value.toArray();
     if(!value.isArray() || input.isEmpty()){error="steps must be a nonempty list of step objects.";return false;}
     if(input.size()>room){error=QString("Use at most %1 steps.").arg(room);return false;}
-    static const QSet<QString> fields{"goal","inputs","outputs","min_chars","max_chars","tool","check"};
-    const QString accepted="Accepted fields: goal, inputs, outputs, min_chars, max_chars, tool, check.";
+    static const QSet<QString> fields{"goal","inputs","outputs","min_chars","max_chars","exclude_title","tool","check"};
+    const QString accepted="Accepted fields: goal, inputs, outputs, min_chars, max_chars, exclude_title, tool, check.";
     for(qsizetype i=0;i<input.size();++i){
         const QString where=QString("Step %1 of the list: ").arg(i+1);
         if(!input.at(i).isObject()){error=where+"use an object. "+accepted;return false;}
@@ -100,6 +95,13 @@ bool parseSteps(const QJsonValue &value,qsizetype room,QJsonArray &steps,QString
                 if(binaryOutput(output)){error=where+"min_chars and max_chars apply to text outputs, not "+output+".";return false;}
             if(hasMinimum)stored["min_chars"]=minimum;
             if(hasMaximum)stored["max_chars"]=maximum;
+        }
+        if(step.contains("exclude_title")){
+            if(!step.value("exclude_title").isBool()){error=where+"exclude_title must be true or false.";return false;}
+            if(step.value("exclude_title").toBool()){
+                if(!hasMinimum && !hasMaximum){error=where+"exclude_title applies to min_chars and max_chars.";return false;}
+                stored["exclude_title"]=true;
+            }
         }
         if(step.contains("tool")){
             const QString tool=step.value("tool").toString().trimmed();
@@ -154,7 +156,9 @@ QString ProjectPanel::stepPlanContext(const QHash<QString,QString> &commands) co
             "This task runs one step at a time. Read what you need, then send the whole plan with "+
             operationName(commands,"submit_plan")+": 1-20 steps in order. Each step has a goal and, where they apply, "
             "inputs (files the step reads), outputs (plain TaskFiles names the step writes), min_chars and max_chars "
-            "(the length of each output), tool (an approved tool the step delivers) and check (what you verify yourself). "
+            "(the length of each output in characters; with exclude_title=true the first line is not counted when it is a "
+            "Markdown heading), tool (an approved tool the step delivers) and check (what you verify yourself). "
+            "The Manager measures lengths: no counting tool is needed. "
             "Give each step a result the Manager can check: an output file or an approved tool. "
             "Operations that write, run, delegate or finish are accepted after the plan.";
     const qsizetype current=plan.value("current").toInteger(-1);
@@ -189,6 +193,9 @@ QString ProjectPanel::stepPlanContext(const QHash<QString,QString> &commands) co
         }
         if(step.contains("tool"))criteria.append("approved tool available: "+step.value("tool").toString());
         if(!criteria.isEmpty())text+="Checked by the Manager at complete_step: "+criteria.join("; ")+".\n";
+        if(!lengthRule(step).isEmpty())
+            text+="The Manager counts the characters itself and a failed check reports the count; "+
+                operationName(commands,"verify_file")+" also reports them. Do not write a tool to count them.\n";
         if(step.contains("check"))text+="Your own check: "+step.value("check").toString()+"\n";
         const int attempts=step.value("attempts").toInt();
         if(attempts)text+=QString("Failed checks for this step: %1 of %2.\n").arg(attempts).arg(maxStepChecks);
@@ -266,8 +273,10 @@ void ProjectPanel::stepTool(const QString &action,const QString &actor,const QSt
         if(!minimum && !maximum){passed.append(actual+" written");continue;}
         QFile file(info.absoluteFilePath());
         if(info.size()>maxCheckedBytes || !file.open(QIODevice::ReadOnly)){failures.append(actual+" could not be read");continue;}
-        const qsizetype count=characters(QString::fromUtf8(file.readAll()));
-        const QString measured=QString("%1 has %2 characters").arg(actual).arg(count);
+        const QString content=QString::fromUtf8(file.readAll());
+        const bool body=open.value("exclude_title").toBool();
+        const qsizetype count=AgentContents::characters(body?AgentContents::withoutTitle(content):content);
+        const QString measured=QString("%1 has %2 characters%3").arg(actual).arg(count).arg(body?" without the title line":"");
         if((minimum && count<minimum) || (maximum && count>maximum))failures.append(measured+", required "+lengthRule(open));
         else passed.append(measured);
     }

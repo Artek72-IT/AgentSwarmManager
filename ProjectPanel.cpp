@@ -1358,6 +1358,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                     {"outputs",QJsonObject{{"type","array"},{"maxItems",8},{"items",stringType},
                         {"description","Plain TaskFiles names the step writes, for example capitolo_01.md. The Manager checks that they were written in this task."}}},
                     {"min_chars",length},{"max_chars",length},
+                    {"exclude_title",QJsonObject{{"type","boolean"},
+                        {"description","true to measure min_chars and max_chars without a first line that is a Markdown heading, such as a chapter title."}}},
                     {"tool",QJsonObject{{"type","string"},{"description","An approved tool the step delivers, for example assembla.py."}}},
                     {"check",QJsonObject{{"type","string"},{"maxLength",300},{"description","What you verify yourself before complete_step."}}}}}};
             const QJsonObject list{{"type","array"},{"minItems",1},{"maxItems",20},{"items",step}};
@@ -1442,7 +1444,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                                    {"mode",QJsonObject{{"type","string"},{"enum",QJsonArray{"literal","terms"}}}}}));
         tools.append(functionTool("apply_patch","Edit a task text file. before must occur exactly once and is replaced by after. Use an empty after to remove it.",
                                   {{"name",stringType},{"before",stringType},{"after",stringType}}));
-        tools.append(functionTool("verify_file","Check the structure of the current version of a project file. For text files, contains can be a snippet or empty. For PDF, DOCX and ODT, leave contains empty. HTML is checked without running the page.",
+        tools.append(functionTool("verify_file","Check the structure of the current version of a project file. For text files, contains can be a snippet or empty. For PDF, DOCX and ODT, leave contains empty. HTML is checked without running the page. Text files also report their length in characters, with and without a title line.",
                                   {{"name",stringType},{"contains",stringType}}));
         tools.append(functionTool("verify_html","Check the structure of an .html or .htm file. Use a name from list_files. Set expected_text to text in the static body or leave it empty. JavaScript is not run.",
                                   {{"name",stringType},{"expected_text",stringType}}));
@@ -3073,7 +3075,17 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                             const int refusals=snapshot["reviewRefusals"].toInt()+1;
                             snapshot["reviewRefusals"]=refusals;
                             if(refusals>=snapshot["reviewLimit"].toInt(2)){
-                                blockTask(reviewAuthor,reviewRun,"Source review attempts exhausted | "+reason);return;
+                                // The script was the Master's own means to an end: the task goes on, and the Master's
+                                // attempt limit, not the review limit, decides when it has to stop.
+                                snapshot["reviewRefusals"]=0;
+                                snapshot["restartGoal"]=true;
+                                timeline("review.attempts_exhausted",actor,id,{{"source_run",reviewRun},{"recipient",reviewAuthor}});
+                                dispatch(reviewAuthor,launch.value("context").toString()+
+                                    QString("\n[Manager result] invia_script rejected by Inspector %1 times, the review limit. "
+                                            "The script was not run | ").arg(refusals)+reason+
+                                    "\nThe task continues and your next operation starts a new attempt. "
+                                    "Reach the result without this script, or submit a simpler one.");
+                                return;
                             }
                             dispatch(reviewAuthor,launch.value("context").toString()+
                                 "\n[Manager result] invia_script rejected by Inspector | "+reason+
