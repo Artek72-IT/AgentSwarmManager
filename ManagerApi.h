@@ -28,6 +28,9 @@ private:
     bool handleTestingRequest(const QByteArray &method,const QByteArray &path,const QByteArray &body,
                               bool projectOpen,bool scoped,bool loopback,const RequestReply &send);
     QJsonObject executeQueuedCommand(const QString &id,const QJsonObject &command);
+    // Task options of the open project, as shown and edited in the dashboard Settings tab.
+    QJsonObject webOptions() const;
+    bool applyWebOptions(const QJsonObject &options,QString &error);
     ProjectPanel &project;
     std::unique_ptr<QTcpServer> listener;
     std::unique_ptr<ManagerCommandQueue> commandQueue;

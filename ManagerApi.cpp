@@ -350,7 +350,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             (path=="/api/v1/projects" || path=="/api/v1/projects/open" || path=="/api/v1/projects/close" ||
              path=="/api/v1/tasks" || path==managerMcpCreatePath)) ||
             (method=="PUT" && (path=="/api/v1/agents" || path=="/api/v1/credentials/deepseek" ||
-             (dashboardLocal && (path=="/api/v1/web/credential" || path=="/api/v1/web/budget"))));
+             (dashboardLocal && (path=="/api/v1/web/credential" || path=="/api/v1/web/budget" || path=="/api/v1/web/options"))));
         const auto lengthHeader=headers.value("content-length","0");
         bool validLength=false;
         const auto length=lengthHeader.toULongLong(&validLength);
@@ -394,7 +394,9 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             if(method=="GET" && path=="/api/v1/web/tasks"){
                 QSqlQuery rows(project.db);
                 if(!project.sql("SELECT jobs.id,jobs.state,api_test_runs.task_id IS NOT NULL,"
-                                "(SELECT MIN(utc) FROM task_events WHERE task_id=jobs.id) "
+                                "(SELECT MIN(utc) FROM task_events WHERE task_id=jobs.id),jobs.actor,"
+                                "(SELECT COALESCE(SUM(used),0) FROM runs WHERE task_id=jobs.id),"
+                                "(SELECT MAX(elapsed_ms) FROM task_events WHERE task_id=jobs.id) "
                                 "FROM jobs LEFT JOIN api_test_runs ON api_test_runs.task_id=jobs.id "
                                 "ORDER BY jobs.rowid DESC LIMIT 50",{},&rows)){
                     reject(*socket,{500,"Error"},"Elenco dei task non disponibile.");return;
@@ -404,7 +406,8 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                     const QString id=rows.value(0).toString();
                     const auto worker=project.active.value(id);
                     tasks.append(QJsonObject{{"id",id},{"origin",rows.value(2).toBool()?"api":"manager"},
-                        {"started_utc",rows.value(3).toString()},
+                        {"started_utc",rows.value(3).toString()},{"role",rows.value(4).toString()},
+                        {"tokens",rows.value(5).toLongLong()},{"elapsed_ms",rows.value(6).toLongLong()},
                         {"state",worker && worker->pausedRequest?"paused":project.displayTaskState(rows.value(1).toString()).toLower()}});
                 }
                 send({200,"OK"},{{"tasks",tasks}});
@@ -427,14 +430,95 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                     const auto detail=QJsonDocument::fromJson(rows.value(4).toByteArray()).object();
                     QJsonObject shown;
                     for(const auto key:{"action","file","recipient","model","ok","reason","attempt","executed","deferred",
-                                        "duration_ms","total_tokens","summary","stage","fallback"})
+                                        "duration_ms","total_tokens","output_tokens","cached_input_tokens","finish_reason",
+                                        "summary","stage","fallback","toolName"})
                         if(detail.contains(key))shown[key]=detail.value(key).isString()?
                             QJsonValue(detail.value(key).toString().left(300)):detail.value(key);
                     events.prepend(QJsonObject{{"seq",rows.value(0).toLongLong()},{"elapsed_ms",rows.value(1).toLongLong()},
                         {"type",rows.value(2).toString()},{"actor",rows.value(3).toString()},{"detail",shown}});
                 }
                 task["events"]=events;
+                // Model requests of this task by agent and model, and the task's own token budget.
+                if(!project.sql("SELECT agent,provider,model,COUNT(*),COALESCE(SUM(used),0) FROM runs WHERE task_id=? "
+                                "GROUP BY agent,provider,model ORDER BY SUM(used) DESC",{id},&rows)){
+                    reject(*socket,{500,"Error"},"Consumi del task non disponibili.");return;
+                }
+                QJsonArray usage;
+                while(rows.next())usage.append(QJsonObject{{"agent",rows.value(0).toString()},
+                    {"provider",project.displayProvider(rows.value(1).toString())},{"model",rows.value(2).toString()},
+                    {"requests",rows.value(3).toLongLong()},{"tokens",rows.value(4).toLongLong()}});
+                task["usage"]=usage;
+                if(!project.sql("SELECT budget FROM job_budgets WHERE task_id=?",{id},&rows)){
+                    reject(*socket,{500,"Error"},"Budget del task non disponibile.");return;
+                }
+                if(rows.next())task["token_budget"]=rows.value(0).toLongLong();
                 send({200,"OK"},task);
+                return;
+            }
+            if(method=="GET" && path=="/api/v1/web/overview"){
+                QJsonObject out;
+                QSqlQuery rows(project.db);
+                QJsonObject states;
+                if(!project.sql("SELECT state,COUNT(*) FROM jobs GROUP BY state",{},&rows)){
+                    reject(*socket,{500,"Error"},"Riepilogo dei task non disponibile.");return;
+                }
+                while(rows.next())states[project.displayTaskState(rows.value(0).toString()).toLower()]=rows.value(1).toLongLong();
+                int paused=0;
+                for(const auto *worker:std::as_const(project.active))if(worker && worker->pausedRequest)++paused;
+                out["tasks"]=QJsonObject{{"by_state",states},{"active",int(project.active.size())},{"paused",paused},
+                    {"slots",project.slotLimit->value()}};
+                QJsonArray providers,agents;
+                if(!project.sql("SELECT provider,COUNT(*),COALESCE(SUM(used),0),SUM(CASE WHEN used IS NULL THEN 1 ELSE 0 END) "
+                                "FROM runs GROUP BY provider ORDER BY SUM(used) DESC",{},&rows)){
+                    reject(*socket,{500,"Error"},"Consumi non disponibili.");return;
+                }
+                while(rows.next())providers.append(QJsonObject{{"provider",project.displayProvider(rows.value(0).toString())},
+                    {"local",rows.value(0).toString()=="Locale"},{"requests",rows.value(1).toLongLong()},
+                    {"tokens",rows.value(2).toLongLong()},{"without_usage",rows.value(3).toLongLong()}});
+                if(!project.sql("SELECT agent,COUNT(*),COALESCE(SUM(used),0),"
+                                "COALESCE(SUM(CASE WHEN provider!='Locale' THEN used END),0) "
+                                "FROM runs GROUP BY agent ORDER BY SUM(used) DESC",{},&rows)){
+                    reject(*socket,{500,"Error"},"Consumi per agente non disponibili.");return;
+                }
+                while(rows.next())agents.append(QJsonObject{{"agent",rows.value(0).toString()},{"requests",rows.value(1).toLongLong()},
+                    {"tokens",rows.value(2).toLongLong()},{"cloud_tokens",rows.value(3).toLongLong()}});
+                out["usage"]=QJsonObject{{"providers",providers},{"agents",agents}};
+                if(!project.sql("SELECT COALESCE((SELECT ceiling FROM project_token_limit WHERE id=1),0),"
+                                "(SELECT COALESCE(SUM(used),0) FROM runs WHERE provider!='Locale')",{},&rows) || !rows.next()){
+                    reject(*socket,{500,"Error"},"Budget non disponibile.");return;
+                }
+                out["budget"]=QJsonObject{{"ceiling",rows.value(0).toLongLong()},{"cloud_used",rows.value(1).toLongLong()},
+                    {"task_budget",project.budget->value()}};
+                // Provider figures the Manager already polls: DeepSeek balance, OpenAI usage and costs, rate-limit headroom.
+                QJsonArray credit;
+                for(auto it=project.providerTokenStatus.cbegin();it!=project.providerTokenStatus.cend();++it){
+                    const QString text=it.value();
+                    const auto split=text.indexOf(" · ");
+                    credit.append(QJsonObject{{"label",it.key()},{"value",split<0?text:text.mid(split+3)}});
+                }
+                out["credit"]=credit;
+                const auto decision=project.decisionConfiguration();
+                out["services"]=QJsonObject{
+                    {"local_model",QJsonObject{{"running",project.localServer && project.localServer->state()==QProcess::Running},
+                                               {"port",project.port->value()}}},
+                    {"decision_model",QJsonObject{{"mode",decision.value("mode")},{"port",decision.value("port")},
+                                                  {"running",project.decisionServer && project.decisionServer->state()==QProcess::Running}}},
+                    {"document_import",bool(project.documentImport)},
+                    {"documents_status",project.projectDocumentsStatus->text()},
+                    {"local_only",project.localOnly->isChecked()}};
+                send({200,"OK"},out);
+                return;
+            }
+            if(method=="GET" && path=="/api/v1/web/options"){
+                send({200,"OK"},webOptions());
+                return;
+            }
+            if(method=="POST" && path=="/api/v1/web/documents/index"){
+                if(project.documentImport || !project.active.isEmpty()){
+                    reject(*socket,{409,"Conflict"},"Attendi la fine dei task e delle importazioni in corso.");return;
+                }
+                project.readProjectDocuments();
+                send({200,"OK"},{{"status",project.projectDocumentsStatus->text()}});
                 return;
             }
             if(method=="GET" && path=="/api/v1/web/settings"){
@@ -454,6 +538,11 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             }
             const auto data=QJsonDocument::fromJson(body).object();
             if(method=="PUT" && data.value("project").toString()==QFileInfo(QFileInfo(project.db.databaseName()).absolutePath()).fileName()){
+                if(path=="/api/v1/web/options"){
+                    QString error;
+                    if(!applyWebOptions(data.value("options").toObject(),error)){reject(*socket,{409,"Conflict"},error);return;}
+                    send({200,"OK"},webOptions());return;
+                }
                 if(path=="/api/v1/web/budget"){
                     const qint64 limit=data.value("ceiling").toInteger(-1);
                     if(limit<0 || limit>9007199254740991LL){reject(*socket,{400,"Bad Request"},"Limite token non valido.");return;}
@@ -517,6 +606,52 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
     };
     connect(socket,&QTcpSocket::readyRead,socket,read);
     if(socket->bytesAvailable())QMetaObject::invokeMethod(socket,"readyRead",Qt::QueuedConnection);
+}
+
+// The dashboard edits the same widgets as the Manager window, then saves them through ProjectPanel::save(),
+// so the window, the database and the next queued task all see one set of values.
+QJsonObject ManagerApi::webOptions() const{
+    const auto spin=[](const QSpinBox *box){
+        return QJsonObject{{"value",box->value()},{"min",box->minimum()},{"max",box->maximum()}};
+    };
+    return {{"coder",project.enableCoder->isChecked()},{"inspector",project.enableInspector->isChecked()},
+            {"pause_requests",project.pauseManagerRequests->isChecked()},{"local_only",project.localOnly->isChecked()},
+            {"condenser",project.useCondenser->isChecked()},{"markdown_memory",project.useMarkdownMemory->isChecked()},
+            {"tool_agent",project.useToolAgent->isChecked()},
+            {"task_budget",spin(project.budget)},{"review_threshold",spin(project.reviewThreshold)},
+            {"review_limit",spin(project.reviewLimit)},{"master_limit",spin(project.masterLimit)},
+            {"slots",spin(project.slotLimit)}};
+}
+
+bool ManagerApi::applyWebOptions(const QJsonObject &options,QString &error){
+    if(options.isEmpty()){error="Nessuna impostazione ricevuta.";return false;}
+    if(project.md->document()->isModified()){
+        error="Il Markdown dell'agente ha modifiche non salvate nella finestra del Manager: salvale o annullale prima.";
+        return false;
+    }
+    const QHash<QString,QCheckBox*> checks{{"coder",project.enableCoder},{"inspector",project.enableInspector},
+        {"pause_requests",project.pauseManagerRequests},{"local_only",project.localOnly},{"condenser",project.useCondenser},
+        {"markdown_memory",project.useMarkdownMemory},{"tool_agent",project.useToolAgent}};
+    const QHash<QString,QSpinBox*> spins{{"task_budget",project.budget},{"review_threshold",project.reviewThreshold},
+        {"review_limit",project.reviewLimit},{"master_limit",project.masterLimit},{"slots",project.slotLimit}};
+    // Validate everything first, then apply: a rejected request changes nothing.
+    for(auto it=options.cbegin();it!=options.cend();++it){
+        if(checks.contains(it.key())){
+            if(!it.value().isBool()){error="Valore non valido per "+it.key()+".";return false;}
+        }else if(auto *box=spins.value(it.key())){
+            const qint64 value=it.value().toInteger(std::numeric_limits<qint64>::min());
+            if(!it.value().isDouble() || value<box->minimum() || value>box->maximum()){
+                error=QString("%1 deve essere tra %2 e %3.").arg(it.key()).arg(box->minimum()).arg(box->maximum());
+                return false;
+            }
+        }else{error="Impostazione sconosciuta: "+it.key()+".";return false;}
+    }
+    for(auto it=options.cbegin();it!=options.cend();++it){
+        if(auto *box=checks.value(it.key()))box->setChecked(it.value().toBool());
+        else spins.value(it.key())->setValue(int(it.value().toInteger()));
+    }
+    if(!project.save()){error="Salvataggio delle impostazioni non riuscito: controlla il log del Manager.";return false;}
+    return true;
 }
 
 void ManagerApi::handleScopedRequest(const QByteArray &method,const QByteArray &path,const QByteArray &body,

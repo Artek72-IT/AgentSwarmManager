@@ -122,6 +122,19 @@ L'interfaccia HTTP di Manager opera sotto `/api/v1` e richiede un bearer token. 
 
 L'API amministrativa gestisce progetti, profili, task, autorizzazione di comandi in pausa e OCR. Il ponte `ManagerMcpBridge.exe` espone via STDIO la creazione di esperimenti e quattro operazioni sui task. Il token del ponte si configura via `ASM_MANAGER_MCP_TOKEN`. Manager consente i task nei progetti sotto `Progetti/McpExperiments` e nel progetto storico `12-TestDeepSeekFlash`.
 
+### Dashboard web
+
+Apri nel browser l'indirizzo dell'API, per esempio `http://127.0.0.1:52000/`, e incolla il token copiato da **Manager API**. La pagina è servita dal Manager solo in loopback, sotto una CSP che vieta script e stili inline e risorse esterne. Gli endpoint `/api/v1/web/*` rispondono solo a questa pagina locale e al progetto aperto. La pagina ha quattro schede, con tema chiaro, scuro o di sistema:
+
+| Scheda | Contenuto |
+|---|---|
+| Panoramica | Task attivi, in coda, completati e con problemi; token cloud rispetto al limite del progetto; saldo e consumi dei provider letti dal Manager; stato di modello locale, d1-3B, import documenti e modalità solo locale; token per agente e per provider, con vista a tabella; task recenti. |
+| Task | Nuovo incarico, elenco filtrabile e monitor del task: diagramma animato degli agenti, con l'agente attivo che pulsa e le richieste che passano dal Manager; fasi; attività nel tempo per agente; token cumulati; consumi per agente e modello; budget del task; risultato, verifiche e cronologia filtrabile. Comandi per approvare un'operazione in pausa e per annullare il task. |
+| Avanzamento | Stato attuale e aggiornamenti di `ProjectDocuments/AVANZAMENTO.md`, con ricerca e collegamento al task di ogni voce. |
+| Impostazioni | Opzioni dei nuovi task: Coder, Inspector, approvazione delle operazioni, solo locale, CondenserAgent, memoria, ToolAgent, budget, slot, tentativi e soglie di revisione. Profili agente, chiavi API, limite cumulativo dei token cloud, aggiornamento dell'indice documenti. |
+
+Le opzioni salvate dalla pagina modificano gli stessi controlli della finestra e passano dallo stesso salvataggio. Il Manager rifiuta la modifica se il Markdown dell'agente ha cambiamenti non salvati nella finestra. Conversione di PDF e Word, OCR e aggiornamento della Wiki restano nella finestra, perché aprono finestre di dialogo.
+
 ### Avviare il ponte MCP
 
 In **Manager API** abilita l'ascolto su `127.0.0.1:9090` e usa **Copy MCP test token**. Configura nel client MCP il trasporto **STDIO** e il comando `C:\AgentSwarmManager1.0\build\ManagerMcpBridge.exe`. Assegna il token di collaudo a `ASM_MANAGER_MCP_TOKEN` nell'ambiente del processo avviato dal client. Se usi `enabled_tools`, aggiungi `create_project` e ricarica il ponte.
