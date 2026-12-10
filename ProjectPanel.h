@@ -269,6 +269,7 @@ private:
     void cancelJob();
     void cancelJobById(const QString &id);
     void resumeJob();
+    bool resumeJobById(const QString &id);
     bool storeJob(QString id,QString &text,bool write);
     bool protectedFile(QString id,QString path,QString &text,bool write);
     bool checkpoint(QString phase,QString actor,QString payload);

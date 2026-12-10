@@ -353,8 +353,16 @@ void ProjectPanel::resumeJob(){
     if(!sql("SELECT state FROM jobs WHERE id=?",{id},&row) || !row.next() || row.value(0)!="interrotto")return;
     row.finish();
     if(QMessageBox::question(this,"Resume task","Repeat the interrupted step? An API request may already have been charged.",QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
-    if(sql("UPDATE jobs SET state='in coda' WHERE id=? AND state='interrotto'",{id})){
-        log("Resume authorized | "+id);updateJobs();pump();
-    }
+    resumeJobById(id);
+}
+
+// Requeue an interrupted task from its last checkpoint. The caller has already asked for confirmation.
+bool ProjectPanel::resumeJobById(const QString &id){
+    QSqlQuery changed(db);
+    if(!sql("UPDATE jobs SET state='in coda' WHERE id=? AND state='interrotto'",{id},&changed) || changed.numRowsAffected()!=1)
+        return false;
+    changed.finish();
+    log("Resume authorized | "+id);updateJobs();pump();
+    return true;
 }
 

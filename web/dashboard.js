@@ -244,6 +244,9 @@ function resetProject() {
   S.selected = ''; S.task = null; S.pending = null; S.seenSeq = 0; S.seenTask = ''; S.spans.clear(); S.drawnTokens = '';
   S.lastOverview = S.lastProgress = 0; settingsLoaded = '';
   $('events').replaceChildren(); $('pState').textContent = ''; $('pHistory').replaceChildren();
+  // The assignment form belongs to the open project: never carry text over from another project.
+  $('markdown').value = ''; $('expected').value = ''; $('routing').value = '';
+  form.dirty = false; form.loadedFor = ''; $('assignmentSource').hidden = true;
 }
 
 /* ---------- overview ---------- */
@@ -335,7 +338,7 @@ function taskItem(task) {
   if (task.tokens) meta.push(compact(task.tokens) + ' token');
   button.append(title, statusBadge(make('span'), task.state), make('span', 'meta', meta.filter(Boolean).join(' · ')));
   button.setAttribute('aria-current', String(task.id === S.selected));
-  button.onclick = () => { S.selected = task.id; setTab('tasks'); };
+  button.onclick = () => openTask(task.id);
   return button;
 }
 function renderTaskLists() {
@@ -350,19 +353,92 @@ function renderTaskLists() {
 $('taskFilter').onchange = e => { S.taskFilter = e.target.value; renderTaskLists(); };
 
 /* ---------- task monitor ---------- */
+function openTask(id) {
+  S.selected = id;
+  setTab('tasks');
+  fillFromTask(id, true);
+}
+
+// The assignment form shows the assignment of the task you open, read from the task itself, so it always belongs to
+// the open project and to that task. Text typed by the user is never replaced without asking.
+const form = {dirty: false, loadedFor: ''};
+$('markdown').oninput = $('expected').oninput = () => { form.dirty = true; };
+$('clearAssignment').onclick = () => {
+  $('markdown').value = ''; $('expected').value = ''; $('routing').value = '';
+  form.dirty = false; $('assignmentSource').hidden = true; $('markdown').focus();
+};
+async function fillFromTask(id, explicit) {
+  if (!id || form.loadedFor === id) return;
+  if (form.dirty && $('markdown').value.trim() &&
+      (!explicit || !confirm('Sostituire il testo che hai scritto con l\'incarico del task ' + id.slice(0, 8) + '?'))) return;
+  form.loadedFor = id;
+  const folder = S.folder, note = $('assignmentSource');
+  try {
+    const a = await request('/web/tasks/' + id + '/assignment');
+    if (S.selected !== id || S.folder !== folder) return;
+    note.hidden = false;
+    if (!a.markdown) {
+      note.firstElementChild.textContent = a.role === 'AgentWiki' ? `Il task ${id.slice(0, 8)} è un aggiornamento della Wiki: non ha un incarico in Markdown.`
+        : `Il task ${id.slice(0, 8)} non ha un incarico in Markdown.`;
+      return;
+    }
+    $('markdown').value = a.markdown;
+    $('expected').value = a.expected || '';
+    $('routing').value = a.routing_mode || '';
+    form.dirty = false;
+    note.firstElementChild.textContent = `Incarico del task ${id.slice(0, 8)}${a.source === 'master' ? ' (dal Markdown di AgentMaster)' : ''}. Modificalo se serve e premi Esegui per avviare un nuovo task.`;
+  } catch (e) {
+    if (S.selected === id) { note.hidden = false; note.firstElementChild.textContent = `Incarico del task ${id.slice(0, 8)} non disponibile: ${e.message}`; }
+  }
+}
+
+// Final outcome of the task, with the actions that make sense from there.
+const OUTCOMES = {
+  completed: ['good', '✓', 'Task completato'], failed: ['critical', '✕', 'Task fallito'], blocked: ['serious', '▲', 'Task bloccato'],
+  interrupted: ['serious', '↻', 'Task interrotto'], canceled: ['neutral', '⊘', 'Task annullato'], cancelled: ['neutral', '⊘', 'Task annullato'],
+  paused: ['warning', '⏸', 'In attesa della tua approvazione']
+};
+function renderOutcome(task, state, elapsed, used, finishedNow) {
+  const box = $('outcome'), o = OUTCOMES[state];
+  box.hidden = !o;
+  if (!o) { box.classList.remove('pop'); return; }
+  const [tone, icon, title] = o;
+  box.className = 'outcome ' + tone + (finishedNow && !reduceMotion ? ' pop' : '');
+  box.querySelector('.outcome-icon').textContent = icon;
+  box.querySelector('strong').textContent = title;
+  let text = task.summary || task.reason || '';
+  if (state === 'interrupted') text = 'Il Manager si è fermato prima della fine. Puoi riprenderlo dall\'ultimo passo salvato oppure riavviarlo da capo.';
+  if (state === 'paused') text = 'Il Manager attende la tua approvazione prima di eseguire la prossima operazione. Usa "Approva e continua".';
+  box.querySelector('p').textContent = text;
+  const verdict = task.verdict === 'passed' ? 'verifica superata' : task.verdict === 'failed' ? 'verifica fallita' : '';
+  box.querySelector('.outcome-meta').textContent = [seconds(elapsed), int(used) + ' token', verdict].filter(v => v && v !== '—').join(' · ');
+  $('resumeTask').hidden = !task.resumable;
+  $('restartTask').hidden = !task.terminal || task.role === 'AgentWiki';
+}
+let titleTimer = 0;
+function announce(state) {
+  const o = OUTCOMES[state];
+  if (!o) return;
+  clearTimeout(titleTimer);
+  document.title = `${o[1]} ${o[2]} · AgentSwarm Manager`;
+  titleTimer = setTimeout(() => { document.title = 'AgentSwarm Manager'; }, 15000);
+}
+
 function renderTask(task, live) {
   const changed = task.id !== S.seenTask;
-  if (changed) { S.seenTask = task.id; S.seenSeq = 0; S.spans.clear(); S.drawnTokens = ''; $('events').replaceChildren(); buildFlow(); }
+  const finishedNow = live && !changed && S.task && !S.task.terminal && task.terminal;
+  if (changed) { S.seenTask = task.id; S.seenSeq = 0; S.spans.clear(); S.drawnTokens = ''; $('events').replaceChildren(); buildFlow(); fillFromTask(task.id, false); }
   S.task = task;
   const progress = task.progress || {}, events = task.events || [];
-  const elapsed = task.elapsed_ms ?? progress.elapsed_ms ?? events.at(-1)?.elapsed_ms;
+  // An interrupted task has no task.finished event: fall back to the last recorded event.
+  const elapsed = task.elapsed_ms || progress.elapsed_ms || events.at(-1)?.elapsed_ms || 0;
   const shown = S.tasks.find(t => t.id === task.id);
   const state = shown?.state || task.state;
   $('taskId').textContent = task.id;
   $('taskTitle').textContent = (shown?.role === 'AgentWiki' ? 'Aggiornamento Wiki' : 'Task del Master') +
     (progress.phase && !task.terminal ? ' · ' + (PHASES[progress.phase] || progress.phase) : '');
   statusBadge($('stateBadge'), state);
-  $('cancel').hidden = !!task.terminal;
+  $('cancel').hidden = !!task.terminal && state !== 'interrupted';
   $('resume').hidden = state !== 'paused';
   $('duration').textContent = seconds(elapsed);
   const used = task.tokens_used ?? (task.usage || []).reduce((s, u) => s + u.tokens, 0);
@@ -377,6 +453,8 @@ function renderTask(task, live) {
   } else $('budgetText').textContent = '';
   $('requests').textContent = int((task.usage || []).reduce((s, u) => s + u.requests, 0));
   $('verdict').textContent = task.verdict === 'passed' ? '✓ Superata' : task.verdict === 'failed' ? '✕ Fallita' : task.terminal ? 'Non verificato' : 'In attesa';
+  renderOutcome(task, state, elapsed, used, finishedNow);
+  if (finishedNow) announce(state);
 
   updateFlow(task, events, live && !changed);
   renderStepper(task, events);
@@ -452,6 +530,8 @@ function updateFlow(task, events, animate) {
   const phase = task.progress?.phase || '';
   flow.nodes.manager.g.classList.toggle('working', !task.terminal && ['tool_execution', 'processing_result', 'building', 'fetching_document', 'review', 'handoff'].includes(phase));
   flow.nodes.manager.g.classList.remove('idle');
+  const end = task.terminal ? OUTCOMES[S.tasks.find(t => t.id === task.id)?.state || task.state] : null;
+  flow.nodes.manager.sub.textContent = end ? `${end[1]} ${end[2].replace('Task ', '')}` : 'permessi ed esecuzione';
   // Animate what happened since the last refresh: requests and results travel through the Manager.
   const fresh = events.filter(e => e.seq > S.seenSeq);
   if (animate && !reduceMotion) {
@@ -496,7 +576,11 @@ function renderStepper(task, events) {
   $('stepper').replaceChildren(...STEPS.map(([key, label, match]) => {
     const li = make('li', '', label);
     const done = types.some(match);
-    if (key === 'end' && task.terminal) li.className = ok ? 'ended' : 'failed';
+    if (key === 'end' && task.terminal) {
+      li.className = ok ? 'ended' : 'failed';
+      const end = OUTCOMES[S.tasks.find(t => t.id === task.id)?.state || task.state];
+      if (end) li.textContent = end[2].replace('Task ', '');
+    }
     else if (key === current) li.className = 'current';
     else if (done) li.className = 'done';
     if (key === current && !task.terminal) li.setAttribute('aria-current', 'step');
@@ -540,7 +624,7 @@ function renderTimeline(task, events, elapsed) {
   const step = niceStep(end / 1000, 6) * 1000;
   for (let t = 0; t <= end + 1; t += step) {
     svg('line', {class: 'gridline', x1: x(t), x2: x(t), y1: top, y2: H - 22}, root);
-    const label = svg('text', {x: x(t), y: H - 6, 'text-anchor': t === 0 ? 'start' : 'middle'}, root); label.textContent = seconds(t);
+    const label = svg('text', {x: x(t), y: H - 6, 'text-anchor': t === 0 ? 'start' : x(t) > W - R - 30 ? 'end' : 'middle'}, root); label.textContent = seconds(t);
   }
   svg('line', {class: 'axis', x1: L, x2: W - R, y1: H - 22, y2: H - 22}, root);
   lanes.forEach((name, i) => {
@@ -653,6 +737,26 @@ for (const [button, action] of [['resume', 'continue'], ['cancel', 'cancel']]) {
   });
 }
 
+$('resumeTask').onclick = e => act(e.currentTarget, async () => {
+  const id = S.selected;
+  if (!confirm('Riprendere il task ' + id.slice(0, 8) + ' dall\'ultimo passo salvato?\nIl passo interrotto viene ripetuto: una richiesta al modello potrebbe essere già stata addebitata.')) return;
+  await request('/web/tasks/' + id + '/resume', 'POST');
+  await refresh();
+});
+$('restartTask').onclick = e => act(e.currentTarget, async () => {
+  const id = S.selected;
+  const a = await request('/web/tasks/' + id + '/assignment');
+  if (!a.markdown) throw Error('Questo task non ha un incarico da riavviare.');
+  if (!confirm('Avviare un nuovo task con lo stesso incarico del task ' + id.slice(0, 8) + '?')) return;
+  const body = {project: S.project, markdown: a.markdown, request_id: crypto.randomUUID(), save_assignment: false};
+  if (a.expected) body.checks = [{type: 'summary_equals', expected: a.expected}];
+  if (a.routing_mode) body.routing_mode = a.routing_mode;
+  const result = await request('/tasks', 'POST', body);
+  S.selected = result.id;
+  form.loadedFor = result.id; form.dirty = false;
+  await refresh();
+});
+
 /* ---------- new assignment ---------- */
 let submitting = false;
 $('assignment').onsubmit = async e => {
@@ -668,6 +772,9 @@ $('assignment').onsubmit = async e => {
     if (S.pending?.signature !== signature) S.pending = {signature, id: crypto.randomUUID()};
     const result = await request('/tasks', 'POST', {...body, request_id: S.pending.id, save_assignment: $('saveAssignment').checked});
     S.selected = result.id; S.pending = null;
+    form.loadedFor = result.id; form.dirty = false;
+    $('assignmentSource').hidden = false;
+    $('assignmentSource').firstElementChild.textContent = `Incarico del task ${result.id.slice(0, 8)}, appena avviato.`;
     if (result.assignment_saved === false) message('Task avviato, ma l\'incarico non è stato salvato nel Markdown di AgentMaster: ' + result.assignment_error);
     await refresh();
   });
@@ -697,7 +804,7 @@ function showHistory() {
     if (h.task) {
       const open = make('button', 'link', 'task ' + h.task.slice(0, 8));
       open.type = 'button';
-      open.onclick = () => { S.selected = h.task; setTab('tasks'); };
+      open.onclick = () => openTask(h.task);
       head.append(open);
     }
     li.append(head, make('pre', '', h.body));

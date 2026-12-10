@@ -413,6 +413,49 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 send({200,"OK"},{{"tasks",tasks}});
                 return;
             }
+            if(method=="POST" && path.startsWith("/api/v1/web/tasks/") && path.endsWith("/resume")){
+                const QString id=QString::fromLatin1(path.mid(sizeof("/api/v1/web/tasks/")-1).chopped(sizeof("/resume")-1));
+                const QUuid uuid(id);
+                if(uuid.isNull() || uuid.toString(QUuid::WithoutBraces)!=id){reject(*socket,{404,"Not Found"},"Task non trovato.");return;}
+                if(project.documentImport){reject(*socket,{409,"Conflict"},"Attendi la fine dell'importazione dei documenti.");return;}
+                if(!project.resumeJobById(id)){reject(*socket,{409,"Conflict"},"Si possono riprendere solo i task interrotti.");return;}
+                send({202,"Accepted"},{{"id",id}});
+                return;
+            }
+            if(method=="GET" && path.startsWith("/api/v1/web/tasks/") && path.endsWith("/assignment")){
+                // The assignment a task was started with, read from its protected snapshot, so the dashboard can show it
+                // and start it again. Fetched once when a task is opened, not on every refresh.
+                const QString id=QString::fromLatin1(path.mid(sizeof("/api/v1/web/tasks/")-1).chopped(sizeof("/assignment")-1));
+                const QUuid uuid(id);
+                QSqlQuery row(project.db);
+                if(uuid.isNull() || uuid.toString(QUuid::WithoutBraces)!=id ||
+                   !project.sql("SELECT actor FROM jobs WHERE id=?",{id},&row) || !row.next()){
+                    reject(*socket,{404,"Not Found"},"Task non trovato nel progetto attivo.");return;
+                }
+                const QString role=row.value(0).toString();
+                row.finish();
+                QString text;
+                if(!project.storeJob(id,text,false)){reject(*socket,{404,"Not Found"},"Istantanea del task non disponibile.");return;}
+                const auto snapshot=QJsonDocument::fromJson(text.toUtf8()).object();
+                QJsonObject out{{"id",id},{"role",role},{"source","api"}};
+                QString assignment=snapshot.value("apiAssignment").toString();
+                if(assignment.isEmpty() && role=="AgentMaster"){
+                    // Tasks started from the Manager window carry the assignment in AgentMaster's Markdown.
+                    const QString master=snapshot.value("profiles").toObject().value("AgentMaster").toObject().value("md").toString();
+                    static const QRegularExpression section(R"((?m)^## Project assignment[ \t]*\r?$([\s\S]*?)(?=^#{1,2}[ \t]|\z))");
+                    assignment=section.match(master).captured(1).trimmed();
+                    out["source"]="master";
+                }
+                out["markdown"]=assignment;
+                for(const auto check:snapshot.value("apiChecks").toArray())
+                    if(check.toObject().value("type")=="summary_equals")out["expected"]=check.toObject().value("expected").toString();
+                if(snapshot.contains("apiAssignment")){
+                    const QString routing=snapshot.value("decisionConfiguration").toObject().value("mode").toString();
+                    if(routing=="off" || routing=="route")out["routing_mode"]=routing;
+                }
+                send({200,"OK"},out);
+                return;
+            }
             if(method=="GET" && path.startsWith("/api/v1/web/tasks/")){
                 const QString id=QString::fromLatin1(path.mid(sizeof("/api/v1/web/tasks/")-1));
                 const QUuid uuid(id);
@@ -452,6 +495,11 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                     reject(*socket,{500,"Error"},"Budget del task non disponibile.");return;
                 }
                 if(rows.next())task["token_budget"]=rows.value(0).toLongLong();
+                QSqlQuery role(project.db);
+                if(project.sql("SELECT state,actor FROM jobs WHERE id=?",{id},&role) && role.next()){
+                    task["resumable"]=role.value(0).toString()=="interrotto";
+                    task["role"]=role.value(1).toString();
+                }
                 send({200,"OK"},task);
                 return;
             }

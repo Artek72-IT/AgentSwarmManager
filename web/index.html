@@ -99,6 +99,7 @@
           <details class="card" id="assignmentBox" open>
             <summary><h2>Nuovo incarico</h2></summary>
             <form id="assignment">
+              <p id="assignmentSource" class="source-note" hidden><span></span> <button type="button" id="clearAssignment" class="link">Svuota</button></p>
               <label for="markdown">Incarico in Markdown</label>
               <textarea id="markdown" required rows="7" placeholder="Risultato richiesto, file di input, vincoli e come verificare che sia fatto."></textarea>
               <label for="expected">Risposta esatta attesa <small>facoltativa, per la verifica automatica</small></label>
@@ -121,6 +122,14 @@
           <div class="monitor-head">
             <div><p class="eyebrow">Task <span id="taskId" class="mono"></span></p><h2 id="taskTitle">Seleziona o avvia un task</h2></div>
             <div class="row"><span id="stateBadge" class="status"></span><button id="resume" class="primary" hidden>Approva e continua</button><button id="cancel" class="danger" hidden>Annulla task</button></div>
+          </div>
+          <div id="outcome" class="outcome" role="status" hidden>
+            <span class="outcome-icon" aria-hidden="true"></span>
+            <div class="outcome-text"><strong></strong><p></p><span class="outcome-meta"></span></div>
+            <div class="outcome-actions">
+              <button id="resumeTask" class="primary" hidden>▶ Riprendi task</button>
+              <button id="restartTask" hidden>↻ Riavvia task</button>
+            </div>
           </div>
           <div class="tiles small">
             <div class="tile"><span class="tile-label">Durata</span><strong id="duration">—</strong></div>
