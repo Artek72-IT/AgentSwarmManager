@@ -242,6 +242,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     enableCoder=ui.enableCoder;
     connect(enableInspector,&QCheckBox::toggled,reviewHtml,&QWidget::setEnabled);
     pauseManagerRequests=ui.pauseManagerRequests;
+    stepMode=ui.stepMode;
     useMarkdownMemory=ui.useMarkdownMemory;
     reviewLimit=ui.reviewLimit;
     masterLimit=ui.masterLimit;
@@ -426,6 +427,7 @@ bool ProjectPanel::save(){
         || !sql("UPDATE html_review_options SET enabled=?",{reviewHtml->isChecked()})
         || !sql("UPDATE task_agent_roles SET inspector=?,coder=?",{enableInspector->isChecked(),enableCoder->isChecked()})
         || !sql("UPDATE manager_pause_options SET enabled=?",{pauseManagerRequests->isChecked()})
+        || !sql("UPDATE step_mode_options SET enabled=?",{stepMode->isChecked()})
         || !sql("UPDATE attempt_limits SET reviews=?,master=?",{reviewLimit->value(),masterLimit->value()})
         || !sql("UPDATE settings SET budget=?",{budget->value()}) || !db.commit()){
         db.rollback();
@@ -595,6 +597,8 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         && sql("CREATE TABLE IF NOT EXISTS task_agent_roles(inspector INTEGER NOT NULL CHECK(inspector IN (0,1)), coder INTEGER NOT NULL CHECK(coder IN (0,1)))")
         && sql("INSERT INTO task_agent_roles SELECT 1,1 WHERE NOT EXISTS(SELECT 1 FROM task_agent_roles)")
         && sql("INSERT INTO manager_pause_options SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM manager_pause_options)")
+        && sql("CREATE TABLE IF NOT EXISTS step_mode_options(enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
+        && sql("INSERT INTO step_mode_options SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM step_mode_options)")
         && sql("CREATE TABLE IF NOT EXISTS settings(budget INTEGER)")
         && sql("CREATE TABLE IF NOT EXISTS review_policy(threshold INTEGER NOT NULL CHECK(threshold BETWEEN 0 AND 100))")
         && sql("CREATE TABLE IF NOT EXISTS command_alias_settings(length INTEGER NOT NULL CHECK(length BETWEEN 2 AND 60))")
@@ -708,6 +712,8 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
     enableCoder->setChecked(q.value(1).toBool());
     if(!sql("SELECT enabled FROM manager_pause_options",{},&q) || !q.next())return false;
     pauseManagerRequests->setChecked(q.value(0).toBool());
+    if(!sql("SELECT enabled FROM step_mode_options",{},&q) || !q.next())return false;
+    stepMode->setChecked(q.value(0).toBool());
     if(!sql("SELECT reviews,master FROM attempt_limits",{},&q) || !q.next())return false;
     reviewLimit->setValue(q.value(0).toInt());
     masterLimit->setValue(q.value(1).toInt());
@@ -1342,6 +1348,26 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             {{"summary",QJsonObject{{"type","string"},{"description",
                 "Final answer in the exact format requested by the assignment. When only a value or code is requested, "
                 "return it alone, including any requested unit. Put supporting details in resoconto when available."}}}}));
+        if(stepModeActive()){
+            const QJsonObject files{{"type","array"},{"maxItems",8},{"items",stringType}};
+            const QJsonObject length{{"type","integer"},{"minimum",1},{"maximum",10000000}};
+            const QJsonObject step{{"type","object"},{"additionalProperties",false},{"required",QJsonArray{"goal"}},
+                {"properties",QJsonObject{
+                    {"goal",QJsonObject{{"type","string"},{"maxLength",600},{"description","What the step produces."}}},
+                    {"inputs",QJsonObject{{"type","array"},{"maxItems",8},{"items",stringType},{"description","Files the step reads."}}},
+                    {"outputs",QJsonObject{{"type","array"},{"maxItems",8},{"items",stringType},
+                        {"description","Plain TaskFiles names the step writes, for example capitolo_01.md. The Manager checks that they were written in this task."}}},
+                    {"min_chars",length},{"max_chars",length},
+                    {"tool",QJsonObject{{"type","string"},{"description","An approved tool the step delivers, for example assembla.py."}}},
+                    {"check",QJsonObject{{"type","string"},{"maxLength",300},{"description","What you verify yourself before complete_step."}}}}}};
+            const QJsonObject list{{"type","array"},{"minItems",1},{"maxItems",20},{"items",step}};
+            tools.append(functionTool("submit_plan","Send the plan of the task: the steps in order. The Manager then opens step 1.",{{"steps",list}}));
+            tools.append(functionTool("complete_step","Close the current step. The Manager checks its outputs and opens the next step.",
+                {{"summary",QJsonObject{{"type","string"},{"maxLength",400},{"description","What the step produced, for the following steps."}}},
+                 {"evidence",QJsonObject{{"type","string"},{"maxLength",400},{"description","Optional: a file or execution that supports the summary."}}}}));
+            tools.append(functionTool("revise_plan","Replace the steps that are not completed. Completed steps are kept.",
+                {{"steps",list},{"reason",QJsonObject{{"type","string"},{"maxLength",400}}}}));
+        }
         if(!catalogDone){
             snapshot.remove("emptyCatalogSeen");
             tools.append(functionTool("run_tool","Run an approved tool and save its result if output is specified. For a manifest-based tool, pass files instead of input: the Manager also copies those files into the tool's working folder under their plain names. Files the tool writes there by plain name are saved in TaskFiles. For existing tools, use input for stdin. In Python, an exact input filename is also passed as the first argument.",
@@ -1558,6 +1584,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if(operation=="search_wiki")required=QJsonArray{"query"};
         if(operation=="read_wiki_source")required=QJsonArray{};
         if(operation=="record_progress")required=QJsonArray{"kind","note"};
+        if(operation=="complete_step")required=QJsonArray{"summary"};
         if(operation=="delegate_task")required=QJsonArray{"agent","task"};
         if(localMaster && operation=="delegate_task"){
             properties["promemoria"]=QJsonObject{{"type","string"},{"description","Your private Markdown note for resuming. State completed work and the next step in two sentences."},{"maxLength",1000}};
@@ -1651,6 +1678,15 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             "The Manager handles review, compilation if needed, and execution in the same request.";
     else if(hasSavedPrompt && actor=="AgentMaster" && !scriptAlias.isEmpty() && !promptAliases.contains("invia_script"))
         taskRolePolicy+="\ninvia_script = "+scriptAlias+" | Submit Python source and run it through Manager.";
+    if(hasSavedPrompt && actor=="AgentMaster"){
+        // A saved prompt predates step mode: name the step operations with this turn's aliases.
+        const QList<QPair<QString,QString>> stepOperations{{"submit_plan","Send the plan of steps."},
+            {"complete_step","Close the current step for the Manager's checks."},{"revise_plan","Replace the steps not completed."}};
+        for(const auto &[operation,purpose]:stepOperations){
+            const QString alias=commands.key(operation);
+            if(!alias.isEmpty() && !promptAliases.contains(operation))taskRolePolicy+="\n"+operation+" = "+alias+" | "+purpose;
+        }
+    }
     if(!taskRolePolicy.isEmpty()){
         if(!hasSavedPrompt)instructions+="\n\n"+taskRolePolicy;
         auto system=messages.first().toObject();
@@ -1705,6 +1741,11 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         const qsizetype actionReserve=memory && !wiki && !currentResult.isEmpty()
             ?qsizetype(2560)+(actor=="AgentMaster" && !hasSavedPrompt?commandCatalog.toUtf8().size():0)+toolCatalog.toUtf8().size():0;
         const qsizetype resultBudget=qMax<qsizetype>(budget/2,budget-actionReserve);
+        // Step mode: the plan with the current step comes before the latest result and everything older.
+        if(actor=="AgentMaster"){
+            const QString plan=stepPlanContext(commands);
+            if(!plan.isEmpty())addContext(messages,tools,budget,plan,"\n[Plan shortened.]",exchangeIndex);
+        }
         const QString stepLabel=currentStep?QString(" (#%1)").arg(currentStep):QString();
         const QString result=currentResult.isEmpty()?QString():"## Latest Manager result"+stepLabel+"\n"+currentResult;
         if(!currentResult.isEmpty()){
@@ -1832,8 +1873,10 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 }
             }
             QSqlQuery rows(db);
+            // In step mode the Master's history starts where the current step was opened: earlier steps are in the plan.
+            const qint64 historyFloor=actor=="AgentMaster"?stepHistoryFloor():0;
             if(!sql("SELECT step,operation,result FROM context_steps WHERE task_id=? AND actor=? AND assignment_id=? AND step>? "
-                    "ORDER BY step DESC LIMIT ?",{taskId,actor,contextAssignment,historyThrough,wiki?120:30},&rows)){
+                    "AND step>=? ORDER BY step DESC LIMIT ?",{taskId,actor,contextAssignment,historyThrough,historyFloor,wiki?120:30},&rows)){
                 blockTask(actor,{},"Could not read the step history");return;
             }
             QStringList steps;
@@ -2439,7 +2482,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             bool offered=false; for(const auto &tool : tools) if(tool.toObject().value("function").toObject().value("name")==fn.value("name")) offered=true;
             if(call.value("type")=="function" && !call.value("id").toString().isEmpty() && offered){
                 QString name=commands.value(fn.value("name").toString());
-            const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool"};
+            const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool",
+                "submit_plan","complete_step","revise_plan"};
                 if(localActions.contains(name)){
                     auto properties=QJsonObject{};
                     for(auto descriptor:tools){
@@ -2474,19 +2518,23 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                         if(!args.contains("output"))args["output"]="";
                     }
                     if(name=="run_tool" && !args.contains("files"))properties.remove("files");
+                    if(name=="complete_step" && !args.contains("evidence"))args["evidence"]="";
+                    // run_tool.files is an object and the plan's steps a list; every other field is text.
+                    const auto fieldType=[&name](const QString &key,const QJsonValue &value){
+                        if(name=="run_tool" && key=="files")return value.isObject();
+                        if((name=="submit_plan" || name=="revise_plan") && key=="steps")return value.isArray();
+                        return value.isString();
+                    };
                     bool valid=args.keys()==properties.keys();
-                    for(auto field=args.cbegin();field!=args.cend();++field){
-                        const bool object=name=="run_tool" && field.key()=="files";
-                        valid=valid && (object?field.value().isObject():field.value().isString());
-                    }
+                    for(auto field=args.cbegin();field!=args.cend();++field)
+                        valid=valid && fieldType(field.key(),field.value());
                     if(valid)action=name;
                     else{
                         QStringList missing,unexpected,wrongType;
                         for(const QString &key:properties.keys())if(!args.contains(key))missing.append(key);
                         for(auto field=args.cbegin();field!=args.cend();++field){
                             if(!properties.contains(field.key())){unexpected.append(field.key());continue;}
-                            const bool object=name=="run_tool" && field.key()=="files";
-                            if(object?!field.value().isObject():!field.value().isString())wrongType.append(field.key());
+                            if(!fieldType(field.key(),field.value()))wrongType.append(field.key());
                         }
                         QStringList parts;
                         if(!unexpected.isEmpty())parts.append("unexpected fields: "+unexpected.join(", "));
@@ -2846,6 +2894,16 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                         if(!writeGuide(projectMemory,"# Latest local Master update\nTask "+taskId+"\n"+state.simplified().left(480)+"\n")){
                             blockTask(actor,id,"Could not save project memory");return;
                         }
+                    }
+                    if(actor=="AgentMaster"){
+                        const QString refusal=stepModeRefusal(action);
+                        if(!refusal.isEmpty()){
+                            timeline("step.refused",actor,id,{{"action",action}});
+                            dispatch(actor,payload.section("\n[Manager result]",0,0)+"\n[Manager result] "+action+
+                                " not executed | "+refusal);
+                            return;
+                        }
+                        if(stepOperation(action)){stepTool(action,actor,id,args,payload);return;}
                     }
                     if(action=="return_result"){
                         saveActionResult(actor,id,"[Manager result] return_result\nResult forwarded to Master.");

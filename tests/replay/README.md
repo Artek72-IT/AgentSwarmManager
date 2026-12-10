@@ -22,7 +22,7 @@ Un file JSON in `cases/`:
 | Campo | Contenuto |
 |---|---|
 | `title` | Cosa verifica il caso. |
-| `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`. Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master. |
+| `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`, `context_tokens` (token di contesto cloud per agente, per esempio `{"AgentMaster": 49152}`), `step_mode`. Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master, modalità Step spenta. |
 | `markdown` | L'incarico inviato al Master. |
 | `responses` | Un passo per ogni richiesta del Manager al modello, nell'ordine. |
 | `expect` | `state` finale, `events` presenti, `absent_events`, `event_details` (`type` + testo `contains` nei dettagli), `terminated_child_pattern` (espressione regolare che cattura nei prompt il PID di un processo figlio lasciato dal tool: il test controlla che non sia più vivo). |
@@ -43,6 +43,7 @@ Il caso fallisce se il Manager chiede più risposte di quelle scritte, ne chiede
 | `rejected_large_source_draft.json` | Un sorgente C++ di 16 KB respinto dall'Inspector torna al Coder come richiesta breve: il sorgente è salvato come bozza privata `log_stats_rev1.cpp`, il Coder la rilegge, la corregge con `apply_patch` e la ripresenta con `submit_cpp_file`. È il blocco "Insufficient context space" del progetto 15. |
 | `build_error_back_to_coder.json` | Un errore di compilazione torna al Coder con i diagnostici del compilatore e la bozza `report_rev1.cpp`; il Coder la corregge e la ripresenta. `run_tool.output` salva stdout come `.csv`, e la lettura di `AVANZAMENTO.md` indica al Master `record_progress`. Sono i tre problemi del run 15b. |
 | `tool_files_cpp.json` | Un tool C++ apre per nome semplice i file dichiarati in `files` (copiati in sola lettura nella sua cartella), scrive `somma.csv` e `somma.html` e il Manager li salva in TaskFiles; `extra.bin` resta fuori perché il formato non è abilitato. Con `output=somma.csv` vince il file scritto dal tool e lo stdout non viene salvato come `somma_1.csv`. |
+| `step_mode_plan.json` | Modalità Step: scrittura e `finish_task` rinviate prima del piano o con passi aperti; piano con campo sconosciuto rifiutato; controllo di lunghezza fallito e poi superato; dopo `complete_step` il prompt mostra il riassunto del passo 1 e non più la sua cronologia; `revise_plan` conserva il passo concluso; chiusura dopo il passo 3. |
 | `python_syntax_and_replace.json` | Errori del progetto 16: un `except OSError come_errore:` torna al Coder con riga e messaggio prima della revisione; `esito.md` scritto due volte nello stesso task viene sostituito, senza `esito_1.md`; `apply_patch` su un tool approvato spiega come inviarne una revisione. |
 | `long_text_context.json` | Il blocco del progetto 16: dopo aver scritto scheda e capitoli, il Master li rilegge tutti in un gruppo. Il risultato viene accorciato ma la lista delle azioni del Master resta nel prompt; la rilettura di un capitolo uscito dal contesto restituisce di nuovo il file invece di "The file is unchanged". |
 | `long_text_context_large.json` | Con `context_tokens` 49152 per il Master, scheda e capitoli restano nella cronologia; la rilettura della scheda rimanda al passo precedente. |

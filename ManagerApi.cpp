@@ -665,7 +665,7 @@ QJsonObject ManagerApi::webOptions() const{
     return {{"coder",project.enableCoder->isChecked()},{"inspector",project.enableInspector->isChecked()},
             {"pause_requests",project.pauseManagerRequests->isChecked()},{"local_only",project.localOnly->isChecked()},
             {"condenser",project.useCondenser->isChecked()},{"markdown_memory",project.useMarkdownMemory->isChecked()},
-            {"tool_agent",project.useToolAgent->isChecked()},
+            {"tool_agent",project.useToolAgent->isChecked()},{"step_mode",project.stepMode->isChecked()},
             {"task_budget",spin(project.budget)},{"review_threshold",spin(project.reviewThreshold)},
             {"review_limit",spin(project.reviewLimit)},{"master_limit",spin(project.masterLimit)},
             {"slots",spin(project.slotLimit)}};
@@ -679,7 +679,7 @@ bool ManagerApi::applyWebOptions(const QJsonObject &options,QString &error){
     }
     const QHash<QString,QCheckBox*> checks{{"coder",project.enableCoder},{"inspector",project.enableInspector},
         {"pause_requests",project.pauseManagerRequests},{"local_only",project.localOnly},{"condenser",project.useCondenser},
-        {"markdown_memory",project.useMarkdownMemory},{"tool_agent",project.useToolAgent}};
+        {"markdown_memory",project.useMarkdownMemory},{"tool_agent",project.useToolAgent},{"step_mode",project.stepMode}};
     const QHash<QString,QSpinBox*> spins{{"task_budget",project.budget},{"review_threshold",project.reviewThreshold},
         {"review_limit",project.reviewLimit},{"master_limit",project.masterLimit},{"slots",project.slotLimit}};
     // Validate everything first, then apply: a rejected request changes nothing.

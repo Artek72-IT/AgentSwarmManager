@@ -49,6 +49,7 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
     data["inspectorEnabled"]=enableInspector->isChecked();
     data["coderEnabled"]=enableCoder->isChecked();
     data["pauseManagerRequests"]=pauseManagerRequests->isChecked();
+    data["stepMode"]=stepMode->isChecked();
     data["useMarkdownMemory"]=useMarkdownMemory->isChecked();
     data["masterLimit"]=masterLimit->value();
     return true;

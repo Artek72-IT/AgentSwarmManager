@@ -519,14 +519,24 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="12" column="0">
+                 <item row="12" column="0" colspan="2">
+                  <widget class="QCheckBox" name="stepMode">
+                   <property name="toolTip">
+                    <string>For new tasks, the Master first sends a plan of steps; the Manager gives it one step at a time with a focused context and checks each step before the next.</string>
+                   </property>
+                   <property name="text">
+                    <string>Step mode for the Master</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="13" column="0">
                   <widget class="QLabel" name="taskSettingsLabel12">
                    <property name="text">
                     <string>Maximum reviews per Coder assignment</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="12" column="1">
+                 <item row="13" column="1">
                   <widget class="QSpinBox" name="reviewLimit">
                    <property name="minimum">
                     <number>1</number>
@@ -536,14 +546,14 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="13" column="0">
+                 <item row="14" column="0">
                   <widget class="QLabel" name="taskSettingsLabel13">
                    <property name="text">
                     <string>Maximum Master attempts</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="13" column="1">
+                 <item row="14" column="1">
                   <widget class="QSpinBox" name="masterLimit">
                    <property name="toolTip">
                     <string>The first attempt includes preparation, delegation and verification. Delegating again or resuming after a failure starts another attempt.</string>
@@ -556,14 +566,14 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="14" column="0">
+                 <item row="15" column="0">
                   <widget class="QLabel" name="taskSettingsLabel14">
                    <property name="text">
                     <string>Execution slots</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="14" column="1">
+                 <item row="15" column="1">
                   <widget class="QSpinBox" name="slotLimit">
                    <property name="minimum">
                     <number>1</number>
@@ -573,17 +583,17 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="15" column="0">
+                 <item row="16" column="0">
                   <widget class="QLabel" name="taskSettingsLabel15">
                    <property name="text">
                     <string>Task queue</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="15" column="1">
+                 <item row="16" column="1">
                   <widget class="QComboBox" name="jobs"/>
                  </item>
-                 <item row="16" column="0" colspan="2">
+                 <item row="17" column="0" colspan="2">
                   <layout class="QHBoxLayout" name="controls">
                    <item>
                     <widget class="QPushButton" name="cancel">

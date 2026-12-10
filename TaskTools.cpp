@@ -159,7 +159,7 @@ bool ProjectPanel::recordApiExperiment(const QString &id,const QJsonObject &data
     QJsonObject settings;
     for(const auto key:{"localOnly","port","reviewThreshold","reviewLimit","masterLimit","useCondenser",
                         "useToolAgent","condenserTriggerTokens","condenserSummaryTokens","reviewHtml",
-                        "useMarkdownMemory","pauseManagerRequests","apiLocalModel","agentToolOptions","decisionConfiguration"})
+                        "useMarkdownMemory","pauseManagerRequests","stepMode","apiLocalModel","agentToolOptions","decisionConfiguration"})
         if(data.contains(key))settings[key]=data.value(key);
     const auto checks=data.value("apiChecks").toArray();
     const QJsonObject manifest{{"schema_version",1},{"task_id",id},
@@ -984,6 +984,8 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
             (config.value("_legacyScriptLaunch").toBool(true) && allowed.contains("run_tool"));
     }
     if(actor=="AgentWiki" && (command=="recall" || command=="read_progress"))return true;
+    // A project option, not a per-agent command: offered to the Master whenever step mode is on.
+    if(stepOperation(command))return actor=="AgentMaster" && stepModeActive();
     if(command=="read_wiki_source" || command=="publish_wiki"){
         if(actor!="AgentWiki")return false;
         const auto wiki=config.value(actor);
