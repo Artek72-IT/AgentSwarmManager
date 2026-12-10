@@ -187,6 +187,8 @@ def configure(database, settings):
         con.execute("UPDATE manager_pause_options SET enabled=0")
         con.execute("UPDATE agents SET provider='DeepSeek', model=? WHERE id<>'AgentManager'",
                     (settings.get("model", "deepseek-v4-flash"),))
+        for agent, tokens in settings.get("context_tokens", {}).items():
+            con.execute("INSERT OR REPLACE INTO agent_cloud_context(id, max_tokens) VALUES(?, ?)", (agent, tokens))
     con.close()
 
 

@@ -1,0 +1,139 @@
+{
+  "title": "A large result does not push out the Master's action list, and a read whose content left the context returns the file again (the project 16 block)",
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 1
+  },
+  "markdown": "Scrivi un racconto in tre capitoli partendo da una scheda della storia.\n\nIncarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Incarico: Elena salì i sessantadue gradini del faro, controllò la fiam [[FINE INCARICO]]",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "scheda_storia.md",
+            "text": "# Scheda della storia\n\nScheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Scheda: Elena salì i sessantadue gradini del faro, controllò la fia [[FINE SCHEDA]]"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "# Capitolo 1 — Il turno di notte\n\nUno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Uno: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò [[FINE CAPITOLO 1]]"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_02.md",
+            "text": "# Capitolo 2 — L'uomo del telegrafo\n\nDue: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Due: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò [[FINE CAPITOLO 2]]"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_03.md",
+            "text": "# Capitolo 3 — La casetta\n\nTre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò l'ora sul registro, mentre il vento di libeccio spingeva la pioggia contro i vetri della lanterna. Tre: Elena salì i sessantadue gradini del faro, controllò la fiamma e annotò [[FINE CAPITOLO 3]]"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "scheda_storia.md"
+          }
+        },
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_01.md"
+          }
+        },
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_02.md"
+          }
+        },
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_03.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "## Earlier agent actions",
+        "write_file capitolo_03.md"
+      ],
+      "calls": [
+        {
+          "op": "list_files",
+          "args": {
+            "filter": "capitolo",
+            "scope": "task"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_02.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "[[FINE CAPITOLO 2]]"
+      ],
+      "reject_prompt": [
+        "The file is unchanged"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "CAPITOLI=3"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "absent_events": [
+      "task.blocked",
+      "tool.duplicate_read"
+    ]
+  }
+}

@@ -228,6 +228,7 @@
                 <label>Modello<select id="model"></select></label>
                 <label>Ragionamento<select id="effort"></select></label>
                 <label>Token massimi in uscita<input id="outputLimit" type="number" min="1" max="2147483647" required></label>
+                <label title="Contesto preparato per ogni richiesta cloud: istruzioni, incarico, ultimo risultato e cronologia. Il valore predefinito 16.384 tiene le richieste piccole; alzalo per testi lunghi.">Token di contesto cloud<input id="contextLimit" type="number" min="8192" max="262144" step="4096" required></label>
               </div>
               <button>Salva agente</button>
             </fieldset>

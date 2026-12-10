@@ -221,6 +221,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     effort=ui.effort;
     cloudTurnMemory=ui.cloudTurnMemory;
     cloudOutputTokens=ui.cloudOutputTokens;
+    cloudContextTokens=ui.cloudContextTokens;
     promptCacheAffinity=ui.promptCacheAffinity;
     md=ui.md;
     output=ui.output;
@@ -307,6 +308,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
         const QString service=selectedProvider();
         cloudTurnMemory->setEnabled(service!="Locale");
         cloudOutputTokens->setEnabled(service!="Locale");
+        cloudContextTokens->setEnabled(service!="Locale");
         promptCacheAffinity->setEnabled(service=="OpenAI" || service=="ChatGPT Plus" || service=="Come Master");
     };
     connect(provider,&QComboBox::currentTextChanged,this,updateCloudMemory);
@@ -412,6 +414,7 @@ bool ProjectPanel::save(){
         || !sql("INSERT OR REPLACE INTO agent_cloud_memory(id,mode) VALUES(?,?)",{current,cloudTurnMemory->currentData().toInt()})
         || !sql("INSERT OR REPLACE INTO agent_prompt_cache(id,enabled) VALUES(?,?)",{current,promptCacheAffinity->isChecked()})
         || !sql("INSERT OR REPLACE INTO agent_cloud_output(id,max_tokens) VALUES(?,?)",{current,cloudOutputTokens->value()})
+        || !sql("INSERT OR REPLACE INTO agent_cloud_context(id,max_tokens) VALUES(?,?)",{current,cloudContextTokens->value()})
         || !sql("INSERT OR REPLACE INTO web_access VALUES(?,?,?)",{current,agentWeb->isChecked(),allowedSite->text().trimmed()})
         || !sql("UPDATE networking SET port=?,local_only=?",{port->value(),localOnly->isChecked()?1:0})
         || !sql("UPDATE review_policy SET threshold=?",{reviewThreshold->value()})
@@ -565,6 +568,7 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         && sql("CREATE TABLE IF NOT EXISTS agent_cloud_memory(id TEXT PRIMARY KEY,mode INTEGER NOT NULL CHECK(mode IN (-1,0,1)))")
         && sql("CREATE TABLE IF NOT EXISTS agent_prompt_cache(id TEXT PRIMARY KEY,enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
         && sql("CREATE TABLE IF NOT EXISTS agent_cloud_output"+cloudOutputFields)
+        && sql("CREATE TABLE IF NOT EXISTS agent_cloud_context(id TEXT PRIMARY KEY,max_tokens INTEGER NOT NULL CHECK(max_tokens BETWEEN 8192 AND 262144))")
         && sql("CREATE TABLE IF NOT EXISTS project_token_limit(id INTEGER PRIMARY KEY CHECK(id=1), ceiling INTEGER NOT NULL CHECK(ceiling>=0))")
         && sql("CREATE TABLE IF NOT EXISTS chat_outputs(seq INTEGER PRIMARY KEY,agent TEXT,run TEXT,body TEXT)")
         && sql("CREATE TABLE IF NOT EXISTS memory_options(condenser INTEGER NOT NULL,markdown INTEGER NOT NULL)")
@@ -816,6 +820,8 @@ void ProjectPanel::select(QString id){
         promptCacheAffinity->setChecked(q.next() && q.value(0).toBool());
     if(sql("SELECT max_tokens FROM agent_cloud_output WHERE id=?",{id},&q))
         cloudOutputTokens->setValue(q.next()?q.value(0).toInt():defaultCloudOutputTokens(id,savedProvider));
+    if(sql("SELECT max_tokens FROM agent_cloud_context WHERE id=?",{id},&q))
+        cloudContextTokens->setValue(q.next()?q.value(0).toInt():defaultCloudContextTokens);
     if(sql("SELECT effort FROM agent_effort WHERE id=?",{id},&q) && q.next()) fillLevels(q.value(0).toString());
     q.finish();
     QJsonObject data;
@@ -1599,7 +1605,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         runProfile.value("maxOutputTokens").toInt(defaultCloudOutputTokens(runActor,service)));
     // Cloud prompt retention is independent of the requested generation length.
     const qint64 inputTokens=local?qMax<qint64>(0,qint64(localSettings.value("context",16384).toInt())/
-        qMax(1,localSettings.value("slots",1).toInt())-maxOutput-512):16384;
+        qMax(1,localSettings.value("slots",1).toInt())-maxOutput-512):
+        qBound(8192,runProfile.value("contextTokens").toInt(defaultCloudContextTokens),262144);
     const qsizetype budget=2*inputTokens;
     const int triggerTokens=snapshot.value("condenserTriggerTokens").toInt();
     const qsizetype handoffBudget=condenserEnabled && !condenserAttempted && triggerTokens>0
@@ -1681,6 +1688,23 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         }
         const bool canRecall=commands.values().contains("recall");
         const qsizetype exchangeIndex=messages.size();
+        // Steps whose full result this prompt shows: a later unchanged read may point back to them.
+        QSet<qint64> visibleSteps;
+        const auto markVisible=[&visibleSteps](qint64 step,const QString &text){
+            static const QRegularExpression steps(R"((?m)^### Step #(\d+)$)");
+            static const QRegularExpression pages(R"(Step (\d+), characters 0\D(\d+) of (\d+)\.)");
+            if(step>0)visibleSteps.insert(step);
+            for(auto it=steps.globalMatch(text);it.hasNext();)visibleSteps.insert(it.next().captured(1).toLongLong());
+            for(auto it=pages.globalMatch(text);it.hasNext();){
+                const auto page=it.next();
+                if(page.captured(2)==page.captured(3))visibleSteps.insert(page.captured(1).toLongLong());
+            }
+        };
+        // Keep room for the agent's own action list, the command catalog and the tool guides:
+        // a large result is shortened before the agent loses track of what it has done.
+        const qsizetype actionReserve=memory && !wiki && !currentResult.isEmpty()
+            ?qsizetype(2560)+(actor=="AgentMaster" && !hasSavedPrompt?commandCatalog.toUtf8().size():0)+toolCatalog.toUtf8().size():0;
+        const qsizetype resultBudget=qMax<qsizetype>(budget/2,budget-actionReserve);
         const QString stepLabel=currentStep?QString(" (#%1)").arg(currentStep):QString();
         const QString result=currentResult.isEmpty()?QString():"## Latest Manager result"+stepLabel+"\n"+currentResult;
         if(!currentResult.isEmpty()){
@@ -1692,15 +1716,17 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 ?QString("\n[Excerpt. Retrieve the full result with recall(step=%1).]").arg(currentStep)
                 :batch && canRecall?QString("\n[Excerpt. Use recall to retrieve individual steps.]")
                 :QString("\n[Excerpt: context limit reached.]");
-            completeExchange=addWithinBudget(messages,tools,budget,
+            completeExchange=addWithinBudget(messages,tools,resultBudget,
                 {{"role","user"},{"content",command+result}},exchangeIndex);
             if(!completeExchange && batch)
-                completeExchange=addWithinBudget(messages,tools,budget,{{"role","user"},{"content",result}},exchangeIndex);
-            if(!completeExchange){
+                completeExchange=addWithinBudget(messages,tools,resultBudget,{{"role","user"},{"content",result}},exchangeIndex);
+            if(completeExchange)markVisible(currentStep,currentResult);
+            else{
                 const auto call=snapshot.value("lastContextRuns").toObject().value(actor).toObject();
                 const QString brief=call.value("brief").toString();
-                addContext(messages,tools,budget,(brief.isEmpty() || prefetched?QString():"Last command: "+brief+"\n\n")+result,
-                           notice,exchangeIndex);
+                const QString shortened=(brief.isEmpty() || prefetched?QString():"Last command: "+brief+"\n\n")+result;
+                addContext(messages,tools,resultBudget,shortened,notice,exchangeIndex);
+                if(messages.size()==exchangeIndex)addContext(messages,tools,budget,shortened,notice,exchangeIndex);
                 if(messages.size()==exchangeIndex){
                     skipAuxiliary("Insufficient context space for the Manager result");return;
                 }
@@ -1882,14 +1908,17 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             }
             // Reuse recent pages of a recalled document across successive requests for its other pages.
             const bool retainMorePages=!recalledPages.isEmpty() && !local;
-            const qsizetype retention=retainMorePages?16384:8192;
+            // The default cloud budget (32 KB of prompt) keeps 8 KB of earlier results, 16 KB with recalled pages;
+            // a larger configured context keeps proportionally more.
+            const qsizetype scale=qMax<qsizetype>(1,budget/32768);
+            const qsizetype retention=(retainMorePages?16384:8192)*scale;
             const qsizetype historyBudget=wiki?budget:qMin(budget,promptSize(messages,tools)+qMin(retention,budget/(retainMorePages?2:3)));
             QString history="## Earlier Manager responses\n";
             qsizetype included=0;
             const auto exchanges=recalledPages+priorResults;
             for(const auto &[step,previousResult]:exchanges){
                 const bool recalled=previousResult.startsWith("[Manager result] recall\nStep ");
-                const QString excerpt=wiki?previousResult:limitSummary(previousResult,recalled?9216:4096);
+                const QString excerpt=wiki?previousResult:limitSummary(previousResult,(recalled?9216:4096)*scale);
                 QString entry=QString("\n### Step #%1\n").arg(step)+excerpt;
                 if(excerpt!=previousResult)
                     entry+=canRecall?QString("\n[Excerpt. Use recall(step=%1) for details.]\n").arg(step)
@@ -1900,7 +1929,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 history=candidate+"\n";
                 messages.removeAt(exchangeIndex);
                 ++included;
-                if(!wiki && included==4)break;
+                if(excerpt==previousResult)markVisible(step,previousResult);
+                if(!wiki && included==4*scale)break;
             }
             if(included>0)
                 addWithinBudget(messages,tools,historyBudget,{{"role","user"},{"content",history.trimmed()}},exchangeIndex);
@@ -1917,6 +1947,13 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 previousChats.removeFirst();
             if(previousChats.size()==1)
                 addContext(messages,tools,budget,head+previousChats.first(),"\n[Chat shortened.]",chatIndex);
+        }
+        if(!markdownPreview){
+            QJsonArray seen;
+            for(const auto step:visibleSteps)seen.append(step);
+            auto visible=snapshot.value("visibleSteps").toObject();
+            visible[actor]=seen;
+            snapshot["visibleSteps"]=visible;
         }
         if(!memoryMd.trimmed().isEmpty())
             addContext(messages,tools,budget,memoryMd.trimmed(),"\n[Additional context shortened.]",exchangeIndex);

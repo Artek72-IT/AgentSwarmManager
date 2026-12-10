@@ -894,8 +894,9 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
         }
         QSqlQuery rows(project.db);
         const auto readProfiles=[&]{
-            return project.sql("SELECT agents.id,provider,model,COALESCE(effort,''),max_tokens FROM agents "
-                "LEFT JOIN agent_effort USING(id) LEFT JOIN agent_cloud_output USING(id) WHERE agents.id<>'AgentManager' ORDER BY agents.id",{},&rows);
+            return project.sql("SELECT agents.id,provider,model,COALESCE(effort,''),agent_cloud_output.max_tokens,agent_cloud_context.max_tokens FROM agents "
+                "LEFT JOIN agent_effort USING(id) LEFT JOIN agent_cloud_output USING(id) LEFT JOIN agent_cloud_context USING(id) "
+                "WHERE agents.id<>'AgentManager' ORDER BY agents.id",{},&rows);
         };
         if(!readProfiles())return fail(internal,"Could not read agent profiles.");
         auto catalog=project.catalog;
@@ -931,11 +932,15 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
                 const auto old=savedProfiles.value(id);
                 const bool existing=old.value(0)==provider && old.value(1)==model;
                 const auto output=profile.value("max_output_tokens");
-                if(profile.size()!=4+int(!output.isUndefined()) || (!output.isUndefined() && (output.toInteger()<1 || output.toInteger()>2147483647)) ||
+                const auto context=profile.value("context_tokens");
+                if(profile.size()!=4+int(!output.isUndefined())+int(!context.isUndefined()) ||
+                   (!output.isUndefined() && (output.toInteger()<1 || output.toInteger()>2147483647)) ||
+                   (!context.isUndefined() && (context.toInteger()<8192 || context.toInteger()>262144)) ||
                    !profile.value("reasoning").isString() || !known.contains(id) ||
                    seen.contains(id) || (group.isEmpty() && !inherit && !existing) ||
                    (!effort.isEmpty() && !project.levels.value(group).toObject().contains(effort) && !(existing && old.value(2)==effort)))
-                    return fail(invalid,"Each entry needs a unique agent id, catalog provider and model, and a valid reasoning value. Use an empty string for model default.");
+                    return fail(invalid,"Each entry needs a unique agent id, catalog provider and model, and a valid reasoning value. Use an empty string for model default. "
+                        "Optional: max_output_tokens (at least 1) and context_tokens (8192-262144).");
                 seen.insert(id);
             }
             if(!project.db.transaction())return fail(internal,"Could not start the agent profile update.");
@@ -949,6 +954,8 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
                     {id,profile.value("reasoning").toString()});
                 if(saved && profile.contains("max_output_tokens"))saved=project.sql("INSERT OR REPLACE INTO agent_cloud_output(id,max_tokens) VALUES(?,?)",
                     {id,profile.value("max_output_tokens").toInt()});
+                if(saved && profile.contains("context_tokens"))saved=project.sql("INSERT OR REPLACE INTO agent_cloud_context(id,max_tokens) VALUES(?,?)",
+                    {id,profile.value("context_tokens").toInt()});
                 if(!saved)break;
             }
             if(!saved || !project.db.commit()){
@@ -964,7 +971,8 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
         QJsonArray profiles;
         while(rows.next())profiles.append(QJsonObject{{"id",rows.value(0).toString()},
             {"provider",rows.value(1).toString()},{"model",rows.value(2).toString()},{"reasoning",rows.value(3).toString()},
-            {"max_output_tokens",rows.value(4).isNull()?project.defaultCloudOutputTokens(rows.value(0).toString(),rows.value(1).toString()):rows.value(4).toInt()}});
+            {"max_output_tokens",rows.value(4).isNull()?project.defaultCloudOutputTokens(rows.value(0).toString(),rows.value(1).toString()):rows.value(4).toInt()},
+            {"context_tokens",rows.value(5).isNull()?ProjectPanel::defaultCloudContextTokens:rows.value(5).toInt()}});
         send({200,"OK"},{{"agents",profiles},{"catalog",catalog},{"levels",project.levels}});
         return true;
     }

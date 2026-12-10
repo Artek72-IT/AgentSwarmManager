@@ -860,7 +860,7 @@ function showAgent() {
   if (!p) return;
   const providers = Object.keys(agentData.catalog);
   if (['AgentWiki', 'ToolAgent', 'CondenserAgent'].includes(p.id)) providers.push('Come Master');
-  choices('provider', providers, p.provider); $('outputLimit').value = p.max_output_tokens;
+  choices('provider', providers, p.provider); $('outputLimit').value = p.max_output_tokens; $('contextLimit').value = p.context_tokens;
   showModels(p.model, p.reasoning);
 }
 function keyStatus() { $('keyStatus').textContent = $('service').value + ' · ' + (keys[$('service').value] ? 'chiave salvata' : 'nessuna chiave salvata'); }
@@ -884,7 +884,7 @@ bindSave('optionsForm', async () => {
   showOptions(await request('/web/options', 'PUT', {project: S.project, options}));
 }, 'Opzioni salvate: valgono per i prossimi task.');
 bindSave('agentsForm', async () => {
-  const profile = {id: $('aid').value, provider: $('provider').value, model: $('model').value, reasoning: $('effort').value, max_output_tokens: Number($('outputLimit').value)};
+  const profile = {id: $('aid').value, provider: $('provider').value, model: $('model').value, reasoning: $('effort').value, max_output_tokens: Number($('outputLimit').value), context_tokens: Number($('contextLimit').value)};
   agentData = await request('/agents', 'PUT', {project: S.project, agents: [profile]});
 }, 'Profilo agente salvato.');
 bindSave('credentialsForm', async () => {

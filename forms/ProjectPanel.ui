@@ -168,27 +168,56 @@
                   </widget>
                  </item>
                  <item row="4" column="0">
+                  <widget class="QLabel" name="agentSettingsLabelContext">
+                   <property name="text">
+                    <string>Cloud context tokens</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="4" column="1">
+                  <widget class="QSpinBox" name="cloudContextTokens">
+                   <property name="toolTip">
+                    <string>Input the Manager prepares for each cloud request: instructions, assignment, latest result and history. The default 16,384 keeps requests small; raise it for long texts. Saved per agent and applied to new tasks.</string>
+                   </property>
+                   <property name="minimum">
+                    <number>8192</number>
+                   </property>
+                   <property name="maximum">
+                    <number>262144</number>
+                   </property>
+                   <property name="singleStep">
+                    <number>4096</number>
+                   </property>
+                   <property name="value">
+                    <number>16384</number>
+                   </property>
+                   <property name="groupSeparatorShown" stdset="0">
+                    <bool>true</bool>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="5" column="0">
                   <widget class="QLabel" name="agentSettingsLabel4">
                    <property name="text">
                     <string>Cloud turn memory</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="4" column="1">
+                 <item row="5" column="1">
                   <widget class="QComboBox" name="cloudTurnMemory">
                    <property name="toolTip">
                     <string>Carries this agent's earlier turns forward within the current task. For Inspector, this includes only its earlier verdicts.</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="5" column="0">
+                 <item row="6" column="0">
                   <widget class="QLabel" name="agentSettingsLabel5">
                    <property name="text">
                     <string>Cloud prompt cache</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="5" column="1">
+                 <item row="6" column="1">
                   <widget class="QCheckBox" name="promptCacheAffinity">
                    <property name="toolTip">
                     <string>Sends a stable cache key per project, agent and model to OpenAI and ChatGPT Plus. DeepSeek manages its cache automatically.</string>
@@ -198,21 +227,21 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="6" column="0" colspan="2">
+                 <item row="7" column="0" colspan="2">
                   <widget class="QPushButton" name="reload">
                    <property name="text">
                     <string>Reload catalogs</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="7" column="0">
+                 <item row="8" column="0">
                   <widget class="QLabel" name="agentSettingsLabel7">
                    <property name="text">
                     <string>Local API port (127.0.0.1)</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="7" column="1">
+                 <item row="8" column="1">
                   <widget class="QSpinBox" name="port">
                    <property name="minimum">
                     <number>1</number>
@@ -222,14 +251,14 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="8" column="0" colspan="2">
+                 <item row="9" column="0" colspan="2">
                   <widget class="QCheckBox" name="localOnly">
                    <property name="text">
                     <string>Local inference only</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="9" column="0" colspan="2">
+                 <item row="10" column="0" colspan="2">
                   <layout class="QHBoxLayout" name="modelSettingsButtons">
                    <item>
                     <widget class="QPushButton" name="localConfig">
@@ -247,28 +276,28 @@
                    </item>
                   </layout>
                  </item>
-                 <item row="10" column="0" colspan="2">
+                 <item row="11" column="0" colspan="2">
                   <widget class="QPushButton" name="ocrConfig">
                    <property name="text">
                     <string>OCR settings</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="11" column="0" colspan="2">
+                 <item row="12" column="0" colspan="2">
                   <widget class="QCheckBox" name="web">
                    <property name="text">
                     <string>Attach the text of a web page to the next task</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="12" column="0">
+                 <item row="13" column="0">
                   <widget class="QLabel" name="agentSettingsLabel12">
                    <property name="text">
                     <string>Page to attach</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="12" column="1">
+                 <item row="13" column="1">
                   <widget class="QLineEdit" name="resource">
                    <property name="enabled">
                     <bool>false</bool>
@@ -278,21 +307,21 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="13" column="0" colspan="2">
+                 <item row="14" column="0" colspan="2">
                   <widget class="QCheckBox" name="agentWeb">
                    <property name="text">
                     <string>Internet access through Manager for this agent</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="14" column="0">
+                 <item row="15" column="0">
                   <widget class="QLabel" name="agentSettingsLabel14">
                    <property name="text">
                     <string>Allowed domain</string>
                    </property>
                   </widget>
                  </item>
-                 <item row="14" column="1">
+                 <item row="15" column="1">
                   <widget class="QLineEdit" name="allowedSite">
                    <property name="enabled">
                     <bool>false</bool>

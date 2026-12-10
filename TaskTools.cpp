@@ -1387,8 +1387,13 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             const auto previousStep=previous.value("step").toInteger();
             const auto step=actionStep(actor,id);
             auto rememberedStep=step;
-            if(previous.value("digest").toString()==digest || reads.value(key).toString()==digest ||
-               (reads.contains(key) && reads.value(key).toString()==result)){
+            // Point back to an earlier read only if the agent's last prompt still showed it in full;
+            // otherwise the content has left its context and this read is a fresh one.
+            bool previousVisible=false;
+            for(const auto &seen:snapshot.value("visibleSteps").toObject().value(actor).toArray())
+                if(seen.toInteger()==previousStep)previousVisible=true;
+            if(previousVisible && (previous.value("digest").toString()==digest || reads.value(key).toString()==digest ||
+               (reads.contains(key) && reads.value(key).toString()==result))){
                 unchangedRead=true;
                 auto warned=snapshot["duplicateReadWarnings"].toObject();
                 const QString entry=actor+"/"+key;

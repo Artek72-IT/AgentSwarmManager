@@ -6,9 +6,10 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
     QJsonObject agentToolOptions;
     if(!loadProjectDocumentExtensions(documentExtensions,configError) || !loadAgentToolOptions(agentToolOptions,configError))return false;
     QSqlQuery rows(db);
-    if(!sql("SELECT agents.id,provider,model,effort,web_access.enabled,web_access.domain,agent_cloud_memory.mode,agent_prompt_cache.enabled,agent_cloud_output.max_tokens "
+    if(!sql("SELECT agents.id,provider,model,effort,web_access.enabled,web_access.domain,agent_cloud_memory.mode,agent_prompt_cache.enabled,agent_cloud_output.max_tokens,agent_cloud_context.max_tokens "
             "FROM agents LEFT JOIN agent_effort USING(id) LEFT JOIN web_access USING(id) "
             "LEFT JOIN agent_cloud_memory USING(id) LEFT JOIN agent_prompt_cache USING(id) LEFT JOIN agent_cloud_output USING(id) "
+            "LEFT JOIN agent_cloud_context USING(id) "
             "WHERE agents.id<>'AgentManager'",{},&rows)) return false;
     QJsonObject profiles;
     while(rows.next()){
@@ -22,7 +23,8 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
             {"webEnabled",rows.value(4).toBool()},{"webDomain",rows.value(5).toString()},
             {"cloudTurnMemory",rows.value(6).isNull()?-1:rows.value(6).toInt()},
             {"promptCacheAffinity",rows.value(7).toBool()},
-            {"maxOutputTokens",rows.value(8).isNull()?defaultCloudOutputTokens(actor,provider):rows.value(8).toInt()}});
+            {"maxOutputTokens",rows.value(8).isNull()?defaultCloudOutputTokens(actor,provider):rows.value(8).toInt()},
+            {"contextTokens",rows.value(9).isNull()?defaultCloudContextTokens:rows.value(9).toInt()}});
     }
     data=QJsonObject{{"profiles",profiles},{"phase","start"},{"port",port->value()},{"localOnly",localOnly->isChecked()},
         {"web",web->isChecked()},{"resource",resource->text()},{"agentWeb",agentWeb->isChecked()},{"domain",allowedSite->text()}};

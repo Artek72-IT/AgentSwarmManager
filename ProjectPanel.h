@@ -55,6 +55,9 @@ private:
         return role.startsWith("AgentCoder")?4096:2048;
     }
     QSpinBox *cloudOutputTokens = nullptr;
+    // Input prepared for each cloud request, in tokens (about two bytes of prompt each).
+    static constexpr int defaultCloudContextTokens=16384;
+    QSpinBox *cloudContextTokens = nullptr;
     QCheckBox *promptCacheAffinity = nullptr;
     QJsonObject catalog, levels;
     bool readCatalog();
