@@ -1,0 +1,55 @@
+{
+  "title": "A Python syntax error goes back to the Coder before review; a file written twice in the same task is replaced; patching an approved tool explains how to revise it (project 16 failures)",
+  "settings": {"coder": true, "inspector": false, "master_limit": 3, "review_limit": 3},
+  "markdown": "Crea conta.py che conti le righe ricevute su stdin, eseguilo e salva l'esito in esito.md.",
+  "timeout_s": 240,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "delegate_task", "args": {"agent": "AgentCoder", "task": "Create conta.py: read stdin and print LINES=<number of lines>."}}]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [{"op": "submit_python", "args": {"name": "conta.py", "source": "import sys\ndef main():\n    try:\n        data = sys.stdin.read()\n    except OSError come_errore:\n        raise SystemExit(str(come_errore))\n    print(f'LINES={len(data.splitlines())}')\nmain()\n", "usage_md": "## Purpose\nCounts the lines on stdin.\n\n**Input.** Text on stdin.\n\n**Output.** `LINES=<n>`.\n\n**Example.** Three lines print `LINES=3`."}}]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_prompt": ["Python syntax check failed for conta.py", "line 5:", "except OSError come_errore:"],
+      "calls": [{"op": "submit_python", "args": {"name": "conta.py", "source": "import sys\ndef main():\n    try:\n        data = sys.stdin.read()\n    except OSError as errore:\n        raise SystemExit(str(errore))\n    print(f'LINES={len(data.splitlines())}')\nmain()\n", "usage_md": "## Purpose\nCounts the lines on stdin.\n\n**Input.** Text on stdin.\n\n**Output.** `LINES=<n>`.\n\n**Example.** Three lines print `LINES=3`."}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "run_tool", "args": {"name": "conta.py", "input": "uno\ndue\ntre\n"}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["LINES=3"],
+      "calls": [{"op": "write_file", "args": {"name": "esito.md", "text": "Prima versione."}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["File created: esito.md"],
+      "calls": [{"op": "write_file", "args": {"name": "esito.md", "text": "LINES=3"}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["File replaced: esito.md", "It replaces the version written earlier in this task"],
+      "reject_prompt": ["esito_1.md"],
+      "calls": [{"op": "delegate_task", "args": {"agent": "AgentCoder", "task": "In conta.py also print WORDS=<number of words>."}}]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [{"op": "apply_patch", "args": {"name": "conta.py", "before": "print(f'LINES=", "after": "print(f'WORDS={len(data.split())}')\n    print(f'LINES="}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["conta.py is not a private draft of this task", "An approved tool is never edited in place"],
+      "calls": [{"op": "finish_task", "args": {"summary": "LINES=3"}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": ["review.syntax_error", "file.replaced"],
+    "absent_events": ["task.blocked"]
+  }
+}

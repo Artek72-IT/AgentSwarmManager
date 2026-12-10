@@ -92,14 +92,14 @@ const EVENT_NAMES = {
   'task.delegated':'Delega', 'assignment.failed':'Delega fallita', 'message.routed':'Risultato inoltrato',
   'master.attempt':'Tentativo del Master', 'review.requested':'Revisione richiesta', 'review.approved':'Revisione approvata',
   'review.revision_requested':'Correzioni richieste', 'review.skipped':'Revisione saltata', 'build.started':'Compilazione avviata',
-  'build.finished':'Compilazione conclusa', 'build.revision_requested':'Errori di compilazione al Coder','file.created':'File creato', 'file.revision_read':'Documento letto',
+  'build.finished':'Compilazione conclusa', 'build.revision_requested':'Errori di compilazione al Coder','file.created':'File creato', 'file.replaced':'File sostituito', 'review.syntax_error':'Errore di sintassi Python', 'file.revision_read':'Documento letto',
   'task.completion_requested':'Chiusura richiesta dal Master', 'task.cancel_requested':'Annullamento richiesto',
   'task.blocked':'Task bloccato', 'task.finished':'Task terminato', 'manager.request_paused':'In attesa di approvazione',
   'manager.request_continued':'Approvato', 'decision.route':'Scelta di d1-3B', 'decision.prefetch':'Consultazione anticipata',
   'decision.wiki':'Nota Wiki scelta da d1-3B', 'web.started':'Lettura pagina web', 'web.finished':'Pagina web letta',
   'progress.closed':'Avanzamento aggiornato'
 };
-const BAD = new Set(['task.blocked', 'assignment.failed', 'tool.nonzero_exit', 'calls.deferred', 'review.revision_requested', 'build.revision_requested']);
+const BAD = new Set(['task.blocked', 'assignment.failed', 'tool.nonzero_exit', 'calls.deferred', 'review.revision_requested', 'build.revision_requested', 'review.syntax_error']);
 const eventGroup = type => type.startsWith('api.') || type.startsWith('decision.') ? 'model'
   : type.startsWith('tool.') || type.startsWith('build.') || type.startsWith('file.') || type.startsWith('web.') ? 'tool'
   : type.startsWith('task.delegated') || type.startsWith('message.') || type.startsWith('review.') || type === 'assignment.failed' ? 'flow' : 'other';

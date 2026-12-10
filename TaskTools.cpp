@@ -795,6 +795,42 @@ bool ProjectPanel::toolFileManifest(const QJsonObject &files,QByteArray &input,Q
     return true;
 }
 
+// Compile Python source with the system interpreter, without running it. Returns the error, or an empty string when
+// the source compiles or no interpreter is available (the review and the run still catch problems then).
+QString ProjectPanel::pythonSyntaxError(const QString &name,const QString &source){
+    const QString python=pythonExecutable();
+    if(python.isEmpty())return {};
+    static const char *check=
+        "import sys\n"
+        "source=sys.stdin.buffer.read().decode('utf-8')\n"
+        "try:\n"
+        "    compile(source,sys.argv[1],'exec')\n"
+        "except (SyntaxError,ValueError) as error:\n"
+        "    line=getattr(error,'lineno',None)\n"
+        "    text=(getattr(error,'text',None) or '').rstrip()\n"
+        "    print(('line %s: ' % line if line else '')+str(getattr(error,'msg',error))+('\\n    '+text if text else ''))\n"
+        "    sys.exit(3)\n";
+    QProcess process;
+    QProcessEnvironment environment;
+    for(const auto &key:{"SystemRoot","WINDIR","TEMP","TMP"}){
+        const QString value=qEnvironmentVariable(key);
+        if(!value.isEmpty())environment.insert(key,value);
+    }
+    process.setProcessEnvironment(environment);
+    process.setWorkingDirectory(QDir::tempPath());
+    process.setProgram(python);
+    process.setArguments({"-I","-S","-B","-X","utf8","-c",QString::fromLatin1(check),name});
+    QString jobError;
+    if(!confineToJob(&process,ProcessJobPresets::tool,jobError)){log("Python syntax check not confined | "+jobError);return {};}
+    process.start();
+    if(!process.waitForStarted(10000))return {};
+    process.write(source.toUtf8());
+    process.closeWriteChannel();
+    if(!process.waitForFinished(20000)){process.kill();process.waitForFinished(2000);return {};}
+    if(process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=3)return {};
+    return QString::fromUtf8(process.readAllStandardOutput()).trimmed().left(1000);
+}
+
 // Save into TaskFiles the files a tool created in its working folder: plain names, enabled text formats, at most 16.
 // Inputs copied by the Manager are ignored. A name already in use gets a numbered name, as with write_file.
 void ProjectPanel::collectToolFiles(const QString &folder,const QSet<QString> &ignored,const QString &actor,const QString &id,
@@ -820,11 +856,13 @@ void ProjectPanel::collectToolFiles(const QString &folder,const QSet<QString> &i
         if(!validText(bytes)){skipped.append(name+" (not UTF-8 text)");continue;}
         QString text=QString::fromUtf8(bytes),actual,error;
         if(!taskFile(name,text,true,error,false,&actual,true)){skipped.append(name+" ("+error+")");continue;}
+        const bool replaced=lastTaskFileReplaced;
         ++accepted;
         if(requested)requested->append(name);
         captureApiOutput(actual,name);
-        timeline("file.created",actor,id,{{"requested",name},{"actual",actual},{"tool",tool}});
-        saved.append(actual==name?actual:actual+" (requested "+name+", already in use)");
+        timeline(replaced?"file.replaced":"file.created",actor,id,{{"requested",name},{"actual",actual},{"tool",tool}});
+        saved.append(replaced?actual+" (replaces the version written earlier in this task)":
+                     actual==name?actual:actual+" (requested "+name+", already in use by an earlier task)");
     }
 }
 
@@ -1027,6 +1065,12 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
     const int dot=name.lastIndexOf('.');
     QString candidate=name;
     const bool create=write && !expected;
+    // A task may regenerate a file it created itself in TaskFiles; files from earlier tasks keep their content
+    // and the new version gets a numbered name.
+    const bool ownedFile=create && !draft && !projectInput && !index && !AgentContents::isSourceFile(name);
+    const QString ownedKey=name.toCaseFolded();
+    bool replaced=false;
+    lastTaskFileReplaced=false;
     for(int suffix=0;;){
         file=path+"/"+candidate;
         h=CreateFileW(reinterpret_cast<LPCWSTR>(file.utf16()),create?(GENERIC_WRITE|DELETE):GENERIC_READ,
@@ -1035,6 +1079,11 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
         if(h!=INVALID_HANDLE_VALUE)break;
         const auto cause=GetLastError();
         if(!create || (cause!=ERROR_FILE_EXISTS && cause!=ERROR_ALREADY_EXISTS))return false;
+        if(suffix==0 && ownedFile && snapshot.value("ownedTaskFiles").toObject().contains(ownedKey)){
+            h=CreateFileW(reinterpret_cast<LPCWSTR>(file.utf16()),GENERIC_WRITE|DELETE,0,
+                          nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+            if(h!=INVALID_HANDLE_VALUE){replaced=true;break;}
+        }
         QString tail="_"+QString::number(++suffix);
         candidate=name.left(qMin(dot,96-int(tail.size())))+tail+name.mid(dot);
     }
@@ -1042,6 +1091,7 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
     BY_HANDLE_FILE_INFORMATION info{};
     if(!GetFileInformationByHandle(h,&info) || GetFileType(h)!=FILE_TYPE_DISK || info.nNumberOfLinks!=1 ||
        (info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)))return false;
+    if(replaced && !SetEndOfFile(h))return false;
     DWORD count=0;
     if(expected){
         error="File missing, non-text or over 64 KiB";
@@ -1067,9 +1117,16 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
     if(write){
         if(WriteFile(h,bytes.constData(),bytes.size(),&count,nullptr) && count==DWORD(bytes.size()) && FlushFileBuffers(h)){
             if(createdName)*createdName=candidate;
+            if(ownedFile){
+                auto owned=snapshot.value("ownedTaskFiles").toObject();
+                owned[candidate.toCaseFolded()]=candidate;
+                snapshot["ownedTaskFiles"]=owned;
+            }
+            lastTaskFileReplaced=replaced;
             return true;
         }
-        FILE_DISPOSITION_INFO dispose{TRUE};SetFileInformationByHandle(h,FileDispositionInfo,&dispose,sizeof(dispose));return false;
+        if(!replaced){FILE_DISPOSITION_INFO dispose{TRUE};SetFileInformationByHandle(h,FileDispositionInfo,&dispose,sizeof(dispose));}
+        return false;
     }
     const bool binary=raw && generatedDocument(extension);
     const DWORD readLimit=binary?4*1024*1024:maxTextBytes>0?maxTextBytes:limit;
@@ -1671,6 +1728,14 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                     finish(false,"Review status unavailable.");return;
                 }
                 if(row.next()){finish(false,"Source already submitted for review. Submit a new version.");return;}
+                const QString drafts=QFileInfo(db.databaseName()).absolutePath()+"/asm-build/"+taskId+"/drafts/";
+                if(!QFileInfo::exists(drafts+name)){
+                    finish(false,name+" is not a private draft of this task, so it cannot be patched. "
+                        "An approved tool is never edited in place: read it with read_file, then send the corrected "
+                        "complete source for review with "+QString(name.endsWith(".cpp",Qt::CaseInsensitive)?"compile_cpp":"submit_python")+
+                        " under the same name; the approved version is replaced only after the new review.");
+                    return;
+                }
             }
             const QString before=args["before"].toString();
             QString after=args["after"].toString();
@@ -1804,14 +1869,16 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             !generatedDocument(QFileInfo(name).suffix().toLower()) && !AgentContents::isSourceFile(name);
         bool ok=taskFile(projectPath.isEmpty()?name:projectPath,value,write,error,!projectPath.isEmpty(),
                          write?&actual:nullptr,write,nullptr,registerRead?&bytes:nullptr,draft);
+        const bool replaced=ok && write && lastTaskFileReplaced;
         if(ok && write){
             if(!draft)captureApiOutput(actual,name);
-            timeline("file.created",actor,id,{{"requested",name},{"actual",actual}});
+            timeline(replaced?"file.replaced":"file.created",actor,id,{{"requested",name},{"actual",actual}});
         }
         if(ok && write){
             if(requestHtmlReview(actor,id,actual,context))return;
             const bool source=AgentContents::isSourceFile(actual);
-            const QString renamed=actual==name?QString():". The requested name was already in use";
+            const QString renamed=replaced?". It replaces the version written earlier in this task":
+                actual==name?QString():". The requested name was already in use by an earlier task";
             QString next=source?". Private draft awaiting review.":". Use this name for delivery.";
             if(draft){
                 auto names=snapshot["draftNames"].toObject();
@@ -1825,7 +1892,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                     next=". To submit the file to Inspector, call the alias for "+submission+
                         " with name="+actual+" and a short guide in usage_md.";
             }
-            finish(true,"File created: "+actual+renamed+next);
+            finish(true,(replaced?"File replaced: ":"File created: ")+actual+renamed+next);
         }else{
             if(ok && registerRead){
                 QJsonObject document;
@@ -1873,6 +1940,16 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         }
         if(source.trimmed().isEmpty() || source.toUtf8().size()>limit || source.contains(QChar::Null)){
             finish(false,"Source empty or invalid: "+name);return;
+        }
+        if(python){
+            // Compile without running it: a syntax error goes back to the author before it reaches the Inspector.
+            const QString syntax=pythonSyntaxError(publicName,source);
+            if(!syntax.isEmpty()){
+                timeline("review.syntax_error",actor,id,{{"file",publicName}});
+                finish(false,"Python syntax check failed for "+publicName+" (the source was compiled, not run):\n"+syntax+
+                       "\nCorrect the source and submit it again.");
+                return;
+            }
         }
         approvedRevision.clear();reviewAuthor=actor;reviewSource=source;reviewGuide=guide;reviewRun=id;
         snapshot["reviewLanguage"]=python?"python":"cpp";
@@ -2115,10 +2192,12 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
             QStringList created,skipped,collected;
             if(staging)collectToolFiles(staging->path(),stagedNames,actor,id,name,created,skipped,&collected);
             const bool toolWroteOutput=!outputName.isEmpty() && collected.contains(outputName,Qt::CaseInsensitive);
+            bool outputReplaced=false;
             if(!outputName.isEmpty() && !toolWroteOutput){
                 if(!taskFile(outputName,text,true,failure,false,&actual,true)){finish(false,"Output could not be saved | "+failure);return;}
+                outputReplaced=lastTaskFileReplaced;
                 captureApiOutput(actual,outputName);
-                timeline("file.created",actor,id,{{"requested",outputName},{"actual",actual}});
+                timeline(outputReplaced?"file.replaced":"file.created",actor,id,{{"requested",outputName},{"actual",actual}});
             }
             const QString evidence=!actual.isEmpty()?actual:created.isEmpty()?QString():QString(created.first()).section(' ',0,0);
             if(!evidence.isEmpty() &&
@@ -2126,7 +2205,9 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
                                       (created.isEmpty()?QString():" File creati: "+created.join(", ")+"."),
                                       "TaskFiles/"+evidence,{},{},failure))
                 log("Could not record tool execution in project progress | "+failure);
-            QString storage=actual.isEmpty()?QString():"\nFile saved in TaskFiles: "+actual;
+            QString storage=actual.isEmpty()?QString():"\nFile saved in TaskFiles: "+actual+
+                (outputReplaced?" (replaces the version written earlier in this task)":
+                 actual.compare(outputName,Qt::CaseInsensitive)==0?QString():" (requested "+outputName+", already in use by an earlier task)");
             if(toolWroteOutput)storage+="\nstdout was not saved as "+outputName+": the tool wrote that file itself.";
             if(!created.isEmpty())storage+="\nFiles created by the tool and saved in TaskFiles: "+created.join(", ");
             if(!skipped.isEmpty())storage+="\nFiles created by the tool and not saved: "+skipped.join("; ");

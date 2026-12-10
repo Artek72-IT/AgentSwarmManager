@@ -162,6 +162,9 @@ private:
     bool taskFile(QString name,QString &text,bool write,QString &error,bool projectInput=false,
                   QString *createdName=nullptr,bool allowDocuments=false,
                   const QString *expected=nullptr,QByteArray *raw=nullptr,bool draft=false,int maxTextBytes=0);
+    QString pythonSyntaxError(const QString &name,const QString &source);
+    // Set by the last taskFile write: it replaced a file this task had created under the same name.
+    bool lastTaskFileReplaced=false;
     QString taskDirectory() const;
     QString wheelDirectory;
     QStringList projectFiles() const;
