@@ -207,8 +207,10 @@ async function refresh() {
   try {
     const status = await request('/status');
     if (generation !== S.epoch) return;
-    if (S.folder !== status.project) resetProject();
+    const changed = S.folder !== status.project;
+    if (changed) resetProject();
     S.folder = status.project; S.project = status.project_name;
+    if (changed) syncProjectChoice();
     $('projectTitle').textContent = S.project || 'Nessun progetto aperto';
     $('run').disabled = !S.project;
     if (S.project) {
@@ -900,9 +902,15 @@ $('indexDocuments').onclick = e => act(e.currentTarget, async () => {
 async function loadProjects() {
   const {projects} = await request('/projects');
   $('projects').replaceChildren(...projects.map(p => new Option((p.experiment ? 'McpExperiments / ' : '') + p.name, JSON.stringify(p))));
-  const current = [...$('projects').options].find(o => S.folder.replaceAll('\\', '/').endsWith('/' + o.text.replace(' / ', '/')));
-  if (current) current.selected = true;
+  syncProjectChoice();
   $('open').disabled = !projects.length;
+}
+/* Show the project open in the Manager. An empty choice means it is not in the list. */
+function syncProjectChoice() {
+  const folder = (S.folder || '').replaceAll('\\', '/').toLowerCase();
+  const current = folder && [...$('projects').options]
+    .find(o => folder.endsWith('/' + o.text.replace(' / ', '/').toLowerCase()));
+  $('projects').selectedIndex = current ? current.index : -1;
 }
 $('login').onsubmit = e => {
   e.preventDefault();
@@ -925,6 +933,7 @@ $('create').onsubmit = e => {
   });
 };
 $('open').onclick = e => act(e.currentTarget, async () => {
+  if (!$('projects').value) throw Error('Scegli un progetto dal menu.');
   const choice = JSON.parse($('projects').value);
   await request(choice.experiment ? '/mcp/projects' : '/projects/open', 'POST', {name: choice.name});
   await refresh(); await loadProjects();

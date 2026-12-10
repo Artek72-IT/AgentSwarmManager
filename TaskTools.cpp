@@ -1734,6 +1734,12 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         if(name.compare("TOOL_DEL_PROGETTO.md",Qt::CaseInsensitive)==0 && actor!="AgentMaster"){
             finish(false,"Index reserved for Master");return;
         }
+        // A Coder can read back its own source drafts, including a draft saved after a rejected review.
+        if(!write && actor.startsWith("AgentCoder") && AgentContents::isSourceFile(name) &&
+           snapshot["draftNames"].toObject().contains(name.toCaseFolded())){
+            const bool ok=taskFile(name,value,false,error,false,nullptr,false,nullptr,nullptr,true);
+            finish(ok,ok?value:error);return;
+        }
         const QString projectPath=write?QString():projectReadPath(name);
         const bool draft=write && AgentContents::isSourceFile(name);
         QByteArray bytes;

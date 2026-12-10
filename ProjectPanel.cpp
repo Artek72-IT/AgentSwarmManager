@@ -2999,8 +2999,24 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                         if(refusals>=snapshot["reviewLimit"].toInt(2)){
                             assignmentFailed(actor,id,"Review attempts exhausted for "+reviewAuthor+" | "+reason);return;
                         }
-                        dispatch(reviewAuthor,assignment+"\nPrevious source:\n"+reviewSource+
-                            "\n[Manager result] Revision requested: "+reason);
+                        // The rejected source goes to a private draft: inline, a large source could leave no room for the result.
+                        QString request=assignment+"\n[Manager result] Revision requested: "+reason;
+                        const bool cpp=snapshot["reviewLanguage"]=="cpp";
+                        const QString base=QFileInfo(snapshot["candidateName"].toString()).completeBaseName();
+                        const QString extension=cpp?".cpp":".py";
+                        QString draft,draftError,draftText=reviewSource;
+                        if(reviewAuthor.startsWith("AgentCoder") &&
+                           taskFile(base+"_rev"+QString::number(refusals)+extension,draftText,true,draftError,false,&draft,
+                                    false,nullptr,nullptr,true)){
+                            auto names=snapshot["draftNames"].toObject();
+                            names[draft.toCaseFolded()]=base+extension;
+                            snapshot["draftNames"]=names;
+                            timeline("file.created",reviewAuthor,reviewRun,{{"requested",draft},{"actual",draft},{"rejected_draft",true}});
+                            request+="\nThe rejected source is saved as the private draft "+draft+
+                                ". Read it with read_file, correct it with apply_patch, then submit it with "+
+                                (cpp?"submit_cpp_file":"submit_script")+" name="+draft+". You can also send a complete new source.";
+                        }else request+="\nPrevious source:\n"+reviewSource;
+                        dispatch(reviewAuthor,request);
                         }
                     }
                     return;

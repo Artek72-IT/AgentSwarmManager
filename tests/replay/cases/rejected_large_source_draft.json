@@ -1,0 +1,152 @@
+{
+  "title": "An Inspector rejection of a large C++ source is sent back as a short request with a private draft, not inline (the project 15 block)",
+  "settings": {
+    "coder": true,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "markdown": "Crea log_stats.exe: stampa l'intestazione del report settimanale.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "Create log_stats.exe (C++17) that prints the report header giorno;E12."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "compile_cpp",
+          "args": {
+            "name": "log_stats.exe",
+            "source": "// LARGE_SOURCE_MARKER log_stats\n#include <cstdio>\n// Tabella di prova riga 000: codice E00, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 001: codice E01, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 002: codice E02, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 003: codice E03, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 004: codice E04, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 005: codice E05, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 006: codice E06, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 007: codice E07, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 008: codice E08, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 009: codice E09, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 010: codice E10, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 011: codice E11, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 012: codice E12, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 013: codice E13, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 014: codice E14, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 015: codice E15, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 016: codice E16, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 017: codice E17, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 018: codice E18, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 019: codice E19, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 020: codice E20, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 021: codice E21, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 022: codice E22, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 023: codice E23, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 024: codice E24, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 025: codice E25, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 026: codice E26, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 027: codice E27, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 028: codice E28, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 029: codice E29, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 030: codice E30, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 031: codice E31, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 032: codice E32, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 033: codice E33, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 034: codice E34, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 035: codice E35, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 036: codice E36, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 037: codice E37, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 038: codice E38, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 039: codice E39, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 040: codice E00, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 041: codice E01, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 042: codice E02, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 043: codice E03, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 044: codice E04, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 045: codice E05, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 046: codice E06, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 047: codice E07, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 048: codice E08, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 049: codice E09, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 050: codice E10, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 051: codice E11, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 052: codice E12, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 053: codice E13, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 054: codice E14, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 055: codice E15, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 056: codice E16, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 057: codice E17, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 058: codice E18, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 059: codice E19, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 060: codice E20, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 061: codice E21, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 062: codice E22, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 063: codice E23, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 064: codice E24, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 065: codice E25, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 066: codice E26, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 067: codice E27, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 068: codice E28, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 069: codice E29, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 070: codice E30, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 071: codice E31, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 072: codice E32, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 073: codice E33, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 074: codice E34, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 075: codice E35, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 076: codice E36, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 077: codice E37, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 078: codice E38, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 079: codice E39, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 080: codice E00, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 081: codice E01, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 082: codice E02, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 083: codice E03, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 084: codice E04, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 085: codice E05, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 086: codice E06, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 087: codice E07, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 088: codice E08, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 089: codice E09, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 090: codice E10, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 091: codice E11, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 092: codice E12, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 093: codice E13, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 094: codice E14, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 095: codice E15, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 096: codice E16, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 097: codice E17, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 098: codice E18, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 099: codice E19, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 100: codice E20, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 101: codice E21, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 102: codice E22, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 103: codice E23, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 104: codice E24, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 105: codice E25, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 106: codice E26, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 107: codice E27, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 108: codice E28, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 109: codice E29, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 110: codice E30, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 111: codice E31, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 112: codice E32, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 113: codice E33, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 114: codice E34, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 115: codice E35, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 116: codice E36, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 117: codice E37, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 118: codice E38, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 119: codice E39, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 120: codice E00, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 121: codice E01, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 122: codice E02, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 123: codice E03, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 124: codice E04, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 125: codice E05, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 126: codice E06, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 127: codice E07, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 128: codice E08, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 129: codice E09, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 130: codice E10, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 131: codice E11, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 132: codice E12, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 133: codice E13, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 134: codice E14, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 135: codice E15, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 136: codice E16, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 137: codice E17, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 138: codice E18, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 139: codice E19, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 140: codice E20, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 141: codice E21, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 142: codice E22, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 143: codice E23, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 144: codice E24, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 145: codice E25, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 146: codice E26, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 147: codice E27, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 148: codice E28, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 149: codice E29, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 150: codice E30, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 151: codice E31, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 152: codice E32, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 153: codice E33, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 154: codice E34, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 155: codice E35, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 156: codice E36, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 157: codice E37, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 158: codice E38, descrizione lunga per gonfiare il sorgente fino a 16 KB.\n// Tabella di prova riga 159: codice E39, descrizione lunga per gonfiare il sorgente fino a 16 KB.\nint main(int argc,char**argv){\n    (void)argv;\n    std::puts(\"giorno;E12\");\n    return 0; // EXIT_LINE\n}\n",
+            "usage_md": "## Purpose\nPrints the weekly report header.\n\n**Input.** None.\n\n**Output.** One CSV line.\n\n**Example.** `log_stats.exe` prints `giorno;E12`."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "expect_prompt": [
+        "LARGE_SOURCE_MARKER"
+      ],
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 40,
+            "violation": false,
+            "reason": "The exit code ignores missing arguments."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_prompt": [
+        "Revision requested: The exit code ignores missing arguments.",
+        "private draft log_stats_rev1.cpp"
+      ],
+      "reject_prompt": [
+        "Previous source:",
+        "Insufficient context space"
+      ],
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "log_stats_rev1.cpp"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_prompt": [
+        "LARGE_SOURCE_MARKER"
+      ],
+      "calls": [
+        {
+          "op": "apply_patch",
+          "args": {
+            "name": "log_stats_rev1.cpp",
+            "before": "return 0; // EXIT_LINE",
+            "after": "return argc>0?0:2; // EXIT_LINE"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_prompt": [
+        "File updated: log_stats_rev1.cpp"
+      ],
+      "calls": [
+        {
+          "op": "submit_cpp_file",
+          "args": {
+            "name": "log_stats_rev1.cpp",
+            "usage_md": "## Purpose\nPrints the weekly report header.\n\n**Input.** None.\n\n**Output.** One CSV line.\n\n**Example.** `log_stats.exe` prints `giorno;E12`."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "expect_prompt": [
+        "return argc>0?0:2;"
+      ],
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 90,
+            "violation": false,
+            "reason": "Exit code fixed."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "log_stats.exe compiled after one revision."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "review.revision_requested",
+      "review.approved",
+      "build.finished"
+    ],
+    "absent_events": [
+      "assignment.failed",
+      "task.blocked"
+    ],
+    "event_details": [
+      {
+        "type": "file.created",
+        "contains": "log_stats_rev1.cpp"
+      },
+      {
+        "type": "build.finished",
+        "contains": "\"ok\":true"
+      }
+    ]
+  }
+}

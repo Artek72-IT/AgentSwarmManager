@@ -26,7 +26,7 @@ Per avviare un task, salva il profilo e modifica `## Project assignment` nel Mar
 | Controllo | Effetto operativo |
 |---|---|
 | **Enable Coder** | Include i Coder nel task. Con Coder disabilitato, Master può inviare sorgente C++ e richiederne compilazione ed esecuzione in una sola chiamata. |
-| **Enable Inspector** | Attiva la revisione del sorgente prima della compilazione o dell'esecuzione. La revisione HTML richiede la relativa opzione. |
+| **Enable Inspector** | Attiva la revisione del sorgente prima della compilazione o dell'esecuzione. La revisione HTML richiede la relativa opzione. Se l'Inspector respinge il sorgente di un Coder, il Manager lo salva come bozza privata (`<nome>_rev<N>.cpp` o `.py`) e manda al Coder solo il motivo: il Coder rilegge la bozza con `read_file`, la corregge con `apply_patch` e la ripresenta. |
 | **Approve scores above** | L'approvazione richiede punteggio strettamente superiore alla soglia e assenza di violazioni. |
 | **Cloud budget per new task** | Imposta il budget complessivo del nuovo task. **Maximum output tokens** limita la singola risposta cloud del profilo. |
 | **Execution slots** | Limita i task concorrenti. Ogni task attivo ha il proprio stato di esecuzione. |
