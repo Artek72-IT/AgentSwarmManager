@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DecisionModelsForm</class>
+ <widget class="QDialog" name="DecisionModelsForm">
+  <property name="windowTitle"><string>Decision Models</string></property>
+  <property name="minimumSize"><size><width>560</width><height>0</height></size></property>
+  <layout class="QVBoxLayout" name="layout">
+   <item>
+    <layout class="QFormLayout" name="settingsForm">
+     <item row="0" column="0"><widget class="QLabel" name="modelLabel"><property name="text"><string>Decision GGUF</string></property><property name="buddy"><cstring>modelPath</cstring></property></widget></item>
+     <item row="0" column="1">
+      <layout class="QHBoxLayout" name="modelRow">
+       <item><widget class="QLineEdit" name="modelPath"><property name="placeholderText"><string>d1-3B-Q4_K_M.gguf</string></property></widget></item>
+       <item><widget class="QPushButton" name="browseModel"><property name="text"><string>Browse…</string></property></widget></item>
+      </layout>
+     </item>
+     <item row="1" column="0"><widget class="QLabel" name="serverLabel"><property name="text"><string>llama.cpp executable</string></property><property name="buddy"><cstring>serverPath</cstring></property></widget></item>
+     <item row="1" column="1">
+      <layout class="QHBoxLayout" name="serverRow">
+       <item><widget class="QLineEdit" name="serverPath"><property name="placeholderText"><string>Find llama-server or llama on PATH</string></property></widget></item>
+       <item><widget class="QPushButton" name="browseServer"><property name="text"><string>Browse…</string></property></widget></item>
+      </layout>
+     </item>
+     <item row="2" column="0"><widget class="QLabel" name="portLabel"><property name="text"><string>Local port (127.0.0.1)</string></property><property name="buddy"><cstring>apiPort</cstring></property></widget></item>
+     <item row="2" column="1"><widget class="QSpinBox" name="apiPort"><property name="minimum"><number>1</number></property><property name="maximum"><number>65535</number></property></widget></item>
+     <item row="3" column="0"><widget class="QLabel" name="timeoutLabel"><property name="text"><string>Request timeout</string></property><property name="buddy"><cstring>timeout</cstring></property></widget></item>
+     <item row="3" column="1"><widget class="QSpinBox" name="timeout"><property name="minimum"><number>1</number></property><property name="maximum"><number>120</number></property><property name="suffix"><string> s</string></property></widget></item>
+     <item row="4" column="0"><widget class="QLabel" name="modeLabel"><property name="text"><string>Decision mode (new tasks)</string></property><property name="buddy"><cstring>mode</cstring></property></widget></item>
+     <item row="4" column="1"><widget class="QComboBox" name="mode"><property name="toolTip"><string>Routing can perform one read-only lookup at startup and one after a repeated read or failed search. Each local decision has up to two seconds. AgentMaster evaluates the evidence.</string></property></widget></item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="serverControls">
+     <item><widget class="QPushButton" name="startServer"><property name="text"><string>Start local server</string></property></widget></item>
+     <item><widget class="QPushButton" name="stopServer"><property name="text"><string>Stop local server</string></property></widget></item>
+    </layout>
+   </item>
+   <item><widget class="QLabel" name="status"><property name="wordWrap"><bool>true</bool></property><property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property></widget></item>
+   <item><widget class="QLabel" name="scenarioLabel"><property name="text"><string>Test scenario</string></property><property name="buddy"><cstring>scenario</cstring></property></widget></item>
+   <item><widget class="QPlainTextEdit" name="scenario"><property name="minimumSize"><size><width>0</width><height>72</height></size></property></widget></item>
+   <item><widget class="QPushButton" name="test"><property name="text"><string>Test decision</string></property></widget></item>
+   <item><widget class="QPlainTextEdit" name="result"><property name="readOnly"><bool>true</bool></property><property name="placeholderText"><string>Selected action, option probabilities and response time</string></property></widget></item>
+   <item><widget class="QDialogButtonBox" name="buttons"><property name="standardButtons"><set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Save</set></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

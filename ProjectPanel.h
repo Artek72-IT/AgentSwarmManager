@@ -1,0 +1,295 @@
+#pragma once
+#include <QtWidgets>
+#include <QtNetwork>
+#include <QtSql>
+#include <functional>
+#include <limits>
+
+// The visible coordinator owns the project. Each active task uses a hidden instance with its own snapshot and pending operations.
+class ProjectPanel : public QWidget {
+public:
+    explicit ProjectPanel(std::function<void(QString)> audit, std::function<bool(QString)> openLog = {}, std::function<bool()> clearLog = {});
+    bool canClose();
+    bool openFolder(const QString &folder,bool saveCurrent=true,QString *error=nullptr);
+    std::function<void(QString,QString,QString,QString)> showLocalOutput;
+    std::function<void(QString,QString,QString)> showActivity;
+    std::function<void(const QString &,bool)> updateTaskTimer;
+    std::function<void(QString,QString,QString,QString)> showSentMarkdown;
+private:
+    friend class ManagerApi;
+    bool apiProjectReady=false;
+    void releaseProject();
+    QJsonObject apiOcrRun;
+    bool apiTaskStatus(const QString &id,QJsonObject &result,bool anyTask=false);
+    bool saveMasterAssignment(const QString &task,QString &error);
+    bool apiTaskProgress(const QString &id,const QString &state,QJsonObject &progress);
+    bool saveApiTaskMarkdown(const QString &id,const QString &name,const QString &text);
+    bool saveApiTaskFile(const QString &id,const QString &name,const QByteArray &bytes);
+    bool recordApiExperiment(const QString &id,const QJsonObject &data,int tokenBudget);
+    void captureApiOutput(const QString &name,const QString &requested);
+    bool apiArtifacts(const QString &id,QJsonArray &artifacts);
+    bool saveApiExecution(const QString &id,const QJsonArray &artifacts);
+    void saveApiTaskResult(const QString &id);
+    std::function<void(QString)> log;
+    std::function<bool(QString)> openProjectLog;
+    std::function<bool()> resetProjectLog;
+    QSqlDatabase db;
+    QNetworkAccessManager net, loopback;
+    QCheckBox *localOnly = nullptr;
+    QCheckBox *web = nullptr;
+    QSpinBox *port = nullptr;
+    QLineEdit *resource = nullptr;
+    QCheckBox *agentWeb = nullptr;
+    QLineEdit *allowedSite = nullptr;
+    void fetchPage(QUrl url, QString actor, QString payload, QString previous);
+    QString attachment;
+    QComboBox *agent = nullptr, *provider = nullptr;
+    QString selectedProvider() const{return provider->currentData().toString();}
+    void selectProvider(const QString &id){provider->setCurrentIndex(provider->findData(id));}
+    static QString displayProvider(const QString &id);
+    static QString displayTaskState(const QString &state);
+    QComboBox *model = nullptr, *effort = nullptr;
+    QComboBox *cloudTurnMemory = nullptr;
+    static int defaultCloudOutputTokens(const QString &role,const QString &provider){
+        if(provider=="DeepSeek")return 10000;
+        return role.startsWith("AgentCoder")?4096:2048;
+    }
+    QSpinBox *cloudOutputTokens = nullptr;
+    QCheckBox *promptCacheAffinity = nullptr;
+    QJsonObject catalog, levels;
+    bool readCatalog();
+    void fillModels(QString selected={});
+    void fillLevels(QString selected={});
+    QPlainTextEdit *md = nullptr, *output = nullptr;
+    QLabel *summary = nullptr;
+    QLabel *tokenStatus = nullptr;
+    QTimer tokenStatusTimer;
+    QString tokenUsageText;
+    QMap<QString,QString> providerTokenStatus;
+    quint64 tokenStatusGeneration=0;
+    void scheduleTokenStatus();
+    void updateTokenStatus();
+    void renderTokenStatus();
+    void pollProviderStatus(bool deepSeek,bool openai);
+    QLabel *taskOutcome = nullptr;
+    QWidget *editor = nullptr;
+    QPushButton *open = nullptr;
+    QSpinBox *budget = nullptr;
+    QSpinBox *reviewThreshold = nullptr;
+    QSpinBox *aliasLength= nullptr;
+    QCheckBox *useCondenser= nullptr;
+    QCheckBox *useToolAgent= nullptr;
+    QSpinBox *condenserTriggerTokens= nullptr;
+    QSpinBox *condenserSummaryTokens= nullptr;
+    QCheckBox *reviewHtml= nullptr;
+    QCheckBox *enableInspector=nullptr, *enableCoder=nullptr;
+    QCheckBox *pauseManagerRequests= nullptr;
+    QCheckBox *useMarkdownMemory= nullptr;
+    QSpinBox *reviewLimit= nullptr, *masterLimit= nullptr;
+    QString current;
+    bool busy = false;
+    bool sql(QString statement, QVariantList values = {}, QSqlQuery *result = nullptr);
+    bool save();
+    bool initializeAgent(const QString &id);
+    bool privateText(QString id, QString &text, bool write);
+    void credentialsDialog();
+    void refreshToolIndex();
+    void plusLogin();
+    void plusRefresh(QString actor, QString payload);
+    bool plusRefreshing=false;
+    static QJsonObject plusBody(QJsonObject body);
+    static QJsonObject plusResponse(QByteArray bytes);
+    bool credentials(QString service,QJsonObject &record,bool write=false);
+    bool setProjectDeepSeekKey(const QString &key);
+    void localSettings();
+    QProcess *localServer=nullptr;
+    void showDecisionModels();
+    QJsonObject decisionConfiguration() const;
+    bool consultWikiMatches(const QString &query,const QJsonObject &page,const QString &continuation);
+    bool routeMasterDecision(const QString &stage,const QString &payload,const QStringList &operations={},
+                             const QString &previousOperation={},const QString &previousInput={});
+    bool observeMasterDecision(const QString &action,const QJsonObject &args,
+                               const QStringList &operations,bool coderAvailable,const QString &payload,
+                               bool allowPrefetch=false);
+    bool prefetchMasterConsultation(const QString &name,const QStringList &operations,const QString &continuation);
+    QString masterDecisionObjective(const QString &payload) const;
+    QProcess *decisionServer=nullptr;
+    void choose();
+    void select(QString id);
+    void refresh();
+    void send();
+    void dispatch(QString actor, QString payload);
+    bool taskConfiguration(QJsonObject &data,QString &error);
+    QString initialAgentMarkdown(const QString &actor,const QJsonObject &data);
+    QString *markdownPreview=nullptr;
+    QHash<QString,QString> initialPromptCache;
+    int promptCapabilities=-1;
+    QString selectCoder(const QStringList &eligibleCoders) const;
+    void publishChat(const QString &actor,const QString &run,const QString &text);
+    void showTaskOutcome(const QString &id,const QString &state,const QString &reason={});
+    QHash<QString,QString> localModelIds;
+    QString reviewGuide, reviewSource, reviewRun, reviewAuthor, assignment;
+    bool delegated = false;
+    QString approvedRevision;
+    void deliver(const QString &agent, const QString &result);
+    void assignmentFailed(QString actor,QString run,QString reason);
+    void compileSource(QString run, QString source);
+    void runSubmittedTool(const QString &action,const QJsonObject &launch);
+    void requestToolReview();
+    void acceptToolSubmission(const QString &reviewer,const QString &verdictRun,int score);
+    void localTool(QString action,QString actor,QString id,QJsonObject args,QString payload,QString *queuedResult=nullptr,
+                   const QStringList &prefetchOperations={});
+    bool requestHtmlReview(const QString &actor,const QString &id,const QString &name,const QString &context);
+    QJsonArray testedTools();
+    bool importLegacyArtifacts();
+    bool publishTool(const QString &name,const QString &revision,const QString &job,
+                     const QByteArray &tool,const QByteArray &guide,QString &error);
+    bool publishGuide(const QString &name,const QByteArray &guide,QString &error);
+    bool archiveRejectedTool(const QString &name);
+    static QStringList additionalDocumentExtensions();
+    static QStringList webDocumentExtensions();
+    static QStringList supportedDocumentExtensions();
+    bool loadProjectDocumentExtensions(QJsonArray &formats, QString &error);
+    bool loadAgentToolOptions(QJsonObject &options,QString &error);
+    bool agentToolAllowed(const QString &actor,const QString &command) const;
+    qint64 actionStep(const QString &actor,const QString &run);
+    void saveActionResult(const QString &actor,const QString &run,const QString &result);
+    void managerChatEvent(const QString &actor,bool response,const QString &value,const QString &details={});
+    QStringList taskDocumentExtensions() const;
+    bool taskFile(QString name,QString &text,bool write,QString &error,bool projectInput=false,
+                  QString *createdName=nullptr,bool allowDocuments=false,
+                  const QString *expected=nullptr,QByteArray *raw=nullptr,bool draft=false,int maxTextBytes=0);
+    QString taskDirectory() const;
+    QString wheelDirectory;
+    QStringList projectFiles() const;
+    QMap<QString,QString> projectFileAliases() const;
+    QString projectReadPath(const QString &name) const;
+    bool registerDocument(const QString &path,const QByteArray &bytes,QJsonObject &reference);
+    static constexpr auto projectDocumentsFolder="ProjectDocuments";
+    static constexpr auto originalDocumentsFolder="OriginalDocuments";
+    static constexpr int importedTextLimit=16*1024*1024;
+    static QString pythonExecutable();
+    QString archivedProjectDocument(const QString &path) const;
+    void startDocumentImport(bool manualOcr=false,QJsonObject ocrOptions={},QByteArray testImage={},
+                             std::function<void(bool,QString)> done={});
+    QJsonObject loadOcrSettings();
+    void showOcrSettings();
+    void recognizeOcrPage(QProcess *process,const QJsonObject &options,const QByteArray &image);
+    QPointer<QProcess> documentImport;
+    QPointer<QNetworkReply> ocrReply;
+    struct WorkflowProgress {
+        QWidget *page=nullptr;
+        QLabel *status=nullptr;
+        QProgressBar *bar=nullptr;
+        QPlainTextEdit *history=nullptr;
+    };
+    QPointer<QDialog> progressDialog;
+    QTabWidget *progressTabs=nullptr;
+    QHash<QString,WorkflowProgress> workflowProgress;
+    void showWorkflowProgress();
+    void beginWorkflowProgress(const QString &key,const QString &title,const QString &status);
+    void updateWorkflowProgress(const QString &key,const QString &status,int completed,int total,const QString &event={});
+    void finishWorkflowProgress(const QString &key,const QString &status);
+    QLabel *projectDocumentsStatus= nullptr;
+    void readProjectDocuments();
+    bool indexedProjectDocuments(QStringList &paths);
+    static constexpr auto progressDocument="ProjectDocuments/AVANZAMENTO.md";
+    bool loadProjectProgress(QString &document,QString &error,bool create=false);
+    bool saveProjectProgress(const QString &document,QString &error);
+    void closeProjectProgress(bool completed,const QString &state,const QString &reason);
+    QString projectProgressContext();
+    bool readProjectProgress(const QString &offset,QString &result,QString &error);
+    bool recordProjectProgress(const QString &actor,const QString &kind,const QString &note,
+                               const QString &evidence,const QString &state,const QString &revision,QString &error);
+    bool pinDocuments(const QJsonArray &names,QJsonArray &documents,QString &error);
+    QString documentReferences(const QJsonArray &documents) const;
+    bool toolFileManifest(const QJsonObject &files,QByteArray &input,QJsonObject &resolved,QString &error,QJsonObject *hashes);
+    static constexpr auto wikiFolder="Wiki";
+    struct WikiSettings {
+        int summaryTarget=1200;
+        int summaryLimit=1400;
+        int quoteLimit=500;
+        int pageChars=4200;
+        int observationLimit=800;
+        int publicationAttempts=2;
+        int relatedLinks=12;
+        int sourcesPerUpdate=0;
+        int tokenBudget=0;
+        bool includeTaskFiles=true;
+        static WikiSettings fromJson(const QJsonObject &values);
+        QJsonObject toJson() const;
+    };
+    bool loadWikiSettings(WikiSettings &settings);
+    void showWikiSettings();
+    void enqueueWiki();
+    void openWikiFolder();
+    void showWikiBrowser();
+    bool readWikiNote(const QString &path,QString &text,QString &error);
+    bool readWikiPage(const QString &path,const QString &offset,QString &result,QString &error);
+    bool searchWiki(const QString &query,qint64 offset,QJsonArray &matches,qint64 &next,QString &error);
+    bool scanWiki(QJsonArray &pending,int &skipped,QString &error,bool includeTaskFiles=true);
+    bool refreshWikiIndex(QString &error);
+    bool wikiIndexMarkdown(QString &text,QString &error);
+    bool refreshWikiNoteHeaders();
+    QStringList wikiPublishedPaths() const;
+    void continueWiki();
+    void wikiTool(const QString &action,const QString &run,const QJsonObject &args,const QString &payload);
+    void unlock(bool success=false);
+    QTabWidget *tabs = nullptr;
+    QComboBox *history = nullptr;
+    QTableWidget *historyRows = nullptr;
+    QLabel *historySummary = nullptr;
+    void loadHistory();
+    void showHistory();
+    void lockInputs(bool locked);
+    ProjectPanel *coordinator=nullptr;
+    QPointer<ProjectPanel> toolAgentCacheWriter;
+    void releaseToolAgentCache();
+    QHash<QString,ProjectPanel*> active;
+    QSpinBox *slotLimit= nullptr;
+    QComboBox *jobs= nullptr;
+    QPushButton *continueRequest= nullptr;
+    std::unique_ptr<QLockFile> projectLock;
+    QJsonObject snapshot;
+    QPointer<QNetworkReply> pendingReply;
+    QPointer<QProcess> pendingProcess;
+    bool cancelled=false;
+    std::function<void()> pausedRequest;
+    QString pausedActor, pausedRun;
+    void handleManagerRequest(const QString &actor,const QString &run,const QString &preview,std::function<void()> execute);
+    void continueManagerRequest();
+    void continueManagerRequestFor(const QString &id);
+    static constexpr auto createMasterMdCommand="Create_Master_md";
+    static constexpr auto masterMdFilename="master.md";
+    void enqueue(bool exportMasterMd=false);
+    bool prepareMasterJob(QJsonObject &data,bool exportMasterMd,QString &error);
+    bool queueProjectJob(const QString &role,QJsonObject data,int tokenBudget=0,QString *queuedId=nullptr);
+    void pump();
+    void updateJobs();
+    void cancelJob();
+    void cancelJobById(const QString &id);
+    void resumeJob();
+    bool storeJob(QString id,QString &text,bool write);
+    bool protectedFile(QString id,QString path,QString &text,bool write);
+    bool checkpoint(QString phase,QString actor,QString payload);
+    QString taskId;
+    QElapsedTimer taskClock;
+    bool buildFailed=false;
+    bool taskBlocked=false;
+    QString taskFailureReason;
+    void blockTask(QString actor,QString run,QString reason);
+    void timeline(QString type,QString actor,QString operation={},QVariantMap fields={});
+};
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,289 @@
+"""Regression tests for AgentSwarmManager that replay scripted model responses.
+
+Each fixture in tests/replay/cases/*.json describes a task, the project settings, the sequence of model responses
+(one per request the Manager sends) and the expected outcome. The script:
+
+1. creates a throw-away project in a temporary folder;
+2. starts AgentSwarmManager.exe --api-only with ASM_TEST_DEEPSEEK_URL pointing at a local replay server, so no request
+   reaches DeepSeek and no tokens are spent;
+3. submits the task through the HTTP API and waits for a terminal state;
+4. checks the task state, the events in the project database and the prompts the Manager sent.
+
+Usage (from the repository root):
+    py -I tests/replay/run_replay.py                 run every case
+    py -I tests/replay/run_replay.py nonzero_exit    run the cases whose file name contains the text
+    py -I tests/replay/run_replay.py --keep          keep the temporary projects for inspection
+"""
+
+import argparse
+import json
+import os
+import secrets
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CASES = Path(__file__).resolve().parent / "cases"
+DEFAULT_EXE = ROOT / "build" / "AgentSwarmManager.exe"
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class ReplayServer:
+    """OpenAI-compatible /chat/completions endpoint that answers with the fixture's scripted responses in order."""
+
+    def __init__(self, steps):
+        self.steps = list(steps)
+        self.position = 0
+        self.failures = []
+        self.requests = []
+        self.lock = threading.Lock()
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length) or b"{}")
+                status, payload = server.answer(self.headers, body)
+                data = json.dumps(payload).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.port = free_port()
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def answer(self, headers, body):
+        with self.lock:
+            actor = headers.get("X-ASM-Test-Actor", "")
+            operations = {}
+            for pair in filter(None, headers.get("X-ASM-Test-Operations", "").split(",")):
+                alias, _, operation = pair.partition("=")
+                operations[operation] = alias
+            prompt = "\n".join(str(m.get("content", "")) for m in body.get("messages", []))
+            self.requests.append({"actor": actor, "operations": sorted(operations), "prompt": prompt})
+            index = self.position
+            if index >= len(self.steps):
+                self.failures.append(f"request {index + 1} from {actor}: no scripted response left")
+                return 500, {"error": {"message": "replay: no scripted response left"}}
+            step = self.steps[index]
+            self.position += 1
+            expected = step.get("actor", "")
+            if expected and not actor.startswith(expected):
+                self.failures.append(f"step {index + 1}: request from {actor}, expected {expected}")
+                return 500, {"error": {"message": "replay: unexpected actor"}}
+            for text in step.get("expect_prompt", []):
+                if text not in prompt:
+                    self.failures.append(f"step {index + 1} ({actor}): prompt does not contain {text!r}")
+            for text in step.get("reject_prompt", []):
+                if text in prompt:
+                    self.failures.append(f"step {index + 1} ({actor}): prompt unexpectedly contains {text!r}")
+            schemas = {t["function"]["name"]: t["function"].get("parameters", {}).get("properties", {})
+                       for t in body.get("tools", [])}
+            calls = []
+            for number, call in enumerate(step.get("calls", []), 1):
+                alias = operations.get(call["op"], call.get("alias"))
+                if not alias:
+                    self.failures.append(f"step {index + 1} ({actor}): operation {call['op']} not offered; "
+                                         f"offered: {', '.join(sorted(operations))}")
+                    alias = "cmd_not_offered_" + call["op"]
+                args = dict(call.get("args", {}))
+                if "resoconto" in schemas.get(alias, {}) and "resoconto" not in args:
+                    args["resoconto"] = f"Replay step {index + 1}: {call['op']}."
+                calls.append({"id": f"call_{index + 1}_{number}", "type": "function",
+                              "function": {"name": alias, "arguments": json.dumps(args, ensure_ascii=False)}})
+            message = {"role": "assistant", "content": step.get("content", "")}
+            if calls:
+                message["tool_calls"] = calls
+            finish = step.get("finish_reason", "tool_calls" if calls else "stop")
+            return 200, {"id": f"replay-{index + 1}", "object": "chat.completion", "model": body.get("model", ""),
+                         "choices": [{"index": 0, "finish_reason": finish, "message": message}],
+                         "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}}
+
+
+class Manager:
+    def __init__(self, exe, project, env, logs):
+        self.exe, self.project, self.env, self.logs = exe, project, env, logs
+        self.port = free_port()
+        self.token = env["ASM_API_TOKEN"]
+        self.process = None
+
+    def start(self):
+        log = open(self.logs / f"manager-{self.port}.log", "wb")
+        self.process = subprocess.Popen([str(self.exe), "--api-only", "--project", str(self.project),
+                                         "--api-port", str(self.port)], env=self.env, stdout=log, stderr=log)
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError(f"Manager exited with code {self.process.returncode}; see {log.name}")
+            try:
+                if self.call("GET", "/status").get("project_open"):
+                    return
+            except (urllib.error.URLError, ConnectionError):
+                pass
+            time.sleep(0.3)
+        raise RuntimeError("Manager did not open the project within 30 s")
+
+    def stop(self):
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+            self.process.wait(10)
+
+    def call(self, method, path, body=None):
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/v1{path}", data=data, method=method,
+                                         headers={"Authorization": f"Bearer {self.token}"})
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(f"{method} {path}: HTTP {error.code} {error.read().decode('utf-8', 'replace')}")
+
+
+def configure(database, settings):
+    """Apply the fixture's project settings directly in the project database (the Manager is stopped)."""
+    con = sqlite3.connect(database)
+    with con:
+        con.execute("UPDATE task_agent_roles SET inspector=?, coder=?",
+                    (int(settings.get("inspector", False)), int(settings.get("coder", True))))
+        con.execute("UPDATE attempt_limits SET master=?, reviews=?",
+                    (settings.get("master_limit", 3), settings.get("review_limit", 2)))
+        con.execute("UPDATE settings SET budget=?", (settings.get("budget", 1000000),))
+        con.execute("UPDATE tool_agent_options SET enabled=0")
+        con.execute("UPDATE memory_options SET condenser=0")
+        con.execute("UPDATE manager_pause_options SET enabled=0")
+        con.execute("UPDATE agents SET provider='DeepSeek', model=? WHERE id<>'AgentManager'",
+                    (settings.get("model", "deepseek-v4-flash"),))
+    con.close()
+
+
+def check(case, task, database, replay):
+    failures = list(replay.failures)
+    expect = case.get("expect", {})
+    if "state" in expect and task.get("state") != expect["state"]:
+        failures.append(f"state {task.get('state')!r}, expected {expect['state']!r} (reason: {task.get('reason')})")
+    if replay.position < len(replay.steps):
+        failures.append(f"only {replay.position} of {len(replay.steps)} scripted responses were requested")
+    con = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    events = con.execute("SELECT type, details_json FROM task_events WHERE task_id=? ORDER BY seq",
+                         (task["id"],)).fetchall()
+    con.close()
+    types = [t for t, _ in events]
+    for wanted in expect.get("events", []):
+        if wanted not in types:
+            failures.append(f"missing event {wanted}")
+    for unwanted in expect.get("absent_events", []):
+        if unwanted in types:
+            failures.append(f"unexpected event {unwanted}")
+    for rule in expect.get("event_details", []):
+        details = [d or "" for t, d in events if t == rule["type"]]
+        if not any(rule["contains"] in d for d in details):
+            failures.append(f"no {rule['type']} event containing {rule['contains']!r}")
+    return failures, types
+
+
+def run_case(path, exe, keep):
+    case = json.loads(path.read_text(encoding="utf-8"))
+    name = path.stem
+    folder = Path(tempfile.mkdtemp(prefix=f"asm-replay-{name}-"))
+    project = folder / name
+    project.mkdir()
+    env = dict(os.environ)
+    env.update({"ASM_API_TOKEN": secrets.token_urlsafe(32).replace("-", "_")[:40],
+                "DEEPSEEK_API_KEY": "replay_test_key_not_valid_0000",
+                "ASM_TEST_DEEPSEEK_URL": ""})
+    env.pop("OPENAI_API_KEY", None)
+    replay = ReplayServer(case["responses"])
+    replay.start()
+    env["ASM_TEST_DEEPSEEK_URL"] = f"http://127.0.0.1:{replay.port}"
+    manager = Manager(exe, project, env, folder)
+    task, failures, types = {}, [], []
+    try:
+        manager.start()          # first start creates the project database
+        manager.stop()
+        configure(project / "AgentSwarmManager.sqlite", case.get("settings", {}))
+        manager.start()
+        task = manager.call("POST", "/tasks", {"project": name, "markdown": case["markdown"],
+                                               "routing_mode": "off", "request_id": f"replay-{name}"})
+        deadline = time.time() + case.get("timeout_s", 120)
+        while time.time() < deadline:
+            task = manager.call("GET", f"/tasks/{task['id']}")
+            if task.get("terminal"):
+                break
+            time.sleep(0.5)
+        else:
+            failures.append(f"task not finished within {case.get('timeout_s', 120)} s (state {task.get('state')})")
+        manager.stop()
+        found, types = check(case, task, project / "AgentSwarmManager.sqlite", replay)
+        failures += found
+    except Exception as error:  # report setup problems as a failed case
+        failures.append(f"{type(error).__name__}: {error}")
+    finally:
+        manager.stop()
+        replay.stop()
+    passed = not failures
+    print(f"{'PASS' if passed else 'FAIL'}  {name}  ({case.get('title', '')})")
+    for failure in failures:
+        print(f"      - {failure}")
+    if not passed:
+        print(f"      events: {', '.join(types) or 'none'}")
+        for number, request in enumerate(replay.requests, 1):
+            print(f"      request {number}: {request['actor']}")
+    if passed and not keep:
+        shutil.rmtree(folder, ignore_errors=True)
+    else:
+        print(f"      project kept in {folder}")
+    return passed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("filter", nargs="?", default="", help="run only cases whose file name contains this text")
+    parser.add_argument("--exe", default=str(DEFAULT_EXE), help="path of AgentSwarmManager.exe")
+    parser.add_argument("--keep", action="store_true", help="keep the temporary projects")
+    args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
+    exe = Path(args.exe)
+    if not exe.is_file():
+        sys.exit(f"Manager not found: {exe}")
+    cases = sorted(p for p in CASES.glob("*.json") if args.filter in p.stem)
+    if not cases:
+        sys.exit("No replay cases found.")
+    results = [run_case(path, exe, args.keep) for path in cases]
+    print(f"\n{sum(results)}/{len(results)} cases passed")
+    sys.exit(0 if all(results) else 1)
+
+
+if __name__ == "__main__":
+    main()

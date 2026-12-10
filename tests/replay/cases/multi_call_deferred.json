@@ -1,0 +1,32 @@
+{
+  "title": "Several operations in one response: the first runs, the others are reported as not executed",
+  "settings": {"coder": true, "inspector": false, "master_limit": 3},
+  "markdown": "Crea wheel_speed.exe: legge rpm, rapporto e diametro in mm e stampa la velocità periferica in m/s.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "delegate_task", "args": {"agent": "AgentCoder", "task": "Create wheel_speed.exe (C++17): three arguments rpm, ratio, diameter_mm; print v = pi*(d/1000)*(rpm/ratio/60) with 6 decimals; exit 1 on wrong arguments."}}]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {"op": "compile_cpp", "args": {"name": "wheel_speed.exe", "source": "#include <cstdio>\n#include <cstdlib>\nint main(int argc,char**argv){\n    if(argc!=4){std::fprintf(stderr,\"usage: wheel_speed rpm ratio diameter_mm\\n\");return 1;}\n    const double rpm=std::atof(argv[1]),ratio=std::atof(argv[2]),d=std::atof(argv[3]);\n    std::printf(\"%.6f\\n\",3.14159265358979323846*(d/1000.0)*(rpm/ratio/60.0));\n    return 0;\n}\n", "usage_md": "## Purpose\nPrints the wheel peripheral speed in m/s.\n\n**Input.** Three command-line arguments: rpm, ratio, diameter_mm.\n\n**Output.** One line with the speed.\n\n**Example.** `wheel_speed.exe 1500 10 200` prints `1.570796`."}},
+        {"op": "submit_python", "args": {"name": "test_wheel_speed.py", "source": "print('ok')\n", "usage_md": "## Purpose\nTest harness.\n\n**Input.** None.\n\n**Output.** ok\n\n**Example.** run_tool name=test_wheel_speed.py"}}
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["Not executed: AgentCoder1 also sent submit_python"],
+      "calls": [{"op": "finish_task", "args": {"summary": "wheel_speed.exe compiled."}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": ["calls.deferred", "build.finished"],
+    "absent_events": ["assignment.failed", "task.blocked"],
+    "event_details": [
+      {"type": "calls.deferred", "contains": "submit_python"},
+      {"type": "build.finished", "contains": "\"ok\":true"}
+    ]
+  }
+}

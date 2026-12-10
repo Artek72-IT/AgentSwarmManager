@@ -1,0 +1,29 @@
+{
+  "title": "A tool that exits with a non-zero code is a result, not a failed Master attempt (limit 1)",
+  "settings": {"coder": true, "inspector": false, "master_limit": 1},
+  "markdown": "Crea wheel_speed.exe e verifica anche il caso con parametri mancanti.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "delegate_task", "args": {"agent": "AgentCoder", "task": "Create wheel_speed.exe (C++17): three arguments; exit 1 with a message on stderr when arguments are missing."}}]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [{"op": "compile_cpp", "args": {"name": "wheel_speed.exe", "source": "#include <cstdio>\n#include <cstdlib>\nint main(int argc,char**argv){\n    if(argc!=4){std::fprintf(stderr,\"usage: wheel_speed rpm ratio diameter_mm\\n\");return 1;}\n    const double rpm=std::atof(argv[1]),ratio=std::atof(argv[2]),d=std::atof(argv[3]);\n    std::printf(\"%.6f\\n\",3.14159265358979323846*(d/1000.0)*(rpm/ratio/60.0));\n    return 0;\n}\n", "usage_md": "## Purpose\nPrints the wheel peripheral speed in m/s.\n\n**Input.** Three command-line arguments.\n\n**Output.** One line with the speed.\n\n**Example.** `wheel_speed.exe 1500 10 200` prints `1.570796`."}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "run_tool", "args": {"name": "wheel_speed.exe", "input": ""}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["completed with a non-zero exit code", "usage: wheel_speed"],
+      "calls": [{"op": "finish_task", "args": {"summary": "Missing arguments are rejected with exit code 1."}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": ["tool.nonzero_exit", "build.finished"],
+    "absent_events": ["task.blocked", "assignment.failed"]
+  }
+}

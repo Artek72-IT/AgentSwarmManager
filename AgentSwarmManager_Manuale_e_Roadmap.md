@@ -1,0 +1,271 @@
+# AgentSwarmManager — Manuale operativo, architettura e roadmap
+
+Stato dei sorgenti al 9 dicembre 2026. Destinatari: chi configura un progetto, usa Manager da GUI o via API e sviluppa i prossimi flussi.
+
+**Scelta progettuale proposta.** Rendere `d1-3B` il modello decisionale centrale del Manager. Oggi il suo intervento automatico riguarda le riletture di AgentMaster. La roadmap lo porta a scegliere il prossimo passo nei punti in cui servono valutazione semantica, evidenze o un cambio di strategia. Il Manager conserva l'autorità su permessi, revisione, esecuzione e stato del task.
+
+| Se cerchi | Vai a |
+|---|---|
+| Avviare un progetto e un task | [Uso dalla GUI](#1-uso-dalla-gui) |
+| Capire chi fa cosa | [Flusso degli agenti](#2-flusso-degli-agenti) |
+| Preparare input, tool e memoria del progetto | [Documenti, Wiki e strumenti](#3-documenti-wiki-e-strumenti) |
+| Collaudare da un client esterno | [HTTP, MCP e verifiche](#4-http-mcp-e-verifiche) |
+| Configurare il modello decisionale o progettare la sua evoluzione | [d1-3B oggi](#5-d1-3b-oggi) · [Roadmap](#6-roadmap) |
+| Trovare i sorgenti e diagnosticare un guasto | [Manutenzione e diagnosi](#7-manutenzione-e-diagnosi) |
+
+## 1. Uso dalla GUI
+
+Apri `AgentSwarmManager.exe` insieme alle librerie e ai plugin Qt distribuiti con la build. Usa **New / open project** per scegliere una cartella. Manager carica profili, impostazioni, catalogo dei tool e database del progetto. Il lock impedisce a due istanze di aprire contemporaneamente la stessa cartella.
+
+In **Project**, seleziona l'agente e assegna provider e modello. Le opzioni comprendono inferenza locale, OpenAI, DeepSeek e il percorso di accesso ChatGPT presente nell'app. Configura le credenziali tramite **API credentials** oppure **Continue with ChatGPT**, secondo il provider. Per l'inferenza locale imposta **Local AI settings**, porta e modello. **Decision Models** dispone di un server separato. **Local inference only** limita la scelta ai profili locali per il task e impedisce l'OCR cloud.
+
+Per avviare un task, salva il profilo e modifica `## Project assignment` nel Markdown di AgentMaster. Specifica input, risultato, formato e condizioni di accettazione. Premi **Submit task**. **Create_Master_md** esporta il primo prompt di AgentMaster in `master.md` nella cartella del progetto. Serve a verificare istruzioni, alias e contesto prima di un invio.
+
+> Esempio: usa il documento `misure.csv`. Conta le righe dati, escludi l'intestazione e salva il numero in `conteggio.txt`. Per il file campione con tre righe dati, l'output atteso è `3`.
+
+| Controllo | Effetto operativo |
+|---|---|
+| **Enable Coder** | Include i Coder nel task. Con Coder disabilitato, Master può inviare sorgente C++ e richiederne compilazione ed esecuzione in una sola chiamata. |
+| **Enable Inspector** | Attiva la revisione del sorgente prima della compilazione o dell'esecuzione. La revisione HTML richiede la relativa opzione. |
+| **Approve scores above** | L'approvazione richiede punteggio strettamente superiore alla soglia e assenza di violazioni. |
+| **Cloud budget per new task** | Imposta il budget complessivo del nuovo task. **Maximum output tokens** limita la singola risposta cloud del profilo. |
+| **Execution slots** | Limita i task concorrenti. Ogni task attivo ha il proprio stato di esecuzione. |
+| **Pause before Manager requests** | Mette in pausa il comando o il gruppo di comandi accettato. Usa **Continue** per autorizzare il passo previsto. |
+| **Cancel selected task** / **Resume selected task** | Richiede l'annullamento oppure rimette in coda un task interrotto per ripartire dal checkpoint disponibile. |
+
+Segui il task nella coda e in **Progress**. La chat mostra i passaggi tra ruoli e i riepiloghi dei comandi. La vista eventi è più adatta per capire durata, token, agente attivo e ultimo esito. Consulta coda e stato effettivo dopo una richiesta di annullamento.
+
+## 2. Flusso degli agenti
+
+| Ruolo | Responsabilità |
+|---|---|
+| **Manager** | Applica permessi, instrada messaggi, accede ai file, prepara input, pubblica strumenti, compila, avvia processi e registra gli esiti. |
+| **AgentMaster** | Interpreta il compito, sceglie strumenti, consulta documenti e Wiki, delega, valuta l'evidenza e chiude con `finish_task` o segnala un blocco. |
+| **AgentCoder** | Produce sorgente e guida d'uso. In presenza di più Coder idonei, Manager preferisce quello con meno assegnazioni attive. |
+| **AgentInspector** | Riceve sorgente e guida, restituisce punteggio, indicatore di violazione e motivazione. Il Manager applica il verdetto. |
+| **AgentWorker** | Svolge un sottoincarico delimitato. Per i documenti dichiarati nella delega, il Manager registra e consegna le revisioni assegnate. |
+| **AgentWiki** | Legge una fonte alla volta, prepara una nota e propone un estratto verificabile della fonte. |
+| **CondenserAgent** | Riassume la parte archiviata della storia durante il passaggio a Master o Coder, quando abilitato e oltre la soglia effettiva. |
+| **ToolAgent** | Prepara una vista sintetica del catalogo a partire dalle guide disponibili. |
+
+Il modello riceve soltanto il prompt del proprio ruolo, i dati pertinenti e le operazioni esposte per quel turno. Il Manager risolve gli alias `cmd_…` e controlla argomenti, ruolo e stato prima di eseguire. `TOOL_AGENTI.json` nel progetto usa i **nomi** delle operazioni. Gli alias vengono generati dal Manager oppure ripresi dal Markdown del profilo, secondo il flusso di preparazione del prompt.
+
+L'accodamento acquisisce impostazioni e profili, prepara il prompt e salva uno snapshot del task. Lo scheduler avvia un worker per slot disponibile. Ogni turno passa da `ProjectPanel::dispatch`, mentre le operazioni mediate passano da `localTool` o dai gestori specializzati. Gli stati salvati permettono la ripresa nelle fasi previste dal codice, fra cui richiesta al modello, pagina web e compilazione approvata. La ripresa parte dall'ultimo checkpoint documentato. Una sequenza di effetti su disco può richiedere verifica e riconciliazione dopo un'interruzione.
+
+Per il percorso standard, Master delega il lavoro di programmazione al Coder, il Coder sottopone il sorgente, Inspector lo valuta se abilitato e il Manager pubblica il risultato. Master usa `run_tool` sul nome pubblicato e confronta l'output con l'incarico. Con il Coder disabilitato, Master dispone del percorso diretto descritto sotto.
+
+## 3. Documenti, Wiki e strumenti
+
+| Posizione relativa al progetto | Contenuto |
+|---|---|
+| `ProjectDocuments/` | Documenti consultabili dopo indicizzazione e testo estratto. |
+| `ProjectDocuments/OriginalDocuments/` | Originali spostati dopo l'estrazione riuscita. |
+| `OCRFiles/` | Input per l'OCR manuale. I testi prodotti finiscono in `ProjectDocuments/`. |
+| `ProjectDocuments/AVANZAMENTO.md` | Stato sintetico e storico di decisioni, ipotesi, risultati ed esecuzioni. |
+| `Wiki/Index.md` e note della Wiki | Indice e fonti pubblicate, consultabili dalla GUI o dagli agenti autorizzati. |
+| `TaskFiles/` | Output e strumenti pubblicati. Il salvataggio dei normali output può numerare il nome per evitare sovrascritture. |
+| `GuideTool/` e sottocartelle `Revisions/` | Guide dei tool e storico delle versioni; le revisioni degli artefatti sono archiviate sotto `TaskFiles/Revisions/`. |
+| `asm-build/` e `PythonEnvs/` | Sorgenti e build interni, bozze e ambienti Python per task. |
+| `PrivateAgents/`, `PrivateJobs/` e `AgentSwarmManager.sqlite` | Markdown di ruolo, materiale protetto, checkpoint e dati strutturati del progetto. |
+| `TestRuns/<id>/` | Input, esiti, artefatti e tracciabilità dei test HTTP/MCP. |
+
+> **Attenzione.** I progetti creati da API e MCP nascono in `Progetti/` accanto all'eseguibile, quindi di solito dentro `build/`. Una pulizia della build o la cancellazione di `build/` elimina anche progetti, `PythonEnvs/` e database. Prima di ripulire la build, copia altrove `build/Progetti/`.
+
+Aggiungi i file di lavoro in `ProjectDocuments` e usa **Read project documents.** per aggiornare l'indice usato dai task successivi. Per letture puntuali l'agente può usare `list_files`, `read_file` e `search_text` secondo il profilo. Per una delega usa `documents` nel comando `delegate_task`. Il destinatario riceve riferimenti e contenuti delle revisioni assegnate, utili per citare la fonte anche in presenza di modifiche successive.
+
+All'apertura, l'importazione prova a estrarre testo da PDF e DOCX. La parte PDF usa PyMuPDF. Per `.doc` occorre una conversione in `.docx`. Per scansioni e immagini usa **OCR settings**, scegliendo Tesseract locale o uno dei provider cloud esposti. Il convertitore lavora in un processo separato e comunica l'avanzamento alla GUI. Per aggiornare le note usa **Update Wiki**. Il flusso verifica la revisione della fonte, la lunghezza della nota e la corrispondenza letterale dell'estratto. **Browse Wiki** consulta le note; **Open Wiki folder** apre la cartella utilizzabile anche in Obsidian.
+
+`read_progress` legge l'avanzamento a pagine. `record_progress` richiede una fonte per le note verificate. Solo Master può sostituire lo stato sintetico inviando la revisione corrente. L'evidenza citata orienta la verifica, mentre i test HTTP dispongono di controlli automatici separati.
+
+A fine task Manager aggiunge una voce **Esito del task** con stato e motivo, oppure con il riepilogo del Master. Se il task termina bloccato, fallito o annullato, Manager riporta lo stato sintetico a quello precedente il task, salvo che un altro task lo abbia cambiato nel frattempo, e marca le note di quel task come «non confermato». I task della Wiki sono esclusi.
+
+### Creare ed eseguire un tool
+
+Il Coder può proporre sorgente e guida in linea oppure presentare un file sorgente già scritto. Il Manager esegue Python e compila C++17 con MinGW, con Qt Core disponibile per il tool C++. Una compilazione riuscita produce l'eseguibile pubblicato e la sua impronta. Per C++ il Manager controlla l'impronta della copia predisposta per l'avvio.
+
+Con **Enable Coder** disattivato, Master chiama l'alias di `invia_script` con `name`, `source` e `usage_md`. `input` e `output` sono opzionali. Per `analisi.py` il Manager pubblica il sorgente e lo avvia. Per `analisi.cpp` salva il sorgente nella build, lo compila e avvia `analisi.exe`. Se Inspector è attivo, l'approvazione precede entrambi i percorsi. Un errore di compilazione torna al Master con i diagnostici.
+
+| Campo di `run_tool` | Uso |
+|---|---|
+| `name` | Nome esatto dello strumento pubblicato, per esempio `analisi.py` o `analisi.exe`. |
+| `input` | Testo su stdin, secondo la guida. |
+| `files` | Mappa di chiavi su nomi o alias esistenti. Manager risolve i file e fornisce `{"files":{"chiave":"contenuto"}}` via stdin. Usa questo campo con `input` vuoto. |
+| `output` | Nome `.txt` o `.md`, se abilitato, per salvare stdout. Vuoto oppure `stdout` per ricevere il risultato nel turno. |
+
+Per Python, l'ambiente viene creato per il task. `ASM_PYTHON` consente di indicare l'eseguibile base. **Approved Python packages** seleziona il catalogo locale delle wheel, usato dalle installazioni ammesse. Il tool scrive i risultati su stdout e i diagnostici su stderr. `FORMATI_PROGETTO.json`, con chiave `estensioni`, governa i formati di documento consentiti.
+
+### Confini effettivi
+
+Manager centralizza l'accesso previsto attraverso alias, validazione dei percorsi, manifest e revisioni. Inspector esamina il sorgente e la guida. I tool vengono avviati con `QProcess`, directory di lavoro predisposta e ambiente ridotto. Il codice di avvio ispezionato usa il contesto dell'account Windows di Manager e non mostra un isolamento a livello di processo per impedire ogni accesso diretto a disco, rete o processi esterni. Per eseguire sorgenti di provenienza incerta serve un confine applicato da Windows. I blocchi testuali e la revisione del modello coprono un livello diverso.
+
+Lo stato del progetto usa SQLite. I checkpoint e il materiale del protocollo usano DPAPI. Il percorso corrente del Markdown agente privilegia il file editabile in chiaro; può materializzare anche vecchi profili protetti. L'isolamento tra agenti riguarda quanto Manager include nei prompt e rende accessibile tramite gli strumenti. Tieni prompt esportati, credenziali e copie del progetto sotto controllo anche a livello di filesystem.
+
+## 4. HTTP, MCP e verifiche
+
+L'interfaccia HTTP di Manager opera sotto `/api/v1` e richiede un bearer token. **Manager API** configura l'ascolto dalla GUI. La modalità `--api-only` usa `ASM_API_TOKEN` e parte senza finestra visibile. Accetta `--project`, `--api-listen` e `--api-port`; i valori di ascolto predefiniti per questa modalità sono `127.0.0.1:52000`. Il ponte MCP usa il proprio indirizzo fisso `127.0.0.1:9090`. Per collegarlo a un avvio senza GUI, imposta esplicitamente la porta corrispondente e usa il token di collaudo nel ponte.
+
+L'API amministrativa gestisce progetti, profili, task, autorizzazione di comandi in pausa e OCR. Il ponte `ManagerMcpBridge.exe` espone via STDIO la creazione di esperimenti e quattro operazioni sui task. Il token del ponte si configura via `ASM_MANAGER_MCP_TOKEN`. Manager consente i task nei progetti sotto `Progetti/McpExperiments` e nel progetto storico `12-TestDeepSeekFlash`.
+
+### Avviare il ponte MCP
+
+In **Manager API** abilita l'ascolto su `127.0.0.1:9090` e usa **Copy MCP test token**. Configura nel client MCP il trasporto **STDIO** e il comando `C:\AgentSwarmManager1.0\build\ManagerMcpBridge.exe`. Assegna il token di collaudo a `ASM_MANAGER_MCP_TOKEN` nell'ambiente del processo avviato dal client. Se usi `enabled_tools`, aggiungi `create_project` e ricarica il ponte.
+
+Il client avvia il ponte come processo figlio e invia messaggi JSON-RPC, uno per riga. `initialize` apre la sessione MCP e `tools/list` scopre i cinque comandi. A ogni `tools/call` il ponte traduce il comando in una richiesta HTTP a Manager, presenta il bearer token e restituisce il risultato su stdout. Il completamento di `initialize` o `tools/list` conferma il funzionamento di STDIO. Una risposta HTTP a `create_project` o `get_status` verifica il collegamento al Manager.
+
+| Passaggio | Trasporto | Funzione |
+|---|---|---|
+| Client → ponte | STDIO | Scoperta e chiamata dei cinque comandi di collaudo. |
+| Ponte → Manager | HTTP su `127.0.0.1:9090/api/v1` | Creazione di esperimenti e operazioni sui task del progetto autorizzato. |
+| Manager → `d1-3B` | HTTP su `127.0.0.1:51006/v1/systemone` di default | Scelta locale fra le alternative proposte da Manager. |
+| Manager → DeepSeek | API HTTPS | Turni degli agenti configurati con DeepSeek Flash. |
+
+| Comando MCP | Scopo |
+|---|---|
+| `create_project` | Crea e apre un esperimento con `{"name":"D1-Prova01"}`. Lo stesso nome riapre il progetto mantenendo i dati. |
+| `submit_task` | Accoda il Markdown. Accetta `request_id`, `checks` e `project`. Per impostazione predefinita usa l'ultimo esperimento aperto nella sessione MCP oppure `12-TestDeepSeekFlash` se la sessione è appena avviata. |
+| `get_status` | Legge stato, fase, agente attivo, token ed eventuale attesa. |
+| `get_result` | Restituisce riepilogo, verdetto, criteri, artefatti e metadati quando disponibili. A task terminale, `decisions` riporta le decisioni locali registrate per quel task. |
+| `cancel_task` | Richiede l'annullamento; `get_status` permette di osservare lo stato raggiunto. |
+
+Per un primo collaudo, chiama `create_project` con `{"name":"D1-Prova01"}`. Il risultato include `created` e `deepseek_configured`. Manager imposta gli agenti del nuovo progetto su `deepseek-v4-flash` e disattiva il ragionamento dei Coder. Usa la credenziale DeepSeek disponibile per Manager oppure recupera quella del progetto di collaudo storico. Un progetto estraneo al collaudo già aperto, modifiche pendenti o task in corso impediscono il cambio.
+
+Invia `Rispondi con TEST_OK.` con criterio `{"type":"summary_equals","expected":"TEST_OK"}`. Attendi lo stato terminale e leggi `verdict`. I criteri disponibili sono `summary_equals`, `artifact_exists` e `csv_number`. `completed` descrive il ciclo di vita, mentre `passed`, `failed` o `unverified` descrivono il verdetto. In caso di timeout di invio, ripeti il payload con lo stesso `request_id`. Un conflitto di contenuto sullo stesso identificativo viene respinto.
+
+`Manifest.json` fotografa i dati e i profili all'accodamento. `Execution.json` conserva eventi, consultazioni e revisioni disponibili per il confronto. `Artifacts/` conserva gli output catturati nella singola esecuzione. Per contratto HTTP, esempi PowerShell e configurazione del ponte, vedi [Guida_Manager_MCP_HTTP.md](Guida_Manager_MCP_HTTP.md).
+
+### Coda locale di comandi su file
+
+Per condividere i comandi su disco, apri **Manager API**, abilita **Enable local command queue (CommandQueue)** e salva. La coda è indipendente dall'API HTTP. Per un avvio senza finestra usa `AgentSwarmManager.exe --queue-only`. Puoi riaprire un esperimento all'avvio con `--project` e il percorso del progetto. Avvia il Manager dal contesto Windows in cui i servizi DeepSeek e `d1-3B` sono raggiungibili.
+
+La cartella `CommandQueue` nasce accanto all'eseguibile. Manager accetta la coda solo con cartelle private dell'account Windows corrente, con accesso consentito anche a SYSTEM. Un lock limita il consumo a un'istanza. La coda accetta solo i cinque comandi di collaudo, con gli stessi limiti sui progetti e sui parametri applicati al token MCP.
+
+| Cartella | Comportamento |
+|---|---|
+| `Inbox` | Scrivi un oggetto JSON UTF-8 di massimo 65.536 byte in un file temporaneo. A scrittura chiusa, rinominalo in `<uuid>.json`, usando un UUID in minuscolo. |
+| `Processing` | Manager sposta qui il comando prima di elaborarlo. Al riavvio recupera i file rimasti in questa cartella. Per un task, tieni aperto o riapri il progetto corrispondente. |
+| `Outbox` | Manager salva atomicamente la risposta con lo stesso nome e poi rimuove il comando. La risposta contiene `command_id` e `status`, più i dati o il messaggio d'errore. |
+
+Esempio per creare un progetto:
+
+```json
+{"command":"create_project","args":{"name":"D1-Prova01"}}
+```
+
+Comando successivo, in un nuovo file:
+
+```json
+{"command":"submit_task","args":{"project":"D1-Prova01","markdown":"Rispondi con TEST_OK.","checks":[{"type":"summary_equals","expected":"TEST_OK"}]}}
+```
+
+La risposta del secondo comando include `id`, l'identificativo del task. Usa quel valore in `args.task_id` per `get_status`, `get_result` o `cancel_task`. Usa un nuovo UUID per ogni nuova richiesta. Per ritentare lo stesso invio dopo un'interruzione, conserva il nome file e il contenuto. Manager usa l'UUID del comando come `request_id`, così un invio già accodato restituisce il task originale.
+
+### Collaudare d1-3B e DeepSeek Flash tramite MCP
+
+Con il progetto di collaudo aperto, configura gli agenti abilitati su DeepSeek Flash. In **Decision Models** avvia il modello locale, esegui **Test decision**, poi salva la modalità **Route startup and recovery with d1-3B**. Per questa prova automatica lascia disattivata l'opzione **Pause before Manager requests**.
+
+Indicizza un file in `ProjectDocuments` contenente la riga `CALIBRATION_CODE = TEST_OK`. Invia via `submit_task` una richiesta come questa:
+
+```json
+{
+  "markdown": "Cerca \"CALIBRATION_CODE\" nei documenti del progetto. Restituisci solo il valore come riepilogo finale.",
+  "request_id": "d1-calibration-route-001",
+  "checks": [{"type":"summary_equals","expected":"TEST_OK"}]
+}
+```
+
+Interroga `get_status` con l'ID del task fino a `terminal: true`, poi chiama `get_result`. Per confermare il flusso completo cerca due riscontri: `verdict: passed` e una voce in `decisions` con `stage: start`, `action: search_text` e `included: true`. Un verdetto positivo con `included: false` dimostra la riuscita del task, mentre il contributo di `d1-3B` resta da verificare. Per il confronto con la modalità **Off** usa lo stesso compito e un nuovo `request_id`; confronta i turni in `Execution.json`, `tokens_used` e `elapsed_ms`.
+
+| Segnale | Verifica |
+|---|---|
+| `initialize` e `tools/list` funzionano, `get_status` restituisce `network_error` e `network_detail` | Controlla l'ascolto di Manager sulla `9090` e la raggiungibilità dal processo del ponte. |
+| `http_status: 401` | Il Manager ha risposto. Verifica il token MCP configurato nel client. |
+| `http_status: 409` | Leggi il messaggio del Manager e confronta progetto attivo o dati associati al `request_id`. |
+| Decisione con `fallback: decision_error` | Controlla il server locale e la porta impostata in **Decision Models**. |
+| Errore del turno DeepSeek in `Execution.json` | Controlla profilo agente, accesso alla rete e credenziale DeepSeek del progetto. |
+
+## 5. d1-3B oggi
+
+In **Decision Models** seleziona `d1-3B-Q4_K_M.gguf` in `AIModels` accanto all'eseguibile. Imposta il server locale compatibile con `POST /v1/systemone` e usa **Start local server** oppure indica la porta di un processo già avviato. La porta predefinita è `51006`. **Test decision** mostra scelta, probabilità per alternativa e latenza. Un errore HTTP 404 o 501 indica incompatibilità dell'endpoint usato dal Manager. Le impostazioni correnti sono per utente e valgono per tutti i progetti. Il test manuale usa lo scenario digitato e un insieme predefinito di scelte.
+
+| Modalità | Comportamento implementato |
+|---|---|
+| **Off** | L'intervento sulle riletture è disattivato. |
+| **Observe only** | Alla seconda richiesta consecutiva `read_file` dello stesso nome, con un insieme sufficiente di opzioni, invia una valutazione locale. Registra la proposta senza alterare la decisione di Master. |
+| **Anticipate one read-only consultation** | Dopo una rilettura risultata invariata, può eseguire al massimo una consultazione automatica per task. Le scelte includono `search_text`, `search_wiki`, `read_wiki` o prosecuzione, in base ai permessi e ai dati presenti. |
+| **Route startup and recovery with d1-3B** | Valuta una consultazione in avvio e una di recupero dopo una rilettura invariata o una ricerca senza risultati. Manager usa le azioni autorizzate e registra `decision.route` con scelta, latenza, esito e fallback. |
+
+Il Manager propone le azioni e costruisce gli argomenti. `d1-3B` riceve una descrizione breve del compito e restituisce una scelta fra alternative finite. Il prefetch può estrarre un unico termine esplicito tra virgolette o backtick. Il timeout effettivo del prefetch è al massimo due secondi e l'evidenza aggiunta al turno è limitata a 1.400 caratteri. Errori, assenza di risultati o scelta di proseguire mantengono il turno normale. `decision.prefetch` traccia azione, inclusione dell'evidenza, latenza ed errore.
+
+La modalità osservativa offre voci come delega e blocco per confronto. Le consultazioni automatiche restano in sola lettura. La configurazione decisionale viene acquisita per ogni nuovo task. Con la pausa manuale attiva, la modalità di routing lascia il controllo al normale flusso del Manager. Il codice controlla la forma delle probabilità ricevute. La qualità delle stime e la loro calibrazione vanno misurate su casi con esito noto.
+
+### Selezione delle note wiki
+
+In **Route startup and recovery with d1-3B**, un percorso pubblicato indicato come unico termine tra backtick o virgolette consente la lettura diretta in avvio. Una direttiva esplicita come «Usa solo la wiki.» con un unico termine letterale consente la ricerca diretta. La ricerca continua a usare il testo letterale.
+
+Per una ricerca singola del Master o una consultazione anticipata, il Manager può aprire una nota in automatico una volta per task. Con un solo risultato apre la nota direttamente. Con due, tre o quattro risultati invia al modello l'obiettivo abbreviato, il termine cercato, i titoli e brevi estratti. Il modello può indicare una nota o astenersi. Il Master riceve la prima pagina della nota selezionata insieme al risultato della ricerca. In caso di astensione, errore o timeout prosegue con il risultato disponibile. Una pagina parziale, una richiesta di paginazione o più di quattro risultati lasciano la selezione al Master.
+
+L'evento di timeline `decision.wiki` registra numero di candidati, scelta, percorso, inclusione della nota, modello, durata ed eventuale errore. Una lettura diretta ha durata decisionale zero.
+
+## 6. Roadmap
+
+### P0 — Dare al Manager un punto decisionale centrale
+
+Introdurre una funzione di scelta comune, chiamata ai punti di svolta del task. Lo scheduler fornisce lo stato; il Manager calcola le azioni valide; `d1-3B` ordina le alternative ammesse. La decisione porta con sé evidenza, versione della politica e motivo del fallback. Il Master formula il piano, interpreta le fonti e produce il risultato. Le transizioni certe, per esempio accettazione di una revisione o scadenza del budget, passano direttamente dalle regole del Manager.
+
+L'input minimo della scelta comprende identificativo e fase del task, obiettivo, ultima azione e relativo esito, risultati già verificati con fonte e revisione, tentativi e budget residui, stato dei ruoli e azioni effettivamente disponibili. Il Manager prepara argomenti e risolve gli eventuali riferimenti. Una scelta mancante, scaduta, incompatibile o riferita a uno stato superato fa riprendere il percorso ordinario.
+
+| Punto decisionale | Alternative iniziali | Condizione di accettazione |
+|---|---|---|
+| Avvio del task | Consultare Wiki, cercare nei documenti, esaminare il catalogo, passare al Master | Su un compito noto viene trovata una fonte utilizzabile prima di un turno ridondante. |
+| Lettura invariata o ricerca senza esito | Cambiare fonte, ampliare la ricerca entro permessi, passare al Master | Il controllo usa il risultato o la revisione reale e il log conserva la scelta. |
+| Strumento mancante o insufficiente | Consultare una guida, suggerire una delega, formulare al Master la via diretta se Coder è disattivo | Le alternative rispettano disponibilità dei ruoli, permessi, revisione e budget. |
+| Esito pronto per la verifica | Chiedere una verifica, segnalare evidenza mancante, sottoporre la chiusura a Master | Con un criterio ancora insoddisfatto la proposta evidenzia il dato mancante. |
+
+Il primo rilascio valuta tutte queste fasi in osservazione. L'automazione iniziale riguarda le consultazioni in sola lettura. Nei passaggi con effetti persistenti, il modello produce una proposta e il gestore già responsabile decide l'esecuzione. Introdurre modalità per progetto, snapshot della configurazione decisionale e identificazione della versione del modello effettivamente interrogato.
+
+### P0 — Misurare il contributo di d1-3B
+
+Usare gli stessi compiti e criteri per tre configurazioni: percorso attuale, regole deterministiche per i casi ovvi e instradamento con `d1-3B`. Congelare revisioni di documenti, profili, strumenti e GGUF. Ripetere i casi variabili e distinguere avvio a freddo da server già caricato. Il corpus deve includere fonti esistenti e mancanti, Wiki e documenti in conflitto, tool già presente e tool da creare, Coder spento, Inspector attivo, timeout e annullamento.
+
+Registrare per ogni checkpoint decisionale le alternative valide, la scelta, la latenza, l'eventuale fallback e l'azione eseguita. Collegare la decisione al verdetto finale, ai turni cloud, ai token, al tempo totale e al numero di riletture inutili. Il criterio per attivare l'automazione è mantenere almeno la qualità e il rispetto dei vincoli della configurazione di riferimento, con una riduzione misurabile di turni o tempo. I valori soglia si fissano sul corpus e si verificano su casi separati.
+
+### P1 — Rendere robusti esecuzione e recupero
+
+Definire le transizioni persistenti del task e associare un identificativo stabile a ogni effetto su disco. Collaudare l'interruzione durante pubblicazione, compilazione, avvio e registrazione dell'artefatto. Atteso: la ripresa riconosce le operazioni completate e gestisce gli output parziali senza ripetere una pubblicazione valida.
+
+Aggiungere un confine operativo Windows per i processi generati, un limite di risorse applicato al processo e ai figli e criteri espliciti sul traffico di rete. Verificare con programmi benigni i limiti di cartella, durata, annullamento e accesso alle risorse. Conservare traccia dell'approvazione e dell'impronta dal sorgente alla copia eseguita.
+
+### P2 — Migliorare diagnosi e manutenzione
+
+Estrarre gradualmente da `ProjectPanel::dispatch` la preparazione del prompt, l'adattamento dei provider e la validazione dei comandi. Separare da `localTool` letture, pubblicazione ed esecuzione in componenti testabili. Conservare alias, contratti HTTP e messaggi dei flussi esistenti durante il refactoring.
+
+Rendere la vista **Progress** leggibile per task e fase. Mostrare scelta effettiva, alternativa proposta, tempo del modello, evidenza usata e motivo di fallback. Evitare di replicare nel log i contenuti completi dei documenti. Dare priorità ai casi di regressione già emersi: riletture ripetute, ricerca senza hit utile, consegna dei documenti a Worker e chiusure prive di verifica.
+
+## 7. Manutenzione e diagnosi
+
+Il progetto usa C++17, Qt 6.12.0, CMake, MinGW e Ninja. In Qt Creator apri `CMakeLists.txt` con il kit Windows corrispondente. `CMakePresets.json` contiene il preset `qtcreator-mingw-debug`; verifica i percorsi Qt e MinGW sulla macchina. I target sono `AgentSwarmManager` e `ManagerMcpBridge`. Il primo usa `windeployqt` nella build configurata. Questa compilazione riguarda l'applicazione; la compilazione dei tool proposti dagli agenti passa dal Manager.
+
+Dopo una modifica al Manager esegui i test di regressione con `py -I tests\replay\run_replay.py`. Rimandano al Manager risposte del modello già scritte tramite un finto server locale, senza chiamare DeepSeek e senza spendere token. Come scrivere un nuovo caso è spiegato in [tests/replay/README.md](tests/replay/README.md).
+
+I template degli agenti stanno in `templates/` nei sorgenti e vengono copiati in `tamplates/` accanto all'eseguibile: il nome con la "a" è quello letto da [PrivateAgents.cpp](PrivateAgents.cpp), non un refuso da correggere da solo. `TOOL_AGENTI.json` va invece in `templates/` accanto all'eseguibile. `templates/` nei sorgenti è l'unica fonte: CMake sovrascrive sempre le copie nella build e, se un template cambia, riconfigura da solo alla compilazione successiva. Non modificare le copie nella build. Un progetto riceve i template solo quando non ha ancora i suoi file (`PrivateAgents/*.md`, `TOOL_AGENTI.json`), quindi i progetti esistenti mantengono la propria versione. I template sono in inglese, mentre la documentazione è in italiano.
+
+| Punto di ingresso | Da leggere per |
+|---|---|
+| [main.cpp](main.cpp), [ProjectPanel.h](ProjectPanel.h) | Avvio GUI/API, interfaccia e stato del pannello. |
+| [ProjectPanel.cpp](ProjectPanel.cpp), [Scheduler.cpp](Scheduler.cpp) | Ciclo del task, prompt, routing, checkpoint, review e compilazione. |
+| [DecisionModels.cpp](DecisionModels.cpp) | Contratto locale, alternative, osservazione, prefetch e fallback. |
+| [TaskTools.cpp](TaskTools.cpp), [ExperimentChecks.cpp](ExperimentChecks.cpp) | Operazioni autorizzate, artefatti, memoria, verifica e riproducibilità. |
+| [ProjectWiki.cpp](ProjectWiki.cpp), [DocumentImport.cpp](DocumentImport.cpp), [DocumentOcr.cpp](DocumentOcr.cpp), [import_project_documents.py](templates/import_project_documents.py) | Importazione, OCR, indicizzazione, Wiki e note di origine. |
+| [ManagerApi.cpp](ManagerApi.cpp), [ManagerMcpBridge.cpp](ManagerMcpBridge.cpp), [ManagerMcpScope.h](ManagerMcpScope.h) | Confini HTTP e MCP, progetto di collaudo e operazioni esposte. |
+| [PrivateAgents.cpp](PrivateAgents.cpp), [Credentials.cpp](Credentials.cpp), [ChatGPTPlus.cpp](ChatGPTPlus.cpp), [LocalSettings.cpp](LocalSettings.cpp) | Markdown, checkpoint, credenziali, accesso ChatGPT e inferenza locale. |
+| [WorkflowProgress.cpp](WorkflowProgress.cpp), [LocalChatStream.h](LocalChatStream.h) | Aggiornamenti asincroni della GUI e composizione della risposta locale. |
+
+| Sintomo | Primo controllo |
+|---|---|
+| Task fermo in coda | Slot disponibili, importazione in corso, stato del progetto e ultimo evento. |
+| Task in attesa di Manager | Opzione di pausa e pulsante **Continue** sul task selezionato. |
+| Documento invisibile | Cartella e revisione indicizzata, aggiornamento con **Read project documents.**, filtri e permessi del ruolo. |
+| Tool assente o rifiutato | Guida pubblicata, revisione approvata, errore di build e impronta della versione. |
+| Server decisionale irraggiungibile | **Test decision**, porta, processo avviato e supporto dell'endpoint `/v1/systemone`. |
+| Ponte MCP respinto | Manager in ascolto su `127.0.0.1:9090`, progetto test attivo e token dedicato. |
+| Task completato con test fallito | Dettaglio in `checks` e confronto con la copia sotto `Artifacts/` del task specifico. |

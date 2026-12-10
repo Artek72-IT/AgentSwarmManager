@@ -1,0 +1,1 @@
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\AgentSwarmManager1.0\AggiornaTemplate.ps1"

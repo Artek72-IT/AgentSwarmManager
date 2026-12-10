@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.21)
+project(AgentSwarmManager VERSION 0.1 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Network Sql)
+find_package(Qt6CorePrivate 6.12.0 EXACT REQUIRED)
+qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp PrivateAgents.cpp TaskTools.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
+target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp)
+set_target_properties(AgentSwarmManager PROPERTIES AUTOUIC ON
+    AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/forms")
+target_sources(AgentSwarmManager PRIVATE
+    forms/Manager.ui forms/ManagerLog.ui forms/ProjectPanel.ui
+    forms/Credentials.ui forms/LocalSettings.ui forms/OcrSettings.ui forms/WikiSettings.ui
+    forms/WorkflowProgress.ui forms/WorkflowProgressPage.ui forms/ManagerApiSettings.ui forms/DecisionModels.ui
+)
+target_link_libraries(AgentSwarmManager PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::CorePrivate crypt32 bcrypt advapi32)
+qt_add_executable(ManagerMcpBridge ManagerMcpBridge.cpp)
+target_link_libraries(ManagerMcpBridge PRIVATE Qt6::Core Qt6::Network)
+get_filename_component(asm_qt_sdk "${Qt6Core_DIR}/../../.." ABSOLUTE)
+set_property(SOURCE ProjectPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS ASM_QT_SDK="${asm_qt_sdk}")
+if(WIN32 AND EXISTS "${asm_qt_sdk}/bin/windeployqt.exe")
+    get_filename_component(asm_compiler_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    add_custom_command(TARGET AgentSwarmManager POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E env "PATH=${asm_qt_sdk}/bin;${asm_compiler_bin};$ENV{PATH}"
+            "${asm_qt_sdk}/bin/windeployqt.exe" --qtpaths "${asm_qt_sdk}/bin/qtpaths.exe"
+            --no-translations --compiler-runtime --include-plugins qwindows,qoffscreen,qsqlite
+            "$<TARGET_FILE:AgentSwarmManager>"
+        COMMENT "Deploying Qt runtime and plugins beside AgentSwarmManager"
+        VERBATIM
+    )
+endif()
+
+qt_add_resources(AgentSwarmManager protocol PREFIX "/" FILES ModelliAI.json LivelliCalcolo.json)
+qt_add_resources(AgentSwarmManager dashboard PREFIX "/" FILES web/index.html web/dashboard.css web/dashboard.js)
+qt_add_resources(AgentSwarmManager document_import PREFIX "/" FILES templates/import_project_documents.py)
+# templates/ is the only source of the defaults: the copies in the build folder are always overwritten, and editing a
+# template makes CMake reconfigure on the next build. The Manager copies them into a project only when the project does
+# not have its own file yet, so per-project customizations (PrivateAgents/*.md, TOOL_AGENTI.json) are never touched.
+configure_file(templates/TOOL_AGENTI.json "${CMAKE_CURRENT_BINARY_DIR}/templates/TOOL_AGENTI.json" COPYONLY)
+set(agent_templates
+    AgentMaster.default.md
+    AgentCoder.default.md
+    AgentInspector.default.md
+    AgentWorker.default.md
+    AgentWiki.default.md
+    CondenserAgent.default.md
+    ToolAgent.default.md
+)
+foreach(template IN LISTS agent_templates)
+    configure_file("templates/${template}" "${CMAKE_CURRENT_BINARY_DIR}/tamplates/${template}" COPYONLY)
+endforeach()

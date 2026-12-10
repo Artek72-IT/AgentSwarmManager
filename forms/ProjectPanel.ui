@@ -1,0 +1,816 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ProjectPanelForm</class>
+ <widget class="QWidget" name="ProjectPanelForm">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>620</width>
+    <height>536</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <item>
+    <layout class="QHBoxLayout" name="toolbar">
+     <item>
+      <widget class="QPushButton" name="open">
+       <property name="text">
+        <string>New / open project</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="credentialsButton">
+       <property name="text">
+        <string>API credentials</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="wheels">
+       <property name="text">
+        <string>Approved Python packages</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="plusButton">
+       <property name="text">
+        <string>Continue with ChatGPT</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QVBoxLayout" name="panelLayout">
+     <item>
+      <widget class="QLabel" name="taskOutcome">
+       <property name="textFormat">
+        <enum>Qt::TextFormat::PlainText</enum>
+       </property>
+       <property name="wordWrap">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <layout class="QFormLayout" name="selection">
+       <item row="0" column="0">
+        <widget class="QLabel" name="selectionLabel0">
+         <property name="text">
+          <string>Agent</string>
+         </property>
+        </widget>
+       </item>
+       <item row="0" column="1">
+        <widget class="QComboBox" name="agent"/>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QTabWidget" name="tabs">
+       <property name="currentIndex">
+        <number>0</number>
+       </property>
+       <widget class="QWidget" name="operations">
+        <attribute name="title">
+         <string>Project</string>
+        </attribute>
+        <layout class="QVBoxLayout" name="operationsLayout">
+         <item>
+          <widget class="QScrollArea" name="scroll">
+           <property name="frameShape">
+            <enum>QFrame::Shape::NoFrame</enum>
+           </property>
+           <property name="widgetResizable">
+            <bool>true</bool>
+           </property>
+           <widget class="QWidget" name="projectControls">
+            <property name="geometry">
+             <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>623</width>
+              <height>842</height>
+             </rect>
+            </property>
+            <layout class="QVBoxLayout" name="projectLayout" stretch="0,0,0,0,0,0,1,0">
+             <item>
+              <layout class="QHBoxLayout" name="columns" stretch="1,1">
+               <item>
+                <layout class="QFormLayout" name="agentSettings">
+                 <property name="rowWrapPolicy">
+                  <enum>QFormLayout::RowWrapPolicy::WrapLongRows</enum>
+                 </property>
+                 <item row="0" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel0">
+                   <property name="text">
+                    <string>Provider</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="0" column="1">
+                  <widget class="QComboBox" name="provider"/>
+                 </item>
+                 <item row="1" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel1">
+                   <property name="text">
+                    <string>Model</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="1" column="1">
+                  <widget class="QComboBox" name="model">
+                   <property name="placeholderText">
+                    <string>Select a model</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="2" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel2">
+                   <property name="text">
+                    <string>Reasoning effort</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="2" column="1">
+                  <widget class="QComboBox" name="effort"/>
+                 </item>
+                 <item row="3" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel3">
+                   <property name="text">
+                    <string>Maximum output tokens</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="3" column="1">
+                  <widget class="QSpinBox" name="cloudOutputTokens">
+                   <property name="toolTip">
+                    <string>Output limit per cloud response, including any reasoning tokens. Saved per agent and applied to new tasks.</string>
+                   </property>
+                   <property name="minimum">
+                    <number>1</number>
+                   </property>
+                   <property name="maximum">
+                    <number>2147483647</number>
+                   </property>
+                   <property name="singleStep">
+                    <number>512</number>
+                   </property>
+                   <property name="value">
+                    <number>2048</number>
+                   </property>
+                   <property name="groupSeparatorShown" stdset="0">
+                    <bool>true</bool>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="4" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel4">
+                   <property name="text">
+                    <string>Cloud turn memory</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="4" column="1">
+                  <widget class="QComboBox" name="cloudTurnMemory">
+                   <property name="toolTip">
+                    <string>Carries this agent's earlier turns forward within the current task. For Inspector, this includes only its earlier verdicts.</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="5" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel5">
+                   <property name="text">
+                    <string>Cloud prompt cache</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="5" column="1">
+                  <widget class="QCheckBox" name="promptCacheAffinity">
+                   <property name="toolTip">
+                    <string>Sends a stable cache key per project, agent and model to OpenAI and ChatGPT Plus. DeepSeek manages its cache automatically.</string>
+                   </property>
+                   <property name="text">
+                    <string>Favor prompt reuse</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="6" column="0" colspan="2">
+                  <widget class="QPushButton" name="reload">
+                   <property name="text">
+                    <string>Reload catalogs</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="7" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel7">
+                   <property name="text">
+                    <string>Local API port (127.0.0.1)</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="7" column="1">
+                  <widget class="QSpinBox" name="port">
+                   <property name="minimum">
+                    <number>1</number>
+                   </property>
+                   <property name="maximum">
+                    <number>65535</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="8" column="0" colspan="2">
+                  <widget class="QCheckBox" name="localOnly">
+                   <property name="text">
+                    <string>Local inference only</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="9" column="0" colspan="2">
+                  <layout class="QHBoxLayout" name="modelSettingsButtons">
+                   <item>
+                    <widget class="QPushButton" name="localConfig">
+                     <property name="text">
+                      <string>Local AI settings</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="decisionConfig">
+                     <property name="text">
+                      <string>Decision Models</string>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                 <item row="10" column="0" colspan="2">
+                  <widget class="QPushButton" name="ocrConfig">
+                   <property name="text">
+                    <string>OCR settings</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="11" column="0" colspan="2">
+                  <widget class="QCheckBox" name="web">
+                   <property name="text">
+                    <string>Attach the text of a web page to the next task</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="12" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel12">
+                   <property name="text">
+                    <string>Page to attach</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="12" column="1">
+                  <widget class="QLineEdit" name="resource">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="placeholderText">
+                    <string>HTTPS URL of the text document</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="13" column="0" colspan="2">
+                  <widget class="QCheckBox" name="agentWeb">
+                   <property name="text">
+                    <string>Internet access through Manager for this agent</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="14" column="0">
+                  <widget class="QLabel" name="agentSettingsLabel14">
+                   <property name="text">
+                    <string>Allowed domain</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="14" column="1">
+                  <widget class="QLineEdit" name="allowedSite">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="placeholderText">
+                    <string>e.g. doc.qt.io</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <layout class="QFormLayout" name="taskSettings">
+                 <property name="rowWrapPolicy">
+                  <enum>QFormLayout::RowWrapPolicy::WrapLongRows</enum>
+                 </property>
+                 <item row="0" column="0" colspan="2">
+                  <widget class="QPushButton" name="add">
+                   <property name="text">
+                    <string>Add AgentCoder</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="1" column="0" colspan="2">
+                  <layout class="QHBoxLayout" name="guideButtons">
+                   <item>
+                    <widget class="QPushButton" name="guides">
+                     <property name="text">
+                      <string>Open tool guides</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="importGuide">
+                     <property name="text">
+                      <string>Import an external tool guide</string>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                 <item row="2" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel2">
+                   <property name="text">
+                    <string>Cloud budget per new task (tokens)</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="2" column="1">
+                  <widget class="QSpinBox" name="budget">
+                   <property name="minimum">
+                    <number>1</number>
+                   </property>
+                   <property name="maximum">
+                    <number>1000000000</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="3" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel3">
+                   <property name="text">
+                    <string>Approve scores above</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="3" column="1">
+                  <widget class="QSpinBox" name="reviewThreshold">
+                   <property name="minimum">
+                    <number>0</number>
+                   </property>
+                   <property name="maximum">
+                    <number>100</number>
+                   </property>
+                   <property name="value">
+                    <number>70</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="4" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel4">
+                   <property name="text">
+                    <string>Alias characters after cmd_</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="4" column="1">
+                  <widget class="QSpinBox" name="aliasLength">
+                   <property name="minimum">
+                    <number>2</number>
+                   </property>
+                   <property name="maximum">
+                    <number>60</number>
+                   </property>
+                   <property name="value">
+                    <number>4</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="5" column="0" colspan="2">
+                  <widget class="QCheckBox" name="useCondenser">
+                   <property name="toolTip">
+                    <string>Summarizes history on handoff to Master or Coder when the prompt exceeds the threshold.</string>
+                   </property>
+                   <property name="text">
+                    <string>CondenserAgent on agent handoffs</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="6" column="0" colspan="2">
+                  <widget class="QCheckBox" name="useToolAgent">
+                   <property name="text">
+                    <string>Enable ToolAgent</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="7" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel7">
+                   <property name="text">
+                    <string>Condenser threshold (estimated tokens)</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="7" column="1">
+                  <widget class="QSpinBox" name="condenserTriggerTokens">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="toolTip">
+                    <string>Automatic uses the recipient's available context as the threshold.</string>
+                   </property>
+                   <property name="specialValueText">
+                    <string>Automatic</string>
+                   </property>
+                   <property name="minimum">
+                    <number>0</number>
+                   </property>
+                   <property name="maximum">
+                    <number>1000000</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="8" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel8">
+                   <property name="text">
+                    <string>Summary length (estimated tokens)</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="8" column="1">
+                  <widget class="QSpinBox" name="condenserSummaryTokens">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="toolTip">
+                    <string>Maximum summary length. Automatic uses half the effective threshold. The Manager respects the recipient's remaining context.</string>
+                   </property>
+                   <property name="specialValueText">
+                    <string>Automatic</string>
+                   </property>
+                   <property name="minimum">
+                    <number>0</number>
+                   </property>
+                   <property name="maximum">
+                    <number>1000000</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="9" column="0" colspan="2">
+                  <widget class="QCheckBox" name="reviewHtml">
+                   <property name="toolTip">
+                    <string>Sends .html and .htm files created or edited during the task to Inspector.</string>
+                   </property>
+                   <property name="text">
+                    <string>HTML review by Inspector</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="10" column="0" colspan="2">
+                  <widget class="QCheckBox" name="useMarkdownMemory">
+                   <property name="text">
+                    <string>Additional agent Markdown memory</string>
+                   </property>
+                   <property name="checked">
+                    <bool>true</bool>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="11" column="0" colspan="2">
+                  <widget class="QCheckBox" name="pauseManagerRequests">
+                   <property name="toolTip">
+                    <string>For new tasks, wait for Continue before executing each accepted agent command or batch.</string>
+                   </property>
+                   <property name="text">
+                    <string>Pause before Manager requests</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="12" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel12">
+                   <property name="text">
+                    <string>Maximum reviews per Coder assignment</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="12" column="1">
+                  <widget class="QSpinBox" name="reviewLimit">
+                   <property name="minimum">
+                    <number>1</number>
+                   </property>
+                   <property name="maximum">
+                    <number>1000</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="13" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel13">
+                   <property name="text">
+                    <string>Maximum Master attempts</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="13" column="1">
+                  <widget class="QSpinBox" name="masterLimit">
+                   <property name="toolTip">
+                    <string>The first attempt includes preparation, delegation and verification. Delegating again or resuming after a failure starts another attempt.</string>
+                   </property>
+                   <property name="minimum">
+                    <number>1</number>
+                   </property>
+                   <property name="maximum">
+                    <number>1000</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="14" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel14">
+                   <property name="text">
+                    <string>Execution slots</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="14" column="1">
+                  <widget class="QSpinBox" name="slotLimit">
+                   <property name="minimum">
+                    <number>1</number>
+                   </property>
+                   <property name="maximum">
+                    <number>32</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="15" column="0">
+                  <widget class="QLabel" name="taskSettingsLabel15">
+                   <property name="text">
+                    <string>Task queue</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="15" column="1">
+                  <widget class="QComboBox" name="jobs"/>
+                 </item>
+                 <item row="16" column="0" colspan="2">
+                  <layout class="QHBoxLayout" name="controls">
+                   <item>
+                    <widget class="QPushButton" name="cancel">
+                     <property name="text">
+                      <string>Cancel selected task</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="resume">
+                     <property name="text">
+                      <string>Resume selected task</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="continueRequest">
+                     <property name="enabled">
+                      <bool>false</bool>
+                     </property>
+                     <property name="toolTip">
+                      <string>Execute the pending Manager request for the selected task.</string>
+                     </property>
+                     <property name="text">
+                      <string>Continue</string>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                </layout>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="taskAgentRoles">
+               <item><widget class="QCheckBox" name="enableInspector"><property name="text"><string>Enable Inspector</string></property><property name="checked"><bool>true</bool></property></widget></item>
+               <item><widget class="QCheckBox" name="enableCoder"><property name="text"><string>Enable Coder</string></property><property name="checked"><bool>true</bool></property></widget></item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="summary"/>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="buttons">
+               <item>
+                <widget class="QPushButton" name="persist">
+                 <property name="text">
+                  <string>Save</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="run">
+                 <property name="text">
+                  <string>Submit task</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="exportMaster">
+                 <property name="toolTip">
+                  <string>Save the first AgentMaster prompt to master.md in the project folder.</string>
+                 </property>
+                 <property name="text">
+                  <string>Create_Master_md</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="readDocuments">
+                 <property name="toolTip">
+                  <string>Index files in ProjectDocuments for the next task.</string>
+                 </property>
+                 <property name="text">
+                  <string>Read project documents.</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="wikiButtons">
+               <item>
+                <widget class="QPushButton" name="browseWiki">
+                 <property name="text">
+                  <string>Browse Wiki</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="updateWiki">
+                 <property name="text">
+                  <string>Update Wiki</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="openWiki">
+                 <property name="text">
+                  <string>Open Wiki folder</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="wikiSettings">
+                 <property name="text">
+                  <string>Wiki settings</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="progressButton">
+                 <property name="text">
+                  <string>Progress</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="wikiStretch">
+                 <property name="orientation">
+                  <enum>Qt::Orientation::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="projectDocumentsStatus"/>
+             </item>
+             <item>
+              <widget class="QLabel" name="responseLabel">
+               <property name="text">
+                <string>Latest response</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPlainTextEdit" name="output">
+               <property name="readOnly">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="tokenStatus">
+               <property name="text">
+                <string>Open a project to see token usage.</string>
+               </property>
+               <property name="textFormat">
+                <enum>Qt::TextFormat::PlainText</enum>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="documents">
+        <attribute name="title">
+         <string>Agent Markdown</string>
+        </attribute>
+        <layout class="QVBoxLayout" name="documentLayout" stretch="0,1,0">
+         <item>
+          <widget class="QLabel" name="documentLabel">
+           <property name="text">
+            <string>Initial agent prompt (Markdown)</string>
+           </property>
+           <property name="buddy">
+            <cstring>md</cstring>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPlainTextEdit" name="md">
+           <property name="toolTip">
+            <string>Edit the prompt text under each Message heading. Manager fills in task assignments, results and review inputs when they are available.</string>
+           </property>
+          </widget>
+         </item>
+         <item alignment="Qt::AlignmentFlag::AlignRight">
+          <widget class="QPushButton" name="saveDocument">
+           <property name="text">
+            <string>Save Markdown</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="progress">
+        <attribute name="title">
+         <string>Progress</string>
+        </attribute>
+        <layout class="QVBoxLayout" name="progressLayout" stretch="0,0,1">
+         <item>
+          <widget class="QComboBox" name="history"/>
+         </item>
+         <item>
+          <widget class="QLabel" name="historySummary"/>
+         </item>
+         <item>
+          <widget class="QTableWidget" name="historyRows">
+           <property name="editTriggers">
+            <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
+           </property>
+           <column>
+            <property name="text">
+             <string>Local time</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Event</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Agent</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Elapsed (ms)</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Duration (ms)</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Tokens</string>
+            </property>
+           </column>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

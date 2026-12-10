@@ -1,0 +1,119 @@
+# AgentSwarmManager · Guida MCP e HTTP
+
+AgentSwarmManager espone un’API HTTP su TCP per l’amministrazione e un ponte MCP per il collaudo da Codex. Il ponte si avvia tramite `stdio` e invia le richieste a Manager su `127.0.0.1:9090`.
+
+| Interfaccia | Destinazione | Autorizzazione |
+| --- | --- | --- |
+| MCP via `stdio` | `build/ManagerMcpBridge.exe` | Token dedicato in `ASM_MANAGER_MCP_TOKEN` |
+| HTTP su TCP | `http://127.0.0.1:9090/api/v1` | Token amministrativo, oppure token MCP per le operazioni di collaudo ammesse |
+
+## Comandi MCP
+
+Il ponte opera sul progetto `build/Progetti/12-TestDeepSeekFlash`. Apri il progetto in Manager prima del collaudo. Una sola istanza di Manager può tenere aperto lo stesso progetto.
+
+| Comando | Argomenti | Risposta |
+| --- | --- | --- |
+| `submit_task` | `{"markdown":"Rispondi con TEST_OK."}` | Accoda un test e restituisce `id` e `accepted`. |
+| `get_status` | `{"task_id":"<id>"}` | Restituisce `state`, `terminal` e `tokens_used`. A fine esecuzione include `elapsed_ms`. |
+| `get_result` | `{"task_id":"<id>"}` | Durante il test restituisce lo stato. A fine esecuzione include anche `summary`, `reason` e `result_saved`. |
+| `cancel_task` | `{"task_id":"<id>"}` | Richiede l’annullamento. Usa `get_status` per verificare lo stato effettivo. |
+
+`submit_task` sostituisce la sezione `## Project assignment` di AgentMaster per la singola esecuzione. Manager archivia il Markdown in `TestRuns/<id>/Task.md` e l’esito in `TestRuns/<id>/Result.md`.
+
+Per verificare un test, attendi `terminal: true`, controlla `state` e confronta l’esito con il risultato atteso. Anche un test bloccato, fallito, interrotto o annullato può avere `terminal: true`.
+
+## Comandi HTTP su TCP
+
+L’indirizzo base è `http://127.0.0.1:9090/api/v1`. Invia `Authorization: Bearer <token>` con ogni richiesta e `Content-Type: application/json` per le richieste con un corpo JSON.
+
+| Metodo e percorso dopo `/api/v1` | Corpo JSON | Funzione |
+| --- | --- | --- |
+| `GET /status` | — | Mostra il progetto attivo e le operazioni in corso. |
+| `POST /projects` | `{"name":"13-Test"}` | Crea e apre un progetto sotto `build/Progetti`. |
+| `POST /projects/open` | `{"name":"12-TestDeepSeekFlash"}` | Apre un progetto esistente. |
+| `POST /projects/close` | `{"name":"12-TestDeepSeekFlash"}` | Rilascia il progetto attivo quando la coda è libera e il Markdown è salvato. |
+| `GET /agents` | — | Elenca i profili degli agenti. |
+| `PUT /agents` | `{"project":"12-TestDeepSeekFlash","agents":[{"id":"AgentCoder1","provider":"DeepSeek","model":"deepseek-flash","reasoning":"none"}]}` | Aggiorna i profili indicati. `none` disattiva il reasoning per DeepSeek. Una stringa vuota usa il valore predefinito del modello. |
+| `PUT /credentials/deepseek` | `{"project":"12-TestDeepSeekFlash","key":"<chiave DeepSeek>"}` | Salva la chiave cifrata per il progetto. Richiede il token amministrativo e una connessione locale. |
+| `POST /tasks` | `{"project":"12-TestDeepSeekFlash","markdown":"Rispondi con TEST_OK."}` | Accoda un test. Con il token amministrativo accetta anche `local_model`, `model_port` e `token_budget`. |
+| `GET /tasks` | — | Elenca fino a 50 test recenti del progetto attivo. |
+| `GET /tasks/<id>` | — | Restituisce stato, metriche ed eventuale esito. |
+| `POST /tasks/<id>/cancel` | — | Richiede l’annullamento del test. |
+| `POST /tasks/<id>/continue` | — | Autorizza un comando di Manager in pausa. |
+| `POST /ocr/run` | — | Avvia l’OCR con le impostazioni del progetto e restituisce `status_url`. |
+| `GET /ocr/runs/<id>` | — | Legge lo stato dell’ultima esecuzione OCR avviata via API. |
+
+Il **token MCP** abilita solo `POST /tasks`, `GET /tasks/<id>` e `POST /tasks/<id>/cancel` sul progetto `12-TestDeepSeekFlash`. L’invio accetta soltanto i campi `project` e `markdown`. I comandi MCP `get_status` e `get_result` usano lo stesso endpoint HTTP e restituiscono dettagli diversi.
+
+### Esempio amministrativo in PowerShell
+
+```powershell
+$managerBase = 'http://127.0.0.1:9090/api/v1'
+$managerSecureToken = Read-Host 'Token amministrativo Manager' -AsSecureString
+$managerToken = [pscredential]::new(
+    'Manager', $managerSecureToken
+).GetNetworkCredential().Password
+$managerHeaders = @{ Authorization = "Bearer $managerToken" }
+
+try {
+    $requestBody = @{
+        project = '12-TestDeepSeekFlash'
+        markdown = 'Rispondi con TEST_OK.'
+    } | ConvertTo-Json -Compress
+
+    $task = Invoke-RestMethod "$managerBase/tasks" `
+        -Method Post -Headers $managerHeaders `
+        -ContentType 'application/json' -Body $requestBody
+
+    Invoke-RestMethod "$managerBase/tasks/$($task.id)" -Headers $managerHeaders
+} finally {
+    Remove-Variable managerToken, managerHeaders, managerSecureToken `
+        -ErrorAction SilentlyContinue
+}
+```
+
+Subito dopo l’invio, lo stato può essere `queued` o `running`. Ripeti la lettura con lo stesso ID fino all’esito. Se una richiesta di accodamento va in timeout, controlla la coda prima di reinviarla per evitare duplicati.
+
+## Configurare l’app desktop ChatGPT con il solo ponte MCP
+
+### Avviare Manager
+
+Apri `build/AgentSwarmManager.exe` e seleziona `12-TestDeepSeekFlash`. Nella finestra **Manager API** abilita il server, imposta IP `127.0.0.1` e porta `9090`, quindi salva. Riapri la finestra e premi **Copy MCP test token**. Se rigeneri il token amministrativo, copia di nuovo il token MCP e aggiorna la configurazione.
+
+### Registrare il ponte in Codex locale
+
+Nell’app desktop ChatGPT apri una sessione **Codex locale**. Vai su **Impostazioni ? MCP servers ? Add server**, scegli **STDIO** e indica il percorso assoluto di `build/ManagerMcpBridge.exe`. Imposta `ASM_MANAGER_MCP_TOKEN` con il token copiato da Manager.
+
+Puoi impostare gli stessi valori nel file `%USERPROFILE%\.codex\config.toml` della configurazione dedicata al collaudo. Se il file contiene già una sezione `[features]`, integra le chiavi nella sezione esistente. Sostituisci il percorso di esempio con quello della tua installazione. [Documentazione MCP di Codex](https://learn.chatgpt.com/docs/extend/mcp)
+
+```toml
+sandbox_mode = "read-only"
+approval_policy = "never"
+web_search = "disabled"
+
+[features]
+shell_tool = false
+view_image = false
+apps = false
+multi_agent = false
+
+[mcp_servers.manager_test]
+command = 'C:\Percorso\AgentSwarmManager\build\ManagerMcpBridge.exe'
+env = { ASM_MANAGER_MCP_TOKEN = "<token MCP copiato da Manager>" }
+required = true
+enabled_tools = ["submit_task", "get_status", "get_result", "cancel_task"]
+```
+
+`env` salva il valore in chiaro nella configurazione locale. Per usare l’ambiente del processo, imposta `ASM_MANAGER_MCP_TOKEN` prima di avviare l’app desktop e sostituisci la riga `env` con `env_vars = ["ASM_MANAGER_MCP_TOKEN"]`. Usa il token MCP e tieni entrambi i token fuori da chat e repository. [Riferimento alla configurazione Codex](https://learn.chatgpt.com/docs/config-file/config-reference)
+
+### Isolare e verificare la sessione
+
+Usa una sessione di collaudo separata, partendo da una cartella vuota. Disabilita gli altri server MCP, i plugin, **Computer use** e l’accesso al browser nella configurazione di collaudo. Dopo aver riaperto la sessione, verifica la disponibilità dei soli quattro strumenti previsti. [Computer Use](https://learn.chatgpt.com/docs/computer-use) · [Impostazioni dell’app desktop](https://learn.chatgpt.com/docs/app/settings)
+
+Per impedire l’accesso ai file personali, esegui il client con un account Windows dedicato privo dei relativi permessi o in un ambiente isolato equivalente. `read-only` limita le scritture. I permessi del runtime determinano l’accesso in lettura. Il ponte deve poter raggiungere Manager nello stesso ambiente di rete, perché `127.0.0.1` indica il loopback di quell’ambiente. Manager applica separatamente il limite sul progetto e sulle chiamate accettate dal token MCP. [Sandbox e permessi](https://learn.chatgpt.com/docs/permissions)
+
+Verifica il flusso chiedendo a Codex di inviare «Rispondi con `TEST_OK`» come compito del Master e recuperare l’esito. Controlla anche il blocco delle richieste di usare la shell o accedere ai file personali. Con un altro progetto aperto in Manager, un invio dal ponte deve essere rifiutato.
+
+### ChatGPT nel browser
+
+Questa configurazione usa l’app desktop con Codex locale. Nel browser, il collegamento a un server MCP personalizzato richiede un endpoint MCP HTTPS raggiungibile oppure un **Secure MCP Tunnel**, in base all’account e ai permessi disponibili. L’indirizzo `127.0.0.1:9090` è la destinazione HTTP usata dal ponte locale. [Server MCP personalizzati in ChatGPT](https://help.openai.com/it-it/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)

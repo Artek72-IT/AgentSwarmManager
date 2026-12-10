@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+  <class>WorkflowProgressPageForm</class>
+  <widget class="QWidget" name="WorkflowProgressPageForm">
+    <layout class="QVBoxLayout" name="mainLayout">
+      <item>
+        <widget class="QLabel" name="status">
+          <property name="textFormat">
+            <enum>Qt::PlainText</enum>
+          </property>
+          <property name="wordWrap">
+            <bool>true</bool>
+          </property>
+          <property name="textInteractionFlags">
+            <set>Qt::TextSelectableByMouse</set>
+          </property>
+        </widget>
+      </item>
+      <item>
+        <widget class="QProgressBar" name="bar">
+        </widget>
+      </item>
+      <item>
+        <widget class="QPlainTextEdit" name="history">
+          <property name="readOnly">
+            <bool>true</bool>
+          </property>
+          <property name="maximumBlockCount">
+            <number>2000</number>
+          </property>
+        </widget>
+      </item>
+    </layout>
+  </widget>
+  <resources/>
+  <connections/>
+</ui>

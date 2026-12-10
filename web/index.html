@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AgentSwarm Manager</title><link rel="stylesheet" href="/dashboard.css"><script defer src="/dashboard.js"></script></head>
+<body>
+<header><div class="brand"><b class="mark" aria-hidden="true">A</b> AgentSwarm <span>Manager</span></div><div><span id="connection">Disconnesso</span> <button id="logout" hidden>Disconnetti</button></div></header>
+<main>
+<div class="heading"><h1>Centro operativo</h1><span id="projectTitle"></span></div>
+<form id="login" class="card"><h2>Collega il Manager</h2><label for="token">Bearer token</label><p>Copia il token da Manager API con il pulsante Copy.</p><div class="row"><input id="token" type="password" required autocomplete="off"><button class="primary">Collega</button></div></form>
+<p id="error" role="alert" hidden></p>
+<div id="workspace" hidden>
+<section class="project card"><label for="projects">Progetto</label><select id="projects"></select><button id="open">Apri</button><button id="new">Nuovo progetto</button></section>
+<form id="create" class="card" hidden><label for="name">Nome del nuovo progetto</label><div class="row"><input id="name" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,79}" maxlength="80"><button class="primary">Crea</button><button type="button" id="dismiss">Annulla</button></div></form>
+<details class="card" id="settings"><summary>Impostazioni del progetto</summary><fieldset id="fields" disabled>
+<form id="agentsForm"><h3>Profilo agente</h3><div class="row"><label>Agente<select id="aid"></select></label><label>Provider<select id="provider"></select></label><label>Modello<select id="model"></select></label></div><div class="row"><label>Ragionamento<select id="effort"></select></label><label>Token massimi in uscita<input id="outputLimit" type="number" min="1" max="2147483647" required></label><button>Salva agente</button></div></form>
+<form id="credentialsForm"><h3>Credenziali API</h3><div class="row"><label>Provider<select id="service"><option>OpenAI</option><option>DeepSeek</option></select></label><label>Nuova chiave API<input id="key" type="password" required autocomplete="off"></label><button>Salva chiave</button></div><p id="keyStatus"></p></form>
+<form id="budgetForm"><h3>Budget cloud del progetto</h3><div class="row"><label>Limite cumulativo in token (0 = illimitato)<input id="ceiling" type="number" min="0" max="9007199254740991" required></label><button>Salva limite</button></div><p id="spent"></p></form></fieldset><p role="status" id="saved"></p></details>
+<details class="card" id="progressPanel"><summary>Avanzamento del progetto</summary><h3>Stato attuale</h3><pre id="pState"></pre><h3>Ultimi aggiornamenti</h3><pre id="pHistory"></pre></details>
+<div class="grid"><div>
+<form class="card" id="assignment"><h2>Nuovo incarico</h2><label for="markdown">Incarico Markdown</label><textarea id="markdown" required rows="8" placeholder="Descrivi il risultato richiesto, le fonti e i vincoli."></textarea>
+<label for="expected">Risposta esatta attesa <small>facoltativa</small></label><textarea id="expected" rows="2"></textarea>
+<label class="check"><input type="checkbox" id="saveAssignment" checked> Salva l'incarico nel Markdown di AgentMaster del progetto</label>
+<div class="footer"><div><label for="routing">Routing d1-3B</label><select id="routing"><option value="">Predefinito del Manager</option><option value="route">Attivo</option><option value="off">Disattivato</option></select></div><button id="run" class="primary">▶ &nbsp; Esegui</button></div></form>
+<section class="card"><h2>Task recenti <small id="count"></small></h2><div id="tasks"></div></section></div>
+<section class="card monitor"><div class="sectionhead"><h2>Monitor del task</h2><span id="taskId"></span></div>
+<div class="metrics"><div><label>Stato del task</label><strong id="state">—</strong></div><div><label>Verdetto della verifica</label><strong id="verdict">—</strong></div><div><label>Durata</label><strong id="duration">—</strong></div><div><label>Token usati</label><strong id="tokens">—</strong></div></div>
+<h3>Attività</h3><dl><dt>Agente corrente</dt><dd id="agent"></dd><dt>Operazione</dt><dd id="phase"></dd><dt>Ultimo evento</dt><dd id="event"></dd><dt>Decisione locale</dt><dd id="decision"></dd></dl>
+<div class="row"><button id="resume" hidden>Continua</button><button id="cancel" hidden>Annulla task</button></div>
+<h3>Risultato</h3><pre id="result"></pre><p id="checks"></p>
+<h3>Cronologia <small id="eventCount"></small></h3><ol id="events" class="events"></ol></section></div></div></main></body></html>

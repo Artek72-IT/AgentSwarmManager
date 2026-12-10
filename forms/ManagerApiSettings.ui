@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ManagerApiSettingsForm</class>
+ <widget class="QDialog" name="ManagerApiSettingsForm">
+  <property name="windowTitle"><string>Manager API settings</string></property>
+  <layout class="QVBoxLayout" name="layout">
+   <item><widget class="QCheckBox" name="enabled"><property name="text"><string>Enable HTTP API</string></property></widget></item>
+   <item><widget class="QCheckBox" name="commandQueueEnabled"><property name="text"><string>Enable local command queue (CommandQueue)</string></property><property name="toolTip"><string>Accept experiment and test commands from files owned by this Windows account. The queue is independent of the HTTP listener.</string></property></widget></item>
+   <item>
+    <layout class="QFormLayout" name="form">
+     <item row="0" column="0"><widget class="QLabel" name="addressLabel"><property name="text"><string>Listen IP</string></property><property name="buddy"><cstring>address</cstring></property></widget></item>
+     <item row="0" column="1"><widget class="QLineEdit" name="address"/></item>
+     <item row="1" column="0"><widget class="QLabel" name="portLabel"><property name="text"><string>Port</string></property><property name="buddy"><cstring>port</cstring></property></widget></item>
+     <item row="1" column="1"><widget class="QSpinBox" name="port"><property name="minimum"><number>1</number></property><property name="maximum"><number>65535</number></property></widget></item>
+     <item row="2" column="0"><widget class="QLabel" name="tokenLabel"><property name="text"><string>Bearer token</string></property><property name="buddy"><cstring>token</cstring></property></widget></item>
+     <item row="2" column="1">
+      <layout class="QHBoxLayout" name="tokenLayout">
+       <item><widget class="QLineEdit" name="token"><property name="echoMode"><enum>QLineEdit::Password</enum></property><property name="readOnly"><bool>true</bool></property></widget></item>
+       <item><widget class="QPushButton" name="copyToken"><property name="text"><string>Copy</string></property></widget></item>
+       <item><widget class="QPushButton" name="newToken"><property name="text"><string>Generate new</string></property></widget></item>
+      </layout>
+     </item>
+    </layout>
+   </item>
+   <item><widget class="QPushButton" name="copyMcpToken"><property name="text"><string>Copy MCP test token</string></property></widget></item>
+   <item><widget class="QPushButton" name="openDashboard"><property name="text"><string>Open local dashboard</string></property></widget></item>
+   <item><widget class="QLabel" name="networkNotice"><property name="wordWrap"><bool>true</bool></property><property name="text"><string>HTTP is unencrypted. Use a trusted network or a secure tunnel for remote connections.</string></property></widget></item>
+   <item><widget class="QLabel" name="status"><property name="wordWrap"><bool>true</bool></property></widget></item>
+   <item><widget class="QDialogButtonBox" name="buttons"><property name="standardButtons"><set>QDialogButtonBox::Cancel|QDialogButtonBox::Save</set></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

@@ -1,0 +1,41 @@
+# Test di regressione a costo zero
+
+Questi test rimandano al Manager risposte del modello già scritte, al posto di DeepSeek. Non spendono token e non escono dalla macchina: il Manager parla con un finto server su `127.0.0.1`.
+
+```powershell
+py -I tests\replay\run_replay.py
+```
+
+Opzioni: un testo filtra i casi per nome del file (`run_replay.py nonzero`); `--keep` conserva i progetti temporanei per controllarli; `--exe` indica un altro `AgentSwarmManager.exe`. Prima di lanciarli compila il Manager.
+
+## Come funziona
+
+1. Per ogni caso lo script crea un progetto in una cartella temporanea e avvia `AgentSwarmManager.exe --api-only`.
+2. La variabile `ASM_TEST_DEEPSEEK_URL=http://127.0.0.1:<porta>` manda le richieste DeepSeek al finto server ([TestHooks.h](../../TestHooks.h)). Il Manager accetta solo indirizzi `http://127.0.0.1`, e in questa modalità salta anche la lettura del saldo DeepSeek.
+3. Il finto server risponde a ogni richiesta con il passo successivo del caso. Il Manager gli passa l'agente che chiede e l'alias di ogni operazione, così il caso può usare i nomi delle operazioni (`compile_cpp`, `run_tool`…) invece degli alias.
+4. Lo script invia il task via HTTP, aspetta la fine e controlla stato, eventi nel database del progetto e testo dei prompt.
+
+## Scrivere un caso
+
+Un file JSON in `cases/`:
+
+| Campo | Contenuto |
+|---|---|
+| `title` | Cosa verifica il caso. |
+| `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`. Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master. |
+| `markdown` | L'incarico inviato al Master. |
+| `responses` | Un passo per ogni richiesta del Manager al modello, nell'ordine. |
+| `expect` | `state` finale, `events` presenti, `absent_events`, `event_details` (`type` + testo `contains` nei dettagli). |
+
+Ogni passo di `responses` ha `actor` (inizio del nome dell'agente atteso, es. `AgentCoder`), `calls` (lista di `{"op": nome operazione, "args": {...}}`), `content` facoltativo, e i controlli `expect_prompt` / `reject_prompt` sul testo che il Manager ha mandato in quella richiesta. Il campo `resoconto` viene aggiunto da solo quando lo schema lo richiede.
+
+Il caso fallisce se il Manager chiede più risposte di quelle scritte, ne chiede meno, le chiede all'agente sbagliato, o se un controllo non torna. In caso di errore lo script stampa gli eventi del task e conserva il progetto temporaneo.
+
+## Casi presenti
+
+| File | Verifica |
+|---|---|
+| `multi_call_deferred.json` | Con più operazioni nella stessa risposta parte la prima, e il Master viene avvisato di quelle non eseguite. |
+| `rejected_field_retry.json` | Un comando respinto dice cosa non va e il Coder delegato ha un secondo tentativo. |
+| `nonzero_exit_not_attempt.json` | Un tool che esce con codice diverso da 0 è un risultato: con limite di 1 tentativo il task si conclude. |
+| `submit_cpp_inline_source.json` | `submit_cpp_file` usato con `source` viene respinto con l'indicazione di usare `compile_cpp`; al secondo tentativo il Coder compila. È l'errore originale del progetto 14. |

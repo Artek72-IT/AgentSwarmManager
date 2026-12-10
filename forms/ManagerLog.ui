@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ManagerLogForm</class>
+ <widget class="QDialog" name="ManagerLogForm">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>960</width>
+    <height>620</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Manager log</string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <item>
+    <widget class="QTabWidget" name="logs">
+     <property name="currentIndex">
+      <number>3</number>
+     </property>
+     <widget class="QWidget" name="conversationTab">
+      <attribute name="title">
+       <string>Agent conversation</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="conversationLayout">
+       <item>
+        <widget class="QPlainTextEdit" name="conversation">
+         <property name="readOnly">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="markdownTab">
+      <attribute name="title">
+       <string>Sent Markdown</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="markdownLayout">
+       <item>
+        <widget class="QComboBox" name="markdownTurns">
+         <property name="accessibleName">
+          <string>Sent to agent</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPlainTextEdit" name="sentMarkdown">
+         <property name="readOnly">
+          <bool>true</bool>
+         </property>
+         <property name="placeholderText">
+          <string>The Markdown will appear after the first request to an agent.</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="liveTab">
+      <attribute name="title">
+       <string>Agent chats</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="liveLayout"/>
+     </widget>
+     <widget class="QWidget" name="eventsTab">
+      <attribute name="title">
+       <string>Full log</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="eventsLayout">
+       <item>
+        <widget class="QPlainTextEdit" name="events">
+         <property name="readOnly">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

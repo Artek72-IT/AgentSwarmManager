@@ -1,0 +1,3 @@
+Set-Location -LiteralPath 'C:\AgentSwarmManager1.0'
+$env:Path = "C:\Qt\Tools\mingw1310_64\bin;$env:Path"
+& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' --build build --parallel 4

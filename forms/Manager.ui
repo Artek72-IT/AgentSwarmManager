@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+  <class>ManagerForm</class>
+  <widget class="QWidget" name="ManagerForm">
+    <property name="geometry">
+      <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>1120</width>
+        <height>760</height>
+      </rect>
+    </property>
+    <property name="windowTitle">
+      <string>AgentSwarmManager</string>
+    </property>
+    <layout class="QVBoxLayout" name="mainLayout" stretch="3,0,0,0">
+      <item>
+        <layout class="QVBoxLayout" name="projectLayout">
+        </layout>
+      </item>
+      <item>
+        <widget class="QLabel" name="activityLabel">
+          <property name="text">
+            <string>● Idle</string>
+          </property>
+        </widget>
+      </item>
+      <item>
+        <widget class="QLabel" name="elapsedLabel">
+        </widget>
+      </item>
+      <item>
+        <layout class="QHBoxLayout" name="managerButtons">
+          <item><spacer name="managerButtonSpacer">
+            <property name="orientation"><enum>Qt::Horizontal</enum></property>
+            <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+          </spacer></item>
+          <item><widget class="QPushButton" name="managerApi"><property name="text"><string>Manager API</string></property></widget></item>
+          <item><widget class="QPushButton" name="showLogs"><property name="text"><string>Open log</string></property></widget></item>
+        </layout>
+      </item>
+    </layout>
+  </widget>
+  <resources/>
+  <connections/>
+</ui>

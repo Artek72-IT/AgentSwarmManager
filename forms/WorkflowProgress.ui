@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+  <class>WorkflowProgressForm</class>
+  <widget class="QDialog" name="WorkflowProgressForm">
+    <property name="geometry">
+      <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>660</width>
+        <height>380</height>
+      </rect>
+    </property>
+    <property name="windowTitle">
+      <string>Project progress</string>
+    </property>
+    <layout class="QVBoxLayout" name="mainLayout">
+      <item>
+        <widget class="QTabWidget" name="tabs">
+        </widget>
+      </item>
+      <item>
+        <widget class="QDialogButtonBox" name="buttons">
+          <property name="standardButtons">
+            <set>QDialogButtonBox::Close</set>
+          </property>
+        </widget>
+      </item>
+    </layout>
+  </widget>
+  <resources/>
+  <connections/>
+</ui>

@@ -1,0 +1,14 @@
+# Output di compilazione (contiene anche build/Progetti: salvalo a parte)
+build/
+build-qtcreator/
+.qtcreator/
+*.user
+
+# Ambienti e dati generati
+PythonEnvs/
+CommandQueue/
+*.sqlite
+
+# Copie compresse dei sorgenti e file Python compilati
+*.zip
+__pycache__/
