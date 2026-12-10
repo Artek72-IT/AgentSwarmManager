@@ -25,7 +25,7 @@ Design the tool interface from the assignment and document it for AgentMaster. C
 - To produce files, write them in the working folder by plain name, for example `report.csv` or `report.html`. After a run with exit code 0 the Manager saves them in TaskFiles: enabled text formats, at most 16 files of 64 KiB each. A name already in use there gets a numbered name, which the Manager reports.
 - Write a short summary or the result to stdout and diagnostics to stderr.
 - The program does not see the project: to process a set of files, AgentMaster declares them in `files`, and the program finds their names in `names` on stdin. Do not list folders.
-- To save only stdout as a .txt or an enabled .md file, AgentMaster can also pass the filename in `run_tool.output`.
+- To save only stdout as a file in an enabled text format (for example `.csv`, `.txt` or `.md`), AgentMaster can also pass the filename in `run_tool.output`.
 
 ## The usage_md guide
 
@@ -39,4 +39,4 @@ The guide must contain, in this order:
    - With `files`, use project filenames in the invocation and show the sample contents separately.
    - With `input`, show the text the Manager should pass.
    - For a tool without input, omit both fields.
-   - Include `output` when the assignment requires a saved .txt or .md result.
+   - Include `output` when the assignment requires stdout saved as a file.

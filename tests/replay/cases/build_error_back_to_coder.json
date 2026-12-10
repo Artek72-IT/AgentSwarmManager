@@ -1,0 +1,135 @@
+{
+  "title": "A compile error goes back to the Coder with the diagnostics and a draft; run_tool saves stdout as .csv; reading AVANZAMENTO.md points the Master to record_progress",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "markdown": "Crea report.exe che stampi il report e salvalo in report.csv.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "Create report.exe (C++17) that prints the CSV report on stdout."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "compile_cpp",
+          "args": {
+            "name": "report.exe",
+            "source": "#include <cstdio>\nint main(){\n    std::puts(\"giorno;E12\");\n    std::puts(\"TOTALE;37\");\n    undefined_function(); // BUILD_BREAK\n    return 0;\n}\n",
+            "usage_md": "## Purpose\nPrints the report.\n\n**Input.** None.\n\n**Output.** Two CSV lines on stdout.\n\n**Example.** run_tool name=report.exe output=report.csv"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_prompt": [
+        "compile_cpp failed: the source did not compile.",
+        "Compiler diagnostics:",
+        "undefined_function",
+        "private draft report_rev1.cpp"
+      ],
+      "calls": [
+        {
+          "op": "apply_patch",
+          "args": {
+            "name": "report_rev1.cpp",
+            "before": "    undefined_function(); // BUILD_BREAK\n",
+            "after": ""
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_prompt": [
+        "File updated: report_rev1.cpp"
+      ],
+      "calls": [
+        {
+          "op": "submit_cpp_file",
+          "args": {
+            "name": "report_rev1.cpp",
+            "usage_md": "## Purpose\nPrints the report.\n\n**Input.** None.\n\n**Output.** Two CSV lines on stdout.\n\n**Example.** run_tool name=report.exe output=report.csv"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Manager compilation: compiled"
+      ],
+      "calls": [
+        {
+          "op": "run_tool",
+          "args": {
+            "name": "report.exe",
+            "output": "report.csv"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "File saved in TaskFiles: report.csv",
+        "TOTALE;37"
+      ],
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "AVANZAMENTO.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "call record_progress once"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "E12=37"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "build.revision_requested"
+    ],
+    "absent_events": [
+      "assignment.failed",
+      "task.blocked"
+    ],
+    "event_details": [
+      {
+        "type": "build.finished",
+        "contains": "\"ok\":true"
+      },
+      {
+        "type": "file.created",
+        "contains": "\"requested\":\"report.csv\""
+      }
+    ]
+  }
+}

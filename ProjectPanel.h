@@ -205,6 +205,7 @@ private:
     QString documentReferences(const QJsonArray &documents) const;
     bool toolFileManifest(const QJsonObject &files,QByteArray &input,QJsonObject &resolved,QString &error,QJsonObject *hashes,
                           QJsonObject *staged=nullptr);
+    QString revisionRequest(const QString &result);
     void collectToolFiles(const QString &folder,const QSet<QString> &ignored,const QString &actor,const QString &id,
                           const QString &tool,QStringList &saved,QStringList &skipped);
     static constexpr auto wikiFolder="Wiki";

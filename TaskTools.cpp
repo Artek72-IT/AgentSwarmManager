@@ -28,6 +28,12 @@ const QString agentToolConfigName="TOOL_AGENTI.json";
 bool generatedDocument(const QString &extension){
     return extension=="pdf" || extension=="docx" || extension=="odt";
 }
+// The Master tends to reread the progress file to "update" it: point it at record_progress instead.
+QString progressHint(const QString &name){
+    if(QFileInfo(QString(name).replace('\\','/')).fileName().compare("AVANZAMENTO.md",Qt::CaseInsensitive)!=0)return {};
+    return " This is the project progress, kept by the Manager. To update it, call record_progress once; "
+           "do not read this file again.";
+}
 
 bool safeDirectory(const QString &path){
     auto attr=GetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()));
@@ -1400,6 +1406,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                 if(previousStep>0 && sql("SELECT 1 FROM context_steps WHERE step=? AND task_id=? AND actor=? "
                         "AND command<>'' AND result<>''",{previousStep,taskId,actor},&archive) && archive.next()){
                     result=QString("The file is unchanged. Use the content from step %1. Use recall for a specific missing excerpt.").arg(previousStep);
+                    if(actor=="AgentMaster")result+=progressHint(name)+" If the assignment's results are ready, call finish_task.";
                     rememberedStep=previousStep;
                 }else readNotice="\n\n[Manager] The file is unchanged. Use the returned content for the next step and avoid reading it again.";
             }
@@ -1820,6 +1827,10 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                 if(registerDocument(path,bytes,document))timeline("file.revision_read",actor,id,
                     {{"file",path},{"document_id",document["id"].toString()},{"sha256",document["sha256"].toString()}});
             }
+            if(ok && actor=="AgentMaster"){
+                const QString hint=progressHint(projectPath.isEmpty()?name:projectPath);
+                if(!hint.isEmpty())value+="\n\n[Manager]"+hint;
+            }
             finish(ok,ok && projectPath.startsWith("GuideTool/",Qt::CaseInsensitive)?toolGuideMarkdown(value):(ok?value:error),projectPath);
         }
         return;
@@ -1878,12 +1889,14 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     }
     const QString outputName=args["output"].toString();
     if(run && !outputName.isEmpty()){
+        // stdout can be saved in any enabled text format; generated documents and source files are excluded.
         const QString extension=QFileInfo(outputName).suffix().toLower();
-        if(!validArtifactName(outputName) || (extension!="txt" && extension!="md")){
-            finish(false,"Invalid output name. Use a .txt or .md filename, or omit output to receive stdout.");return;
+        if(!validArtifactName(outputName) || AgentContents::isSourceFile(outputName) || generatedDocument(extension)){
+            finish(false,"Invalid output name. Use a filename with an enabled text format, for example report.csv, "
+                         "or omit output to receive stdout.");return;
         }
-        if(extension=="md" && !taskDocumentExtensions().contains(".md")){
-            finish(false,".md format disabled in "+documentConfigName+".");return;
+        if(extension!="txt" && !taskDocumentExtensions().contains("."+extension)){
+            finish(false,"."+extension+" format disabled in "+documentConfigName+".");return;
         }
     }
     if(run && args["input"].toString().toUtf8().size()>limit){finish(false,"Input exceeds 64 KiB");return;}

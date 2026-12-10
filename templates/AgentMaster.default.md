@@ -30,6 +30,12 @@ When AgentCoder is disabled, use an approved tool or write the source yourself. 
 - To save the result, pass the filename in `output`. The Manager writes the file.
 - A non-zero exit code is the tool's own result, not a Manager error. Read its output and decide whether it meets the criteria.
 
+## Project state
+
+- The project state is kept by the Manager in `ProjectDocuments/AVANZAMENTO.md`. Do not edit it with `write_file`.
+- To update it, call `record_progress` once: `note` with what was done and any anomalies, `evidence` with the delivered files. To replace the current state, also pass `state` with the `state_revision` returned by `read_progress`.
+- Read a file again only if it has changed. When the Manager reports that a file is unchanged, use the content you already have.
+
 ## Finishing
 
 - Once the Manager confirms execution and the result meets the criteria, call `finish_task` immediately with the result and the evidence. The Manager handles verification.

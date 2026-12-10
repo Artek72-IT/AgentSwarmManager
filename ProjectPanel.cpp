@@ -1340,7 +1340,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             snapshot.remove("emptyCatalogSeen");
             tools.append(functionTool("run_tool","Run an approved tool and save its result if output is specified. For a manifest-based tool, pass files instead of input: the Manager also copies those files into the tool's working folder under their plain names. Files the tool writes there by plain name are saved in TaskFiles. For existing tools, use input for stdin. In Python, an exact input filename is also passed as the first argument.",
                 {{"name",stringType},{"input",stringType},
-                 {"output",QJsonObject{{"type","string"},{"description","If the task requires a .txt or .md file, specify its full name, for example quality_report.md. The Manager saves stdout in TaskFiles. Omit output for a chat-only result."}}},
+                 {"output",QJsonObject{{"type","string"},{"description","To save stdout as a file, give its full name in an enabled text format, for example report.csv or quality_report.md. The Manager saves stdout in TaskFiles. Omit output for a chat-only result."}}},
                  {"files",QJsonObject{{"type","object"},{"maxProperties",16},{"additionalProperties",stringType},
                      {"description","Use only existing project filenames or aliases as values, for example {\"measurements\":\"measurements.csv\"}. For an inline example of a manifest, pass the complete serialized JSON as input and omit files."}}}}));
         }
@@ -1424,7 +1424,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 "For C++ pass a single self-contained source file in source. The executable uses the same base name. "):
                 QString("Submit and run a complete Python script in one request. "))+
             "The Manager reviews the source with Inspector when enabled, then runs the tool. "
-            "Pass optional input as text on stdin. Leave output empty for stdout or use a .txt or enabled .md filename.",
+            "Pass optional input as text on stdin. Leave output empty for stdout or give a filename in an enabled text format.",
             {{"name",stringType},{"source",stringType},{"usage_md",usageGuide},{"input",stringType},{"output",stringType}}));
     if(coder){
         tools.append(functionTool("check_package","Check the Python package installed in the task environment",{{"package",stringType}}));
@@ -1493,7 +1493,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             "With input, your program receives the supplied text on stdin. Write the result to stdout and diagnostics to stderr. "
             "Choose and document one input mode for the tool unless the assignment explicitly requires several. "
             "Treat output as a Manager-only parameter. Implement no output-path argument or file writes in the tool. "
-            "The Manager can save stdout to a .txt or an enabled .md file specified in run_tool.output.\n\n"
+            "The Manager can save stdout to a file in an enabled text format specified in run_tool.output.\n\n"
             "## Required usage_md guide\n"
             "Use a Markdown heading ## Purpose followed by one short sentence on one line. "
             "Input: specify files or input, the required keys, and the structure of each file or text value. "
@@ -2865,6 +2865,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                         }
                         snapshot["attemptDelegated"]=true;
                         snapshot["reviewRefusals"]=0;
+                        snapshot["buildFailures"]=0;
                         approvedRevision.clear();
                         reviewRun.clear();
                         reviewAuthor.clear();
@@ -2999,24 +3000,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                         if(refusals>=snapshot["reviewLimit"].toInt(2)){
                             assignmentFailed(actor,id,"Review attempts exhausted for "+reviewAuthor+" | "+reason);return;
                         }
-                        // The rejected source goes to a private draft: inline, a large source could leave no room for the result.
-                        QString request=assignment+"\n[Manager result] Revision requested: "+reason;
-                        const bool cpp=snapshot["reviewLanguage"]=="cpp";
-                        const QString base=QFileInfo(snapshot["candidateName"].toString()).completeBaseName();
-                        const QString extension=cpp?".cpp":".py";
-                        QString draft,draftError,draftText=reviewSource;
-                        if(reviewAuthor.startsWith("AgentCoder") &&
-                           taskFile(base+"_rev"+QString::number(refusals)+extension,draftText,true,draftError,false,&draft,
-                                    false,nullptr,nullptr,true)){
-                            auto names=snapshot["draftNames"].toObject();
-                            names[draft.toCaseFolded()]=base+extension;
-                            snapshot["draftNames"]=names;
-                            timeline("file.created",reviewAuthor,reviewRun,{{"requested",draft},{"actual",draft},{"rejected_draft",true}});
-                            request+="\nThe rejected source is saved as the private draft "+draft+
-                                ". Read it with read_file, correct it with apply_patch, then submit it with "+
-                                (cpp?"submit_cpp_file":"submit_script")+" name="+draft+". You can also send a complete new source.";
-                        }else request+="\nPrevious source:\n"+reviewSource;
-                        dispatch(reviewAuthor,request);
+                        dispatch(reviewAuthor,revisionRequest("Revision requested: "+reason));
                         }
                     }
                     return;
@@ -3150,6 +3134,8 @@ void ProjectPanel::acceptToolSubmission(const QString &reviewer,const QString &v
     approvedRevision=reviewRun;
     timeline("message.routed",reviewer,verdictRun,{{"recipient","AgentMaster"},{"source_run",reviewRun}});
     if(!python){
+        // Remember the delegation: a compile error goes back to the Coder, which reopens it.
+        snapshot["buildDelegated"]=delegated && reviewAuthor.startsWith("AgentCoder");
         delegated=false;
         compileSource(reviewRun,reviewSource);
         return;
@@ -3173,6 +3159,29 @@ void ProjectPanel::acceptToolSubmission(const QString &reviewer,const QString &v
     }
 }
 
+// Build the message that sends a rejected or uncompilable source back to its Coder. The source goes to a private
+// draft: inline, a large source could leave no room for the result.
+QString ProjectPanel::revisionRequest(const QString &result){
+    QString request=assignment+"\n[Manager result] "+result;
+    const bool cpp=snapshot["reviewLanguage"]=="cpp";
+    const QString base=QFileInfo(snapshot["candidateName"].toString()).completeBaseName();
+    const QString extension=cpp?".cpp":".py";
+    const int revision=snapshot["revisionDrafts"].toInt()+1;
+    QString draft,draftError,draftText=reviewSource;
+    if(reviewAuthor.startsWith("AgentCoder") &&
+       taskFile(base+"_rev"+QString::number(revision)+extension,draftText,true,draftError,false,&draft,false,nullptr,nullptr,true)){
+        snapshot["revisionDrafts"]=revision;
+        auto names=snapshot["draftNames"].toObject();
+        names[draft.toCaseFolded()]=base+extension;
+        snapshot["draftNames"]=names;
+        timeline("file.created",reviewAuthor,reviewRun,{{"requested",draft},{"actual",draft},{"rejected_draft",true}});
+        request+="\nThe source is saved as the private draft "+draft+
+            ". Read it with read_file, correct it with apply_patch, then submit it with "+
+            (cpp?"submit_cpp_file":"submit_script")+" name="+draft+". You can also send a complete new source.";
+    }else request+="\nPrevious source:\n"+reviewSource;
+    return request;
+}
+
 void ProjectPanel::runSubmittedTool(const QString &action,const QJsonObject &launch){
     const QString output=launch.value("output").toString();
     const QJsonObject args{{"name",snapshot.value("candidateName")},{"input",launch.value("input")},{"revision",reviewRun},
@@ -3188,6 +3197,7 @@ void ProjectPanel::compileSource(QString run, QString source){
     timeline("build.started",reviewAuthor,run);
     auto finish = [this,run,start](bool success,QString detail){
         buildFailed=!success;
+        const bool reopen=snapshot.take("buildDelegated").toBool();
         timeline("build.finished",reviewAuthor,run,{{"ok",success},{"duration_ms",taskClock.elapsed()-start},{"digest",snapshot["compiledDigest"].toString()}});
         if(success)refreshToolIndex();
         QString status = success ? "compiled" : "compilation failed";
@@ -3203,10 +3213,23 @@ void ProjectPanel::compileSource(QString run, QString source){
                 "\n[Manager result] invia_script | "+result);
             return;
         }
-        if(reviewAuthor.startsWith("AgentCoder"))
+        if(reviewAuthor.startsWith("AgentCoder")){
+            // A delegated Coder fixes its own build errors, within the review limit, before the Master hears of it.
+            if(!success && reopen){
+                const int failures=snapshot["buildFailures"].toInt()+1;
+                snapshot["buildFailures"]=failures;
+                if(failures<snapshot["reviewLimit"].toInt(2)){
+                    delegated=true;
+                    snapshot["restartGoal"]=false;
+                    timeline("build.revision_requested",reviewAuthor,run,{{"recipient",reviewAuthor},{"attempt",failures}});
+                    dispatch(reviewAuthor,revisionRequest("compile_cpp failed: the source did not compile.\nCompiler diagnostics:\n"+detail));
+                    return;
+                }
+            }
             deliver(reviewAuthor,(snapshot.value("inspectorEnabled").toBool(true)?QString("AgentInspector verdict: approved."):
                 QString("Inspector disabled for this task."))+"\nManager compilation: "+status+
-                " | "+snapshot["candidateName"].toString());
+                " | "+snapshot["candidateName"].toString()+(success?QString():"\nCompiler diagnostics:\n"+detail));
+        }
         else
             deliver(reviewAuthor.isEmpty()?QString("Manager"):reviewAuthor,status+" | "+detail);
     };
