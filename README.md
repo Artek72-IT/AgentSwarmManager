@@ -84,10 +84,15 @@ Protection comes in several layers, each enforced by the Manager rather than by 
    - Their output is limited in size, and they can be cancelled at any time.
    - Python tools run in a wrapper that only lets them read the input files supplied by the Manager.
    - Results go to stdout, and the Manager decides whether and where to save them.
-5. **Separate environments.** Python environments are created per task from an approved catalog of packages. Web access is off by default and, when enabled, limited to one allowed domain.
-6. **Traceability.** Every step is recorded in the project database: messages, decisions, commands, results, tokens and time. Checkpoints and protocol data are encrypted with Windows DPAPI.
+5. **Windows Job Objects.** Every process started for an agent runs in its own Windows job: tool runs, the C++ compiler, Python environment setup and package installs. The process enters the job at creation, so none of its children can start outside it.
+   - The job caps memory, CPU time and the number of processes.
+   - Leaving the job is not allowed.
+   - Desktop, clipboard and system settings are not accessible.
+   - When the tool ends, is cancelled or times out, every process it left behind is terminated. The same happens if the Manager itself exits.
+6. **Separate environments.** Python environments are created per task from an approved catalog of packages. Web access is off by default and, when enabled, limited to one allowed domain.
+7. **Traceability.** Every step is recorded in the project database: messages, decisions, commands, results, tokens and time. Checkpoints and protocol data are encrypted with Windows DPAPI.
 
-What is not there yet: tools still run under your Windows account, without an operating-system sandbox. A process boundary enforced by Windows (Job Objects / AppContainer) is on the roadmap. Until then, the layers above are designed for code written by the project's own agents, not for running programs of unknown origin.
+What is not there yet: a Windows job controls resources and process lifetime, not file or network access. Tools still run under your Windows account. A file-system and network boundary (AppContainer) is on the roadmap. Until then, the layers above are designed for code written by the project's own agents, not for running programs of unknown origin.
 
 ## Building
 
@@ -105,6 +110,8 @@ py -I tests\replay\run_replay.py
 ```
 
 The tests replay scripted model responses through a local fake server, so they cost no tokens and need no network. See [tests/replay/README.md](tests/replay/README.md).
+
+The `ProcessJobTest` target checks the Windows job one limit at a time: build it, then run `build\ProcessJobTest.exe`.
 
 ## Repository layout
 

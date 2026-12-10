@@ -96,7 +96,23 @@ Per Python, l'ambiente viene creato per il task. `ASM_PYTHON` consente di indica
 
 ### Confini effettivi
 
-Manager centralizza l'accesso previsto attraverso alias, validazione dei percorsi, manifest e revisioni. Inspector esamina il sorgente e la guida. I tool vengono avviati con `QProcess`, directory di lavoro predisposta e ambiente ridotto. Il codice di avvio ispezionato usa il contesto dell'account Windows di Manager e non mostra un isolamento a livello di processo per impedire ogni accesso diretto a disco, rete o processi esterni. Per eseguire sorgenti di provenienza incerta serve un confine applicato da Windows. I blocchi testuali e la revisione del modello coprono un livello diverso.
+Manager centralizza l'accesso previsto attraverso alias, validazione dei percorsi, manifest e revisioni. Inspector esamina il sorgente e la guida. I tool vengono avviati con `QProcess`, directory di lavoro predisposta e ambiente ridotto.
+
+Ogni processo avviato per un agente gira in un **Job Object di Windows** ([ProcessJob.cpp](ProcessJob.cpp)): l'esecuzione dei tool, la compilazione con g++, la creazione dell'ambiente Python e l'installazione dei pacchetti. Il processo entra nel job già alla creazione, quindi nessun processo figlio può nascere fuori. Il job applica queste regole:
+
+| Regola | Tool | Compilazione | Ambiente Python e pacchetti |
+|---|---|---|---|
+| Memoria complessiva | 2 GiB | 4 GiB | 2 GiB |
+| Tempo CPU complessivo | 120 s | 300 s | 300 s |
+| Processi attivi insieme | 4 | 8 | 16 |
+
+- Quando il processo principale termina, viene annullato o scade, il Manager chiude anche tutti i processi che ha lasciato aperti. Lo stesso accade se il Manager stesso si chiude.
+- Uscire dal job non è consentito.
+- Desktop, appunti, atomi globali, finestre di altri processi e impostazioni di sistema non sono accessibili.
+- Un'eccezione non gestita chiude il processo invece di aprire una finestra di errore.
+- Se il job non si può creare, il processo non parte.
+
+Il job non isola file system e rete: il processo usa ancora l'account Windows del Manager. Per eseguire sorgenti di provenienza incerta serve anche un confine su file e rete, per esempio AppContainer. I blocchi testuali e la revisione del modello coprono un livello diverso.
 
 Lo stato del progetto usa SQLite. I checkpoint e il materiale del protocollo usano DPAPI. Il percorso corrente del Markdown agente privilegia il file editabile in chiaro; può materializzare anche vecchi profili protetti. L'isolamento tra agenti riguarda quanto Manager include nei prompt e rende accessibile tramite gli strumenti. Tieni prompt esportati, credenziali e copie del progetto sotto controllo anche a livello di filesystem.
 
@@ -233,7 +249,7 @@ Registrare per ogni checkpoint decisionale le alternative valide, la scelta, la 
 
 Definire le transizioni persistenti del task e associare un identificativo stabile a ogni effetto su disco. Collaudare l'interruzione durante pubblicazione, compilazione, avvio e registrazione dell'artefatto. Atteso: la ripresa riconosce le operazioni completate e gestisce gli output parziali senza ripetere una pubblicazione valida.
 
-Aggiungere un confine operativo Windows per i processi generati, un limite di risorse applicato al processo e ai figli e criteri espliciti sul traffico di rete. Verificare con programmi benigni i limiti di cartella, durata, annullamento e accesso alle risorse. Conservare traccia dell'approvazione e dell'impronta dal sorgente alla copia eseguita.
+Fatto: Job Object con limiti di memoria, CPU e processi, chiusura dei processi figli e restrizioni dell'interfaccia, verificati da `ProcessJobTest` e dal caso `python_tool_in_job`. Resta da fare: un confine su file system e rete (AppContainer o token con privilegi ridotti) e criteri espliciti sul traffico di rete. Verificare con programmi benigni i limiti di cartella e di accesso alle risorse. Conservare traccia dell'approvazione e dell'impronta dal sorgente alla copia eseguita.
 
 ### P2 — Migliorare diagnosi e manutenzione
 
@@ -245,7 +261,7 @@ Rendere la vista **Progress** leggibile per task e fase. Mostrare scelta effetti
 
 Il progetto usa C++17, Qt 6.12.0, CMake, MinGW e Ninja. In Qt Creator apri `CMakeLists.txt` con il kit Windows corrispondente. `CMakePresets.json` contiene il preset `qtcreator-mingw-debug`; verifica i percorsi Qt e MinGW sulla macchina. I target sono `AgentSwarmManager` e `ManagerMcpBridge`. Il primo usa `windeployqt` nella build configurata. Questa compilazione riguarda l'applicazione; la compilazione dei tool proposti dagli agenti passa dal Manager.
 
-Dopo una modifica al Manager esegui i test di regressione con `py -I tests\replay\run_replay.py`. Rimandano al Manager risposte del modello già scritte tramite un finto server locale, senza chiamare DeepSeek e senza spendere token. Come scrivere un nuovo caso è spiegato in [tests/replay/README.md](tests/replay/README.md).
+Dopo una modifica al Manager esegui i test di regressione con `py -I tests\replay\run_replay.py`. Rimandano al Manager risposte del modello già scritte tramite un finto server locale, senza chiamare DeepSeek e senza spendere token. Come scrivere un nuovo caso è spiegato in [tests/replay/README.md](tests/replay/README.md). Dopo una modifica a [ProcessJob.cpp](ProcessJob.cpp) compila ed esegui anche il target `ProcessJobTest` (`build\ProcessJobTest.exe`), che controlla uno per uno i limiti del Job Object.
 
 I template degli agenti stanno in `templates/` nei sorgenti e vengono copiati in `tamplates/` accanto all'eseguibile: il nome con la "a" è quello letto da [PrivateAgents.cpp](PrivateAgents.cpp), non un refuso da correggere da solo. `TOOL_AGENTI.json` va invece in `templates/` accanto all'eseguibile. `templates/` nei sorgenti è l'unica fonte: CMake sovrascrive sempre le copie nella build e, se un template cambia, riconfigura da solo alla compilazione successiva. Non modificare le copie nella build. Un progetto riceve i template solo quando non ha ancora i suoi file (`PrivateAgents/*.md`, `TOOL_AGENTI.json`), quindi i progetti esistenti mantengono la propria versione. I template sono in inglese, mentre la documentazione è in italiano.
 

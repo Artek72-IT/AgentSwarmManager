@@ -5,6 +5,7 @@
 #include "LocalChatStream.h"
 #include "ToolIndex.h"
 #include "TestHooks.h"
+#include "ProcessJob.h"
 #include <QScopeGuard>
 
 QString ProjectPanel::displayProvider(const QString &id){
@@ -3199,7 +3200,15 @@ void ProjectPanel::compileSource(QString run, QString source){
     if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()){
         finish(false,file.errorString());return;
     }
-    auto proc = new QProcess(this); pendingProcess=proc;
+    auto proc = new QProcess(this);
+    {
+        // The compiler runs in a Windows job like every process started for an agent.
+        QString jobError;
+        if(!confineToJob(proc,ProcessJobPresets::compiler,jobError)){
+            proc->deleteLater();finish(false,"Could not confine the compiler process | "+jobError);return;
+        }
+    }
+    pendingProcess=proc;
     QString bin="C:/Qt/Tools/mingw1310_64/bin";
     auto env=QProcessEnvironment::systemEnvironment();
     env.insert("PATH",bin+";"+env.value("PATH"));
@@ -3248,7 +3257,8 @@ void ProjectPanel::compileSource(QString run, QString source){
         }
         const QString detail=snapshot.contains("launchSubmittedScript")?QString("Executable ready for execution"):
             QString("Use list_tools and run_tool with the executable name");
-        finish(success,success?detail:QString("codice %1 | %2").arg(code).arg(diagnostics->trimmed()));
+        const QString jobNote=processJobExitNote(code);
+        finish(success,success?detail:QString("codice %1 | %2").arg(code).arg(jobNote.isEmpty()?diagnostics->trimmed():jobNote+"\n"+diagnostics->trimmed()));
     });
     log(run+" | compile_cpp | "+folder);
     const QString qtSdk=QString::fromUtf8(ASM_QT_SDK);

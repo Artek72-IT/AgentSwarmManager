@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Network Sql)
 find_package(Qt6CorePrivate 6.12.0 EXACT REQUIRED)
 qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp PrivateAgents.cpp TaskTools.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
-target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp)
+target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp)
 set_target_properties(AgentSwarmManager PROPERTIES AUTOUIC ON
     AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/forms")
 target_sources(AgentSwarmManager PRIVATE
@@ -15,6 +15,10 @@ target_sources(AgentSwarmManager PRIVATE
 target_link_libraries(AgentSwarmManager PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::CorePrivate crypt32 bcrypt advapi32)
 qt_add_executable(ManagerMcpBridge ManagerMcpBridge.cpp)
 target_link_libraries(ManagerMcpBridge PRIVATE Qt6::Core Qt6::Network)
+# Checks of the Job Object that confines agent processes: build it and run build/ProcessJobTest.exe.
+qt_add_executable(ProcessJobTest tests/processjob/ProcessJobTest.cpp ProcessJob.cpp)
+target_link_libraries(ProcessJobTest PRIVATE Qt6::Core)
+set_target_properties(ProcessJobTest PROPERTIES EXCLUDE_FROM_ALL ON)
 get_filename_component(asm_qt_sdk "${Qt6Core_DIR}/../../.." ABSOLUTE)
 set_property(SOURCE ProjectPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS ASM_QT_SDK="${asm_qt_sdk}")
 if(WIN32 AND EXISTS "${asm_qt_sdk}/bin/windeployqt.exe")

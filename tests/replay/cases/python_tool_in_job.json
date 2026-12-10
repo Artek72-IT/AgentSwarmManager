@@ -1,0 +1,30 @@
+{
+  "title": "A Python tool runs inside the Manager's Windows job: its venv is created, the job has the tool limits and the leftover child is terminated",
+  "settings": {"coder": true, "inspector": false, "master_limit": 3},
+  "markdown": "Crea job_probe.py che riporti i limiti del Job Object di Windows in cui gira, poi eseguilo.",
+  "timeout_s": 240,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "delegate_task", "args": {"agent": "AgentCoder", "task": "Create job_probe.py: print the active-process limit and the job memory limit (MiB) of the Windows job object that contains the process. No input."}}]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [{"op": "submit_python", "args": {"name": "job_probe.py", "source": "import ctypes, subprocess, sys\nfrom ctypes import wintypes\nclass Basic(ctypes.Structure):\n    _fields_ = [('PerProcessUserTimeLimit', ctypes.c_longlong), ('PerJobUserTimeLimit', ctypes.c_longlong), ('LimitFlags', wintypes.DWORD), ('MinimumWorkingSetSize', ctypes.c_size_t), ('MaximumWorkingSetSize', ctypes.c_size_t), ('ActiveProcessLimit', wintypes.DWORD), ('Affinity', ctypes.c_size_t), ('PriorityClass', wintypes.DWORD), ('SchedulingClass', wintypes.DWORD)]\nclass Extended(ctypes.Structure):\n    _fields_ = [('Basic', Basic), ('Io', ctypes.c_ulonglong * 6), ('ProcessMemoryLimit', ctypes.c_size_t), ('JobMemoryLimit', ctypes.c_size_t), ('PeakProcessMemoryUsed', ctypes.c_size_t), ('PeakJobMemoryUsed', ctypes.c_size_t)]\nk = ctypes.windll.kernel32\nk.QueryInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]\ninfo = Extended()\nok = k.QueryInformationJobObject(None, 9, ctypes.byref(info), ctypes.sizeof(info), None)\nchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\nprint(f'LIMITS={info.Basic.ActiveProcessLimit}/{info.JobMemoryLimit // (1024 * 1024)} OK={ok} CHILD={child.pid}')\n", "usage_md": "## Purpose\nReports the limits of the Windows job object that contains the process.\n\n**Input.** None.\n\n**Output.** One line `LIMITS=<processes>/<MiB> OK=<0|1> CHILD=<pid>`.\n\n**Example.** run_tool name=job_probe.py prints `LIMITS=4/2048 OK=1 CHILD=1234`."}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "run_tool", "args": {"name": "job_probe.py", "input": ""}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["LIMITS=4/2048 OK=1"],
+      "calls": [{"op": "finish_task", "args": {"summary": "job_probe.py runs inside the Manager's job."}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "absent_events": ["assignment.failed", "task.blocked"],
+    "terminated_child_pattern": "CHILD=(\\d+)"
+  }
+}

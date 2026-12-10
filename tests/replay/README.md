@@ -25,7 +25,8 @@ Un file JSON in `cases/`:
 | `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`. Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master. |
 | `markdown` | L'incarico inviato al Master. |
 | `responses` | Un passo per ogni richiesta del Manager al modello, nell'ordine. |
-| `expect` | `state` finale, `events` presenti, `absent_events`, `event_details` (`type` + testo `contains` nei dettagli). |
+| `expect` | `state` finale, `events` presenti, `absent_events`, `event_details` (`type` + testo `contains` nei dettagli), `terminated_child_pattern` (espressione regolare che cattura nei prompt il PID di un processo figlio lasciato dal tool: il test controlla che non sia più vivo). |
+| `timeout_s` | Attesa massima del task, 120 secondi se assente. |
 
 Ogni passo di `responses` ha `actor` (inizio del nome dell'agente atteso, es. `AgentCoder`), `calls` (lista di `{"op": nome operazione, "args": {...}}`), `content` facoltativo, e i controlli `expect_prompt` / `reject_prompt` sul testo che il Manager ha mandato in quella richiesta. Il campo `resoconto` viene aggiunto da solo quando lo schema lo richiede.
 
@@ -39,3 +40,4 @@ Il caso fallisce se il Manager chiede più risposte di quelle scritte, ne chiede
 | `rejected_field_retry.json` | Un comando respinto dice cosa non va e il Coder delegato ha un secondo tentativo. |
 | `nonzero_exit_not_attempt.json` | Un tool che esce con codice diverso da 0 è un risultato: con limite di 1 tentativo il task si conclude. |
 | `submit_cpp_inline_source.json` | `submit_cpp_file` usato con `source` viene respinto con l'indicazione di usare `compile_cpp`; al secondo tentativo il Coder compila. È l'errore originale del progetto 14. |
+| `python_tool_in_job.json` | Un tool Python gira nel Job Object del Manager: ambiente creato, limiti del job visti dal tool (4 processi, 2048 MiB) e processo figlio lasciato in vita chiuso a fine esecuzione. |

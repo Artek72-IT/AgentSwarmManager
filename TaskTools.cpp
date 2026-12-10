@@ -2,6 +2,7 @@
 #include "AgentContents.h"
 #include "ExperimentChecks.h"
 #include "ToolIndex.h"
+#include "ProcessJob.h"
 #include <QPdfWriter>
 #include <QTextDocument>
 #include <QTextDocumentFragment>
@@ -1856,6 +1857,10 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         const QString base=pythonExecutable();
         if(base.isEmpty()){finish(false,"Python not found. Set ASM_PYTHON to the path of python.exe.");return;}
         auto setup=new QProcess(this);
+        QString jobError;
+        if(!confineToJob(setup,ProcessJobPresets::pythonSetup,jobError)){
+            setup->deleteLater();finish(false,"Could not confine the Python setup process | "+jobError);return;
+        }
         auto setupEnv=QProcessEnvironment::systemEnvironment();
         setupEnv.remove("OPENAI_ADMIN_KEY");
         setup->setProcessEnvironment(setupEnv);
@@ -1946,7 +1951,15 @@ pathlib.Path.open = manager_open
 exec(compile(request['source'], 'tool.py', 'exec'), namespace)
 )PY";
     }
-    auto proc=new QProcess(this);pendingProcess=proc;
+    auto proc=new QProcess(this);
+    {
+        // Every process started for an agent runs in a Windows job: limits, no leftover children, no breakaway.
+        QString jobError;
+        if(!confineToJob(proc,run?ProcessJobPresets::tool:ProcessJobPresets::pythonSetup,jobError)){
+            proc->deleteLater();finish(false,"Could not confine the tool process | "+jobError);return;
+        }
+    }
+    pendingProcess=proc;
     auto environment=QProcessEnvironment::systemEnvironment();
     if(run){
         QProcessEnvironment minimal;
@@ -1993,7 +2006,9 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
             // not a Manager failure: the caller must not count it as a failed Master attempt.
             if(run && !cancelled && status==QProcess::NormalExit && out->size()<=limit && err->size()<=limit)
                 snapshot["toolNonZeroExit"]=true;
-            finish(false,QString("Local tool | code %1\nStdout:\n%2\nStderr:\n%3").arg(code).arg(QString::fromUtf8(out->left(limit)),QString::fromUtf8(err->left(limit))));return;
+            const QString jobNote=processJobExitNote(code);
+            finish(false,QString("Local tool | code %1%4\nStdout:\n%2\nStderr:\n%3").arg(code)
+                .arg(QString::fromUtf8(out->left(limit)),QString::fromUtf8(err->left(limit)),jobNote.isEmpty()?QString():" | "+jobNote));return;
         }
         if(run){
             QString text=QString::fromUtf8(*out),failure;

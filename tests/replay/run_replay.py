@@ -16,8 +16,10 @@ Usage (from the repository root):
 """
 
 import argparse
+import ctypes
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -210,7 +212,27 @@ def check(case, task, database, replay):
         details = [d or "" for t, d in events if t == rule["type"]]
         if not any(rule["contains"] in d for d in details):
             failures.append(f"no {rule['type']} event containing {rule['contains']!r}")
+    if "terminated_child_pattern" in expect:
+        # A tool reported the pid of a child it left running: the Manager's job must have terminated it.
+        found = [m for r in replay.requests for m in re.findall(expect["terminated_child_pattern"], r["prompt"])]
+        if not found:
+            failures.append("no child pid found in the prompts")
+        for pid in sorted(set(found)):
+            if process_alive(int(pid)):
+                failures.append(f"child process {pid} left by the tool is still running")
     return failures, types
+
+
+def process_alive(pid):
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        return False
+    try:
+        return kernel.WaitForSingleObject(ctypes.c_void_p(handle), 3000) == 0x102  # WAIT_TIMEOUT
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
 
 
 def run_case(path, exe, keep):
