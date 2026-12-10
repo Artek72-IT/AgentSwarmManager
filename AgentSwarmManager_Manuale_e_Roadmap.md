@@ -89,10 +89,12 @@ Con **Enable Coder** disattivato, Master chiama l'alias di `invia_script` con `n
 |---|---|
 | `name` | Nome esatto dello strumento pubblicato, per esempio `analisi.py` o `analisi.exe`. |
 | `input` | Testo su stdin, secondo la guida. |
-| `files` | Mappa di chiavi su nomi o alias esistenti. Manager risolve i file e fornisce `{"files":{"chiave":"contenuto"}}` via stdin. Usa questo campo con `input` vuoto. |
+| `files` | Mappa di chiavi su nomi o alias esistenti. Manager risolve i file, li copia in sola lettura nella cartella di lavoro del tool con il loro nome semplice e fornisce `{"files":{"chiave":"contenuto"},"names":{"chiave":"nome semplice"}}` via stdin. Usa questo campo con `input` vuoto. |
 | `output` | Nome `.txt` o `.md`, se abilitato, per salvare stdout. Vuoto oppure `stdout` per ricevere il risultato nel turno. |
 
-Per Python, l'ambiente viene creato per il task. `ASM_PYTHON` consente di indicare l'eseguibile base. **Approved Python packages** seleziona il catalogo locale delle wheel, usato dalle installazioni ammesse. Il tool scrive i risultati su stdout e i diagnostici su stderr. `FORMATI_PROGETTO.json`, con chiave `estensioni`, governa i formati di documento consentiti.
+Ogni esecuzione avviene in una cartella di lavoro temporanea. Il tool apre e scrive file solo per **nome semplice**, senza cartelle, lettere di unità o `..`. Dopo un'esecuzione con codice 0, il Manager salva in `TaskFiles` i file creati dal tool in quella cartella: formati di testo abilitati, al massimo 16 file da 64 KiB, nome numerato se già in uso. I sorgenti, i formati non abilitati e le sottocartelle non vengono raccolti e sono elencati nel risultato. Gli input copiati dal Manager non vengono raccolti. In Python la scrittura fuori dalla cartella di lavoro è bloccata dal Manager; in C++ il limite è verificato dall'Inspector.
+
+Per Python, l'ambiente viene creato per il task. `ASM_PYTHON` consente di indicare l'eseguibile base. **Approved Python packages** seleziona il catalogo locale delle wheel, usato dalle installazioni ammesse. Il tool scrive un riepilogo su stdout e i diagnostici su stderr. `FORMATI_PROGETTO.json`, con chiave `estensioni`, governa i formati di documento consentiti.
 
 ### Confini effettivi
 

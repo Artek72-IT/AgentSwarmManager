@@ -747,10 +747,13 @@ QString ProjectPanel::documentReferences(const QJsonArray &documents) const{
 }
 
 // Resolve manifest aliases through Manager and serialize the authorized file contents into the tool's stdin payload.
-bool ProjectPanel::toolFileManifest(const QJsonObject &files,QByteArray &input,QJsonObject &resolved,QString &error,QJsonObject *hashes){
+// staged receives the same contents keyed by plain filename, for the copy in the tool's working folder.
+bool ProjectPanel::toolFileManifest(const QJsonObject &files,QByteArray &input,QJsonObject &resolved,QString &error,QJsonObject *hashes,
+                                    QJsonObject *staged){
     if(files.size()>16){error="The manifest accepts up to 16 files.";return false;}
     static const QRegularExpression key(R"(\A[A-Za-z][A-Za-z0-9_-]{0,63}\z)");
-    QJsonObject contents;
+    QJsonObject contents,names;
+    QSet<QString> stagedNames{QStringLiteral("tool.exe")};
     for(auto file=files.cbegin();file!=files.cend();++file){
         if(!key.match(file.key()).hasMatch()){
             error="Invalid manifest key. Start with a letter, then use letters, digits, hyphens or underscores (up to 64 characters).";
@@ -770,11 +773,52 @@ bool ProjectPanel::toolFileManifest(const QJsonObject &files,QByteArray &input,Q
         }
         contents.insert(file.key(),value);
         resolved.insert(file.key(),projectPath.isEmpty()?name:projectPath);
+        // Two inputs with the same plain name: only the first is copied; both stay on stdin.
+        const QString plain=QFileInfo(projectPath.isEmpty()?name:projectPath).fileName();
+        if(staged && validArtifactName(plain) && !stagedNames.contains(plain.toCaseFolded())){
+            stagedNames.insert(plain.toCaseFolded());
+            staged->insert(plain,value);
+            names.insert(file.key(),plain);
+        }
         if(hashes)hashes->insert(file.key(),sha256(value.toUtf8()));
     }
-    input=QJsonDocument(QJsonObject{{"files",contents}}).toJson(QJsonDocument::Compact);
+    QJsonObject manifest{{"files",contents}};
+    if(staged)manifest.insert("names",names);
+    input=QJsonDocument(manifest).toJson(QJsonDocument::Compact);
     if(input.size()>1024*1024){error="The JSON manifest exceeds 1 MiB.";return false;}
     return true;
+}
+
+// Save into TaskFiles the files a tool created in its working folder: plain names, enabled text formats, at most 16.
+// Inputs copied by the Manager are ignored. A name already in use gets a numbered name, as with write_file.
+void ProjectPanel::collectToolFiles(const QString &folder,const QSet<QString> &ignored,const QString &actor,const QString &id,
+                                    const QString &tool,QStringList &saved,QStringList &skipped){
+    const auto entries=QDir(folder).entryInfoList(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System,QDir::Name);
+    const auto formats=taskDocumentExtensions();
+    int accepted=0;
+    for(const auto &item:entries){
+        const QString name=item.fileName();
+        if(ignored.contains(name.toCaseFolded()))continue;
+        if(item.isDir() && !item.isSymLink()){skipped.append(name+" (folders are not collected)");continue;}
+        const QString extension="."+item.suffix().toLower();
+        if(!validArtifactName(name)){skipped.append(name+" (invalid name)");continue;}
+        if(AgentContents::isSourceFile(name)){skipped.append(name+" (source files go through review)");continue;}
+        if(generatedDocument(item.suffix().toLower()) || !formats.contains(extension)){
+            skipped.append(name+" (format not enabled for text files)");continue;
+        }
+        if(accepted>=16){skipped.append(name+" (more than 16 files)");continue;}
+        QByteArray bytes;
+        if(item.size()>limit || !artifactBytes(item.absoluteFilePath(),bytes) || bytes.size()>limit){
+            skipped.append(name+" (not a regular file or over 64 KiB)");continue;
+        }
+        if(!validText(bytes)){skipped.append(name+" (not UTF-8 text)");continue;}
+        QString text=QString::fromUtf8(bytes),actual,error;
+        if(!taskFile(name,text,true,error,false,&actual,true)){skipped.append(name+" ("+error+")");continue;}
+        ++accepted;
+        captureApiOutput(actual,name);
+        timeline("file.created",actor,id,{{"requested",name},{"actual",actual},{"tool",tool}});
+        saved.append(actual==name?actual:actual+" (requested "+name+", already in use)");
+    }
 }
 
 QStringList ProjectPanel::webDocumentExtensions(){
@@ -1852,8 +1896,8 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     }
     QByteArray input;
     const bool experiment=snapshot.contains("apiAssignment");
-    QJsonObject resolved,inputHashes;
-    if(manifest && !toolFileManifest(args["files"].toObject(),input,resolved,error,experiment?&inputHashes:nullptr)){
+    QJsonObject resolved,inputHashes,stagedFiles;
+    if(manifest && !toolFileManifest(args["files"].toObject(),input,resolved,error,experiment?&inputHashes:nullptr,&stagedFiles)){
         finish(false,error);return;
     }
     // Use a task-local venv outside the agent file namespace.
@@ -1936,7 +1980,8 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             }
         }
         input=QJsonDocument(QJsonObject{{"source",reviewSource},{"inputs",texts},{"stdin",stdinText}}).toJson(QJsonDocument::Compact);
-        command<<"-S"<<"-B"<<"-c"<<R"PY(import io, json, pathlib, sys
+        // Reads come from the Manager's inputs or from plain names in the working folder; writes go only to plain names there.
+        command<<"-S"<<"-B"<<"-c"<<R"PY(import io, json, os, pathlib, sys
 sys.path.append(str(pathlib.Path(sys.executable).parents[1]/'Lib'/'site-packages'))
 request = json.load(sys.stdin.buffer)
 inputs = request['inputs']
@@ -1944,18 +1989,42 @@ input_text = request.get('stdin', '')
 sys.stdin = io.TextIOWrapper(io.BytesIO(input_text.encode('utf-8')), encoding='utf-8')
 if input_text in inputs:
     sys.argv.append(input_text)
+real_open = open
+def plain_name(file):
+    name = os.fspath(file) if not isinstance(file, int) else ''
+    name = name.decode('utf-8') if isinstance(name, bytes) else str(name)
+    return name if name and not any(c in name for c in '/\\:') and name not in ('.', '..') else ''
 def manager_open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None):
-    if mode not in ('r', 'rt', 'rb'):
-        raise ValueError('Write output to stdout for the Manager to save')
+    local = plain_name(file)
+    if any(c in mode for c in 'wax+'):
+        if not local:
+            raise PermissionError('Write files by plain name in the working folder. The Manager saves them in TaskFiles.')
+        return real_open(local, mode, buffering, encoding, errors, newline)
     name = str(file).replace('\\', '/')
-    if name not in inputs:
-        raise FileNotFoundError(name)
-    stream = io.BytesIO(inputs[name].encode('utf-8'))
-    return stream if mode == 'rb' else io.TextIOWrapper(stream, encoding=encoding or 'utf-8', errors=errors, newline=newline)
+    if name in inputs:
+        stream = io.BytesIO(inputs[name].encode('utf-8'))
+        return stream if 'b' in mode else io.TextIOWrapper(stream, encoding=encoding or 'utf-8', errors=errors, newline=newline)
+    if local and os.path.isfile(local):
+        return real_open(local, mode, buffering, encoding, errors, newline)
+    raise FileNotFoundError(name)
 namespace = {'__name__':'__main__', '__file__':'tool.py', 'open':manager_open, 'task_inputs':inputs}
 pathlib.Path.open = manager_open
 exec(compile(request['source'], 'tool.py', 'exec'), namespace)
 )PY";
+    }
+    // Copy the declared input files into the working folder, read-only, so the tool can open them by plain name.
+    QSet<QString> stagedNames{QStringLiteral("tool.exe")};
+    if(run && staging){
+        for(auto file=stagedFiles.cbegin();file!=stagedFiles.cend();++file){
+            const QByteArray bytes=file.value().toString().toUtf8();
+            QFile copy(staging->filePath(file.key()));
+            if(!copy.open(QIODevice::WriteOnly|QIODevice::NewOnly) || copy.write(bytes)!=bytes.size()){
+                finish(false,"Could not prepare the input file "+file.key()+" for the tool");return;
+            }
+            copy.close();
+            copy.setPermissions(QFileDevice::ReadOwner|QFileDevice::ReadUser|QFileDevice::ReadGroup|QFileDevice::ReadOther);
+            stagedNames.insert(file.key().toCaseFolded());
+        }
     }
     auto proc=new QProcess(this);
     {
@@ -2029,9 +2098,17 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
                     log("Could not record tool execution in project progress | "+failure);
             }
             approvedRevision.clear();
-            const QString storage=actual.isEmpty()?
-                "\nNo file saved. If the task requires a file, call write_file with stdout and the requested filename.":
-                "\nFile saved in TaskFiles: "+actual;
+            QStringList created,skipped;
+            if(staging)collectToolFiles(staging->path(),stagedNames,actor,id,name,created,skipped);
+            if(outputName.isEmpty() && !created.isEmpty() &&
+               !recordProjectProgress("Manager","execution","Esecuzione di "+name+" completata (codice 0). File creati: "+created.join(", ")+".",
+                                      "TaskFiles/"+QString(created.first()).section(' ',0,0),{},{},failure))
+                log("Could not record tool execution in project progress | "+failure);
+            QString storage=actual.isEmpty()?QString():"\nFile saved in TaskFiles: "+actual;
+            if(!created.isEmpty())storage+="\nFiles created by the tool and saved in TaskFiles: "+created.join(", ");
+            if(!skipped.isEmpty())storage+="\nFiles created by the tool and not saved: "+skipped.join("; ");
+            if(storage.isEmpty())
+                storage="\nNo file saved. If the task requires a file, call write_file with stdout and the requested filename.";
             finish(true,"Eseguito "+name+" | exit code 0"+storage+"\n\nStdout (tool data):\n"+text);
         } else finish(true,install?"Installato "+package+"=="+version:QString::fromUtf8(*out).trimmed());
     });

@@ -1338,7 +1338,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 "return it alone, including any requested unit. Put supporting details in resoconto when available."}}}}));
         if(!catalogDone){
             snapshot.remove("emptyCatalogSeen");
-            tools.append(functionTool("run_tool","Run an approved tool and save its result if output is specified. For a manifest-based tool, pass files instead of input. For existing tools, use input for stdin. In Python, an exact input filename is also passed as the first argument.",
+            tools.append(functionTool("run_tool","Run an approved tool and save its result if output is specified. For a manifest-based tool, pass files instead of input: the Manager also copies those files into the tool's working folder under their plain names. Files the tool writes there by plain name are saved in TaskFiles. For existing tools, use input for stdin. In Python, an exact input filename is also passed as the first argument.",
                 {{"name",stringType},{"input",stringType},
                  {"output",QJsonObject{{"type","string"},{"description","If the task requires a .txt or .md file, specify its full name, for example quality_report.md. The Manager saves stdout in TaskFiles. Omit output for a chat-only result."}}},
                  {"files",QJsonObject{{"type","object"},{"maxProperties",16},{"additionalProperties",stringType},
