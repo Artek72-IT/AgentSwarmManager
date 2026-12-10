@@ -861,7 +861,8 @@ void ProjectPanel::collectToolFiles(const QString &folder,const QSet<QString> &i
         if(requested)requested->append(name);
         captureApiOutput(actual,name);
         timeline(replaced?"file.replaced":"file.created",actor,id,{{"requested",name},{"actual",actual},{"tool",tool}});
-        saved.append(replaced?actual+" (replaces the version written earlier in this task)":
+        saved.append(replaced?actual+" (replaces the version written earlier in this task"+
+                         (actual==name?QString(")"):"; "+name+" belongs to an earlier task)"):
                      actual==name?actual:actual+" (requested "+name+", already in use by an earlier task)");
     }
 }
@@ -1070,7 +1071,14 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
     // A task may regenerate a file it created itself in TaskFiles; files from earlier tasks keep their content
     // and the new version gets a numbered name.
     const bool ownedFile=create && !draft && !projectInput && !index && !AgentContents::isSourceFile(name);
+    // When the requested name belongs to an earlier task, this task's file has a numbered name: a later write
+    // of the same requested name goes to that file, not to yet another number.
     const QString ownedKey=name.toCaseFolded();
+    const auto owned=snapshot.value("ownedTaskFiles").toObject();
+    if(ownedFile){
+        const QString previous=snapshot.value("taskFileNames").toObject().value(ownedKey).toString();
+        if(!previous.isEmpty() && owned.contains(previous.toCaseFolded()))candidate=previous;
+    }
     bool replaced=false;
     lastTaskFileReplaced=false;
     for(int suffix=0;;){
@@ -1081,7 +1089,7 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
         if(h!=INVALID_HANDLE_VALUE)break;
         const auto cause=GetLastError();
         if(!create || (cause!=ERROR_FILE_EXISTS && cause!=ERROR_ALREADY_EXISTS))return false;
-        if(suffix==0 && ownedFile && snapshot.value("ownedTaskFiles").toObject().contains(ownedKey)){
+        if(ownedFile && owned.contains(candidate.toCaseFolded())){
             h=CreateFileW(reinterpret_cast<LPCWSTR>(file.utf16()),GENERIC_WRITE|DELETE,0,
                           nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
             if(h!=INVALID_HANDLE_VALUE){replaced=true;break;}
@@ -1120,9 +1128,12 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
         if(WriteFile(h,bytes.constData(),bytes.size(),&count,nullptr) && count==DWORD(bytes.size()) && FlushFileBuffers(h)){
             if(createdName)*createdName=candidate;
             if(ownedFile){
-                auto owned=snapshot.value("ownedTaskFiles").toObject();
-                owned[candidate.toCaseFolded()]=candidate;
-                snapshot["ownedTaskFiles"]=owned;
+                auto files=owned;
+                files[candidate.toCaseFolded()]=candidate;
+                snapshot["ownedTaskFiles"]=files;
+                auto requested=snapshot.value("taskFileNames").toObject();
+                requested[ownedKey]=candidate;
+                snapshot["taskFileNames"]=requested;
             }
             lastTaskFileReplaced=replaced;
             return true;
@@ -1887,7 +1898,8 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         if(ok && write){
             if(requestHtmlReview(actor,id,actual,context))return;
             const bool source=AgentContents::isSourceFile(actual);
-            const QString renamed=replaced?". It replaces the version written earlier in this task":
+            const QString renamed=replaced?". It replaces the version written earlier in this task"+
+                (actual==name?QString():"; the name "+name+" belongs to an earlier task, so this task's version keeps the name "+actual):
                 actual==name?QString():". The requested name was already in use by an earlier task";
             QString next=source?". Private draft awaiting review.":". Use this name for delivery.";
             if(draft){
@@ -2216,7 +2228,8 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
                                       "TaskFiles/"+evidence,{},{},failure))
                 log("Could not record tool execution in project progress | "+failure);
             QString storage=actual.isEmpty()?QString():"\nFile saved in TaskFiles: "+actual+
-                (outputReplaced?" (replaces the version written earlier in this task)":
+                (outputReplaced?" (replaces the version written earlier in this task"+
+                    (actual.compare(outputName,Qt::CaseInsensitive)==0?QString(")"):"; "+outputName+" belongs to an earlier task)"):
                  actual.compare(outputName,Qt::CaseInsensitive)==0?QString():" (requested "+outputName+", already in use by an earlier task)");
             if(toolWroteOutput)storage+="\nstdout was not saved as "+outputName+": the tool wrote that file itself.";
             if(!created.isEmpty())storage+="\nFiles created by the tool and saved in TaskFiles: "+created.join(", ");

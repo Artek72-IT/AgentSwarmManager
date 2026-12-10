@@ -263,13 +263,19 @@ void ProjectPanel::stepTool(const QString &action,const QString &actor,const QSt
     if(summary.isEmpty() || summary.size()>400){reply(false,"Give a summary of the step in 1-400 characters.");return;}
     QStringList failures,passed,written;
     const auto owned=snapshot.value("ownedTaskFiles").toObject();
+    const auto requested=snapshot.value("taskFileNames").toObject();
     const qint64 minimum=open.value("min_chars").toInteger(),maximum=open.value("max_chars").toInteger();
     for(const QString &output:names(open.value("outputs"))){
-        const QString actual=owned.value(output.toCaseFolded()).toString();
+        // An output whose name belongs to an earlier task was saved under a numbered name: check that file.
+        const QString key=output.toCaseFolded();
+        QString actual=requested.value(key).toString();
+        if(actual.isEmpty() || !owned.contains(actual.toCaseFolded()))actual=owned.value(key).toString();
         if(actual.isEmpty()){failures.append(output+" was not written in this task");continue;}
         const QFileInfo info(QDir(taskDirectory()).filePath(actual));
         if(!info.isFile() || info.isSymLink()){failures.append(actual+" is missing from TaskFiles");continue;}
         written.append(actual);
+        if(actual.compare(output,Qt::CaseInsensitive)!=0)
+            passed.append(output+" saved as "+actual+" ("+output+" belongs to an earlier task)");
         if(!minimum && !maximum){passed.append(actual+" written");continue;}
         QFile file(info.absoluteFilePath());
         if(info.size()>maxCheckedBytes || !file.open(QIODevice::ReadOnly)){failures.append(actual+" could not be read");continue;}

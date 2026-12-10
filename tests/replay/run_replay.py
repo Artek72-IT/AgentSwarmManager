@@ -258,6 +258,9 @@ def run_case(path, exe, keep):
         manager.start()          # first start creates the project database
         manager.stop()
         configure(project / "AgentSwarmManager.sqlite", case.get("settings", {}))
+        for file_name, text in case.get("task_files", {}).items():  # files left by an earlier task
+            (project / "TaskFiles").mkdir(exist_ok=True)
+            (project / "TaskFiles" / file_name).write_text(text, encoding="utf-8", newline="\n")
         manager.start()
         task = manager.call("POST", "/tasks", {"project": name, "markdown": case["markdown"],
                                                "routing_mode": "off", "request_id": f"replay-{name}"})
