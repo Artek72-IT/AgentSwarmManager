@@ -3289,8 +3289,11 @@ void ProjectPanel::compileSource(QString run, QString source){
                 finish(false,"Publication failed | "+binary.errorString());return;
             }
             // publishTool's boolean is authoritative. The diagnostic string may retain a stage description after success.
+            // A revised guide may already carry the heading: add it only once.
+            QString body=guide.trimmed();
+            while(body.startsWith("# Tool C++17"))body=body.mid(QString("# Tool C++17").size()).trimmed();
             if(!publishTool(snapshot["candidateName"].toString(),run,taskId,binary.readAll(),
-                            ("# Tool C++17\n\n"+guide+"\n").toUtf8(),publicationError)){
+                            ("# Tool C++17\n\n"+body+"\n").toUtf8(),publicationError)){
                 finish(false,"Publication failed | "+publicationError);return;
             }
         }

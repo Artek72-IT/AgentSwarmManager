@@ -798,7 +798,7 @@ bool ProjectPanel::toolFileManifest(const QJsonObject &files,QByteArray &input,Q
 // Save into TaskFiles the files a tool created in its working folder: plain names, enabled text formats, at most 16.
 // Inputs copied by the Manager are ignored. A name already in use gets a numbered name, as with write_file.
 void ProjectPanel::collectToolFiles(const QString &folder,const QSet<QString> &ignored,const QString &actor,const QString &id,
-                                    const QString &tool,QStringList &saved,QStringList &skipped){
+                                    const QString &tool,QStringList &saved,QStringList &skipped,QStringList *requested){
     const auto entries=QDir(folder).entryInfoList(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System,QDir::Name);
     const auto formats=taskDocumentExtensions();
     int accepted=0;
@@ -821,6 +821,7 @@ void ProjectPanel::collectToolFiles(const QString &folder,const QSet<QString> &i
         QString text=QString::fromUtf8(bytes),actual,error;
         if(!taskFile(name,text,true,error,false,&actual,true)){skipped.append(name+" ("+error+")");continue;}
         ++accepted;
+        if(requested)requested->append(name);
         captureApiOutput(actual,name);
         timeline("file.created",actor,id,{{"requested",name},{"actual",actual},{"tool",tool}});
         saved.append(actual==name?actual:actual+" (requested "+name+", already in use)");
@@ -2102,22 +2103,26 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
             QString text=QString::fromUtf8(*out),failure;
             QString actual;
             if(!validText(*out)){finish(false,"Stdout is not valid UTF-8");return;}
-            if(!outputName.isEmpty()){
+            // Windows text-mode streams turn \n into \r\n: keep the line breaks the tool meant to write.
+            text.replace("\r\n","\n");
+            approvedRevision.clear();
+            // Collect the tool's own files first: a file it wrote wins over a copy of stdout with the same name.
+            QStringList created,skipped,collected;
+            if(staging)collectToolFiles(staging->path(),stagedNames,actor,id,name,created,skipped,&collected);
+            const bool toolWroteOutput=!outputName.isEmpty() && collected.contains(outputName,Qt::CaseInsensitive);
+            if(!outputName.isEmpty() && !toolWroteOutput){
                 if(!taskFile(outputName,text,true,failure,false,&actual,true)){finish(false,"Output could not be saved | "+failure);return;}
                 captureApiOutput(actual,outputName);
                 timeline("file.created",actor,id,{{"requested",outputName},{"actual",actual}});
-                if(!recordProjectProgress("Manager","execution","Esecuzione di "+name+" completata (codice 0).",
-                                          "TaskFiles/"+actual,{},{},failure))
-                    log("Could not record tool execution in project progress | "+failure);
             }
-            approvedRevision.clear();
-            QStringList created,skipped;
-            if(staging)collectToolFiles(staging->path(),stagedNames,actor,id,name,created,skipped);
-            if(outputName.isEmpty() && !created.isEmpty() &&
-               !recordProjectProgress("Manager","execution","Esecuzione di "+name+" completata (codice 0). File creati: "+created.join(", ")+".",
-                                      "TaskFiles/"+QString(created.first()).section(' ',0,0),{},{},failure))
+            const QString evidence=!actual.isEmpty()?actual:created.isEmpty()?QString():QString(created.first()).section(' ',0,0);
+            if(!evidence.isEmpty() &&
+               !recordProjectProgress("Manager","execution","Esecuzione di "+name+" completata (codice 0)."+
+                                      (created.isEmpty()?QString():" File creati: "+created.join(", ")+"."),
+                                      "TaskFiles/"+evidence,{},{},failure))
                 log("Could not record tool execution in project progress | "+failure);
             QString storage=actual.isEmpty()?QString():"\nFile saved in TaskFiles: "+actual;
+            if(toolWroteOutput)storage+="\nstdout was not saved as "+outputName+": the tool wrote that file itself.";
             if(!created.isEmpty())storage+="\nFiles created by the tool and saved in TaskFiles: "+created.join(", ");
             if(!skipped.isEmpty())storage+="\nFiles created by the tool and not saved: "+skipped.join("; ");
             if(storage.isEmpty())

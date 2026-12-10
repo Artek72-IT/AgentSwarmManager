@@ -1,5 +1,5 @@
 {
-  "title": "A C++ tool opens the declared files by plain name and writes files that the Manager saves in TaskFiles",
+  "title": "A C++ tool opens the declared files by plain name and writes files that the Manager saves in TaskFiles; its own somma.csv wins over output=somma.csv",
   "settings": {
     "coder": true,
     "inspector": false,
@@ -66,7 +66,8 @@
             "files": {
               "a": "dati_a.csv",
               "b": "dati_b.csv"
-            }
+            },
+            "output": "somma.csv"
           }
         }
       ]
@@ -76,7 +77,11 @@
       "expect_prompt": [
         "TOTALE=35 READONLY=1",
         "Files created by the tool and saved in TaskFiles: somma.csv, somma.html",
-        "extra.bin (format not enabled for text files)"
+        "extra.bin (format not enabled for text files)",
+        "stdout was not saved as somma.csv: the tool wrote that file itself."
+      ],
+      "reject_prompt": [
+        "somma_1.csv"
       ],
       "calls": [
         {

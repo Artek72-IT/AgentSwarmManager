@@ -207,7 +207,7 @@ private:
                           QJsonObject *staged=nullptr);
     QString revisionRequest(const QString &result);
     void collectToolFiles(const QString &folder,const QSet<QString> &ignored,const QString &actor,const QString &id,
-                          const QString &tool,QStringList &saved,QStringList &skipped);
+                          const QString &tool,QStringList &saved,QStringList &skipped,QStringList *requested=nullptr);
     static constexpr auto wikiFolder="Wiki";
     struct WikiSettings {
         int summaryTarget=1200;
