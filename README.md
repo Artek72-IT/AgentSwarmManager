@@ -1,28 +1,132 @@
 # AgentSwarmManager
 
-Applicazione desktop Qt/C++ per Windows che coordina un gruppo di agenti AI (Master, Coder, Inspector, Worker, Wiki…) su un progetto locale. Manager applica i permessi, media l'accesso ai file, compila ed esegue i tool proposti dagli agenti e registra gli esiti. Espone anche un'API HTTP e un ponte MCP per i collaudi.
+**A deterministic manager for teams of AI agents, built to work on large projects for long periods without putting your PC at risk.**
 
-## Da dove partire
+AgentSwarmManager is a Windows desktop application (Qt 6 / C++17) that coordinates a team of AI agents on a local project folder. The agents plan, write code, review it, read documents and build a knowledge base. They never touch your system directly: every file read, file write, compilation and program launch goes through the **Manager**. The Manager is plain, deterministic code that checks permissions, validates arguments and records everything it does.
 
-| Documento | Contenuto |
+The models propose; the Manager decides.
+
+## Why it exists
+
+Most agent frameworks give the model a shell and hope for the best. That is fine for a five-minute demo. It is not fine when an agent works on the same project for weeks, across hundreds of tasks, on the machine you use every day. AgentSwarmManager is designed for that long-running case:
+
+- **No unwanted damage.** Agents cannot delete, overwrite or run anything on their own. They can only call operations that their role allows, and the Manager executes them inside the project.
+- **Nothing is lost.** Outputs are numbered instead of overwritten. Tool sources and guides keep their revision history. Every task leaves a full event log, a manifest and its artifacts.
+- **Work survives interruptions.** Tasks are checkpointed and can be resumed after a crash, a restart or a cancellation.
+- **Knowledge accumulates.** Project documents, an integrated wiki and an automatic progress journal give agents a memory that outlives a single conversation.
+- **Costs stay under control.** Every task has its own token budget, the project has a ceiling, and models can run entirely on your machine.
+
+## Features
+
+### A team of specialized agents
+
+| Agent | Role |
 |---|---|
-| [AgentSwarmManager_Manuale_e_Roadmap.md](AgentSwarmManager_Manuale_e_Roadmap.md) | Manuale completo: uso dalla GUI, flusso degli agenti, documenti e Wiki, d1-3B, roadmap, mappa dei sorgenti e diagnosi. |
-| [Guida_Manager_MCP_HTTP.md](Guida_Manager_MCP_HTTP.md) | Contratto HTTP, comandi MCP ed esempi PowerShell per il collaudo. |
-| [AgentMaster.proposta.md](AgentMaster.proposta.md) | Bozza di un nuovo prompt per AgentMaster, non ancora adottata. Il prompt in uso è [templates/AgentMaster.default.md](templates/AgentMaster.default.md). |
-| `archivio/` | File superati, conservati solo come riferimento. |
+| **AgentMaster** | Interprets the assignment, plans, delegates, evaluates the evidence and closes the task. |
+| **AgentCoder** | Writes tools in Python or C++17, with a usage guide for each tool. Several Coders can work in parallel. |
+| **AgentInspector** | Reviews every source before it is compiled or run, and returns a score and a verdict. |
+| **AgentWorker** | Carries out bounded sub-tasks, such as analysis, comparison or extraction. |
+| **AgentWiki** | Reads project sources and writes verified wiki notes. |
+| **CondenserAgent** | Summarizes older history so long tasks fit in the model's context. |
+| **ToolAgent** | Keeps a short, readable catalog of the project's approved tools. |
 
-## Compilare
+Each agent receives only its own role prompt, the data that is relevant to it and the operations allowed for that turn. The set of operations for each agent is configured per project in `TOOL_AGENTI.json`.
 
-Requisiti: Qt 6.12.0 MinGW 64-bit, CMake ≥ 3.21 e Ninja, installati sotto `C:\Qt`.
+### Integrated, optimized LLM wiki
 
-- **Qt Creator:** apri `CMakeLists.txt` e usa il preset `qtcreator-mingw-debug`, che compila in `build-qtcreator/`.
-- **Riga di comando:** [AggiornaTemplateT.txt](AggiornaTemplateT.txt) contiene i comandi per ricompilare la cartella `build/` già configurata.
+- **Verified notes.** AgentWiki turns project sources into Markdown notes. Each note cites an exact excerpt, which the Manager checks word for word against the source, and is tied to a specific revision of that source.
+- **Long sources.** These are read page by page. The Manager keeps track of the position, and the agent carries its observations from one page to the next.
+- **Search and reading.** Agents use `search_wiki` and `read_wiki`. With the decision model enabled, the Manager can pick the right note in advance and hand it to AgentMaster, which saves model turns.
+- **Readable by people too.** The wiki is a plain folder of Markdown files, so you can browse it from the app or open it in Obsidian.
 
-I target sono `AgentSwarmManager` e `ManagerMcpBridge`.
+### Integrated OCR and document import
 
-## Struttura
+- PDF and DOCX files placed in `ProjectDocuments/` are converted to text and indexed automatically. PDF conversion uses PyMuPDF.
+- Scans and images are handled by OCR, either locally with **Tesseract** or with a cloud provider.
+- A *Local inference only* switch prevents any document from leaving the machine.
+- Agents read documents with `read_file` and `search_text`. When a document is delegated, the exact revision is pinned so that citations stay valid.
 
-- `*.cpp`, `*.h`: sorgenti dell'applicazione. Il ciclo dei task sta in `ProjectPanel.cpp`, gli strumenti degli agenti in `TaskTools.cpp`.
-- `forms/`: interfacce Qt Designer (`.ui`).
-- `templates/`: prompt predefiniti degli agenti (in inglese), `TOOL_AGENTI.json` e lo script di importazione documenti.
-- `build/`, `build-qtcreator/`: output di compilazione. **Attenzione:** `build/Progetti/` contiene anche i progetti di lavoro e i relativi ambienti Python. Non cancellarla senza averne fatto una copia.
+### Integrated decision model
+
+A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, for example "search the documents first", "read this wiki note" or "this search found nothing, try another source". It chooses only among alternatives that the Manager has already validated, so it cannot step outside the rules. Every decision is logged with its latency and fallback. Modes range from *observe only* to *route startup and recovery*, so its contribution can be measured before it is trusted.
+
+### Local and cloud models
+
+- **Local models** run with llama.cpp on GGUF files: each model is loaded on demand, with an optional draft model for faster generation.
+- **Cloud providers** are DeepSeek, OpenAI, and the ChatGPT sign-in path available in the app.
+- **Provider and model per agent.** You can, for example, run a cloud model as Master and a local model as Worker.
+- **Budgets.** Each task has a token budget, the project has an overall ceiling, and each profile has a maximum response size.
+
+### API, MCP and automation
+
+- **HTTP API** (`/api/v1`, bearer token): manage projects, agents, tasks, OCR runs and paused commands. A headless `--api-only` mode starts the Manager without a window.
+- **MCP bridge** (`ManagerMcpBridge.exe`, STDIO): lets an MCP client such as Claude or another assistant create experiments and submit, monitor or cancel tasks.
+- **File command queue:** another program can drive the Manager by dropping JSON files into a folder.
+- **Local web dashboard** on `127.0.0.1`. It lets you submit tasks, follow every task's timeline in real time, read the progress journal and save the assignment into the current project.
+- **Reproducible test runs:** tasks submitted through the API record a manifest, an execution log, their artifacts and automatic acceptance checks (`summary_equals`, `artifact_exists`, `csv_number`).
+
+### Long-running projects
+
+- **Progress journal.** `ProjectDocuments/AVANZAMENTO.md` holds the project state and its history. The Manager adds the outcome of every task. If a task fails or is cancelled, the Manager restores the previous state and marks that task's notes as unconfirmed.
+- **Checkpoints and resume.** A task can resume from its last checkpoint: a model request, a web page, an approved compilation.
+- **Several tasks in parallel,** with a limit on execution slots. An optional pause stops the task before each Manager action and waits for your approval.
+- **Memory management.** Older steps are condensed, and agents can `recall` any earlier step by its number.
+
+## Safety by design
+
+Protection comes in several layers, each enforced by the Manager rather than by the model:
+
+1. **Role permissions.** Every agent gets a fixed set of operations, configured per project. Models only see opaque, hash-derived aliases (`cmd_…`), which the Manager resolves and validates before acting.
+2. **Mediated file access.** Agents never handle paths on your disk directly. The Manager validates every name, stays inside the project folder, ignores symbolic links and refuses unexpected fields or formats.
+3. **Review before execution.** New code must be approved by AgentInspector, if it is enabled, before it is compiled or run. Only approved tools can be launched, and each one is tracked by its SHA-256 fingerprint from source to executable.
+4. **Restricted execution.**
+   - Tools run in a dedicated working directory, with a minimal environment and without any API keys.
+   - Their output is limited in size, and they can be cancelled at any time.
+   - Python tools run in a wrapper that only lets them read the input files supplied by the Manager.
+   - Results go to stdout, and the Manager decides whether and where to save them.
+5. **Separate environments.** Python environments are created per task from an approved catalog of packages. Web access is off by default and, when enabled, limited to one allowed domain.
+6. **Traceability.** Every step is recorded in the project database: messages, decisions, commands, results, tokens and time. Checkpoints and protocol data are encrypted with Windows DPAPI.
+
+What is not there yet: tools still run under your Windows account, without an operating-system sandbox. A process boundary enforced by Windows (Job Objects / AppContainer) is on the roadmap. Until then, the layers above are designed for code written by the project's own agents, not for running programs of unknown origin.
+
+## Building
+
+Requirements: Windows, Qt 6.12.0 MinGW 64-bit, CMake ≥ 3.21 and Ninja (the paths in the presets assume `C:\Qt`).
+
+- **Qt Creator:** open `CMakeLists.txt` and use the `qtcreator-mingw-debug` preset.
+- **Command line:** see [AggiornaTemplateT.txt](AggiornaTemplateT.txt).
+
+The targets are `AgentSwarmManager` and `ManagerMcpBridge`.
+
+### Regression tests
+
+```powershell
+py -I tests\replay\run_replay.py
+```
+
+The tests replay scripted model responses through a local fake server, so they cost no tokens and need no network. See [tests/replay/README.md](tests/replay/README.md).
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `*.cpp`, `*.h` | Application sources. The task loop is in `ProjectPanel.cpp`, agent operations in `TaskTools.cpp`, API in `ManagerApi.cpp`. |
+| `forms/` | Qt Designer UI files. |
+| `templates/` | Default agent prompts, the per-role operation list (`TOOL_AGENTI.json`) and the document import script. |
+| `web/` | Local web dashboard. |
+| `tests/replay/` | Zero-cost regression tests. |
+| `archivio/` | Superseded files, kept for reference. |
+
+Working projects are created in `build/Progetti/` next to the executable. Back that folder up before cleaning the build.
+
+## Documentation
+
+The detailed documentation is in Italian:
+
+- [AgentSwarmManager_Manuale_e_Roadmap.md](AgentSwarmManager_Manuale_e_Roadmap.md): user manual, agent flow, documents and wiki, decision model, roadmap, source map and troubleshooting.
+- [Guida_Manager_MCP_HTTP.md](Guida_Manager_MCP_HTTP.md): HTTP contract, MCP commands and PowerShell examples.
+- [AgentMaster.proposta.md](AgentMaster.proposta.md): draft of a new AgentMaster prompt, not yet adopted.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
