@@ -331,7 +331,7 @@ Ogni tappa termina con la suite di replay verde e un commit; le run reali solo d
 | T5 ✓ | Revisione del flusso, ripresa tra task diversi, output del flusso con nome canonico | Replay su più task consecutivi: `flow_resume_two_tasks`, `flow_new_assignment`; revisioni: `flow_node_blocked`, `flow_revision_limit`, `flow_review_blocked` |
 | T6 ✓ | Vista Flusso nella dashboard e API, approvazione del flusso (D5), clausola `approval` e revisione con `reviewer: utente` | Replay `flow_approval`, `flow_user_approval`, `flow_user_review`, `flow_user_edit`; prova nel browser integrato con un flusso di replay: approvazione, risposta a un nodo, modifica JSON, richiesta di revisione, tema scuro |
 | T7 ✓ | Rimozione della modalità Step e del codice ToolAgent rimasto; manuale | Suite completa: i casi `step_mode_*` e `master_rejected_call_retry` diventano `flow_master_call_retry`, `flow_title_and_script` e `numbered_output_rewrite` |
-| T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token. Prima run (16f): romanzo valido ma task bloccato sull'assemblaggio, 1,0 M token. Seconda (16g, con le correzioni): romanzo valido, di nuovo bloccato sull'assemblaggio, 0,73 M token; vedi sotto |
+| T8 ✓ | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token. Prima run (16f): romanzo valido ma task bloccato sull'assemblaggio, 1,0 M token. Seconda (16g, con le correzioni): romanzo valido, di nuovo bloccato sull'assemblaggio, 0,73 M token. **Terza (16h): task completato, romanzo valido, 440 k token in 9 minuti**; vedi sotto |
 
 Stato provvisorio dopo T7:
 - **modalità Step rimossa**: `StepMode.cpp`, l'opzione del pannello e della dashboard, i comandi `submit_plan`, `complete_step` e `revise_plan` e `snapshot["stepPlan"]` non esistono più. All'apertura del progetto la tabella `step_mode_options` viene eliminata; un `TOOL_AGENTI.json` che elenca ancora quei comandi non li fa offrire, e l'API web rifiuta `step_mode` come impostazione sconosciuta. La dashboard conserva solo le etichette degli eventi `step.*`, per la cronologia dei task già eseguiti;
@@ -412,6 +412,34 @@ Stesso incarico e stessa configurazione della 16f, con le correzioni del commit 
 - **Esecuzione dei tool.** Il contesto di un nodo affidato al Coder dice che il Coder scrive e invia il tool ma non lo esegue: il tool approvato lo esegue il Master con `run_tool`, senza nuove deleghe. Il prompt di FlowChartAgent diceva che il Coder «scrive ed esegue» i tool: corretto.
 - **Ingressi allegati.** Il limite sale a 12.000 caratteri per file e 16.000 in tutto, così la scheda è allegata.
 - **Riassunto del nodo.** Il prompt di FlowChartAgent dice che il riassunto di `node_done` è già lo stato del progetto: obiettivi e note dei nodi non chiedono di registrare l'avanzamento. Dice anche che gli ingressi fino a circa 12.000 caratteri arrivano interi al nodo.
+
+### Terza run reale di T8 (progetto 16h, 11/12/2026)
+
+Stesso incarico e stessa configurazione, con le correzioni del commit fd02e7a.
+
+**Esito.** Il task è **completato** con la risposta `CAPITOLI=5` e il controllo `summary_equals` superato: 440.011 token in 9 minuti, sotto l'obiettivo di 500.000. Il romanzo è valido per `check_romanzo.py`: capitoli da 3.713 a 3.991 caratteri, 19.524 in totale, più `romanzo.md` e `romanzo.html`. Ogni nodo si è chiuso al primo tentativo.
+
+| Fase | 16h | 16g | 16f |
+|---|---|---|---|
+| Flusso | 19.584 | 19.863 | 26.439 |
+| Scheda | 54.443 | 34.218 | 64.563 |
+| Capitoli 1–5 | 245.971 | 400.885 | 480.041 |
+| Assemblaggio | 110.243 | 277.590 | 435.604 |
+| Fine | 9.770 | — | — |
+| **Totale** | **440.011** | 732.556 (bloccato) | 1.006.647 (bloccato) |
+
+Per attore: Master 370.631 (27 chiamate, ingresso medio circa 10.600 token), Coder 42.048 (3 chiamate), FlowChartAgent 19.584, Inspector 7.748.
+
+**Cosa hanno fatto le correzioni.**
+- La scheda (5.928 caratteri) è arrivata allegata a ogni capitolo: nessun `read_file` della scheda e nessun `record_progress` durante i capitoli.
+- Nell'assemblaggio il Coder ha scritto il tool in una sola delega e l'Inspector l'ha approvato. Il Master l'ha eseguito con `run_tool` e ha chiuso il nodo, senza nuove deleghe.
+- Il primo flusso è stato rifiutato solo per regole di forma (V1, obiettivi oltre 600 caratteri; V5); il secondo è stato accettato.
+
+**Costi che restano.**
+- Il Master riscrive ancora il capitolo da 1 a 3 volte per stare nell'intervallo di lunghezza (11 scritture per 5 capitoli). Ogni riscrittura costa una chiamata con il capitolo intero in uscita.
+- La scheda è stata scritta due volte (54.443 token).
+
+T8 è chiusa: il progetto 16 è completato in flow mode con un costo inferiore all'obiettivo.
 
 ## 13. Rischi e punti aperti
 
