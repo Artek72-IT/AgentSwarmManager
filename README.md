@@ -101,6 +101,10 @@ Protection comes in several layers, each enforced by the Manager rather than by 
 
 What is not there yet: a Windows job controls resources and process lifetime, not file or network access. Tools still run under your Windows account. A file-system and network boundary (AppContainer) is on the roadmap. Until then, the layers above are designed for code written by the project's own agents, not for running programs of unknown origin.
 
+## Download
+
+A prebuilt Windows x64 package, with the Qt runtime included, is on the [Releases](https://github.com/Artek72-IT/AgentSwarmManager/releases) page. Unzip it and start `AgentSwarmManager.exe`; projects are created in the `Progetti` folder beside it. Python 3 on `PATH` is needed for Python tools, and MinGW-w64 in `C:\Qt\Tools\mingw1310_64` for C++ tools. `THIRD_PARTY.txt` in the package lists the bundled components and their licenses.
+
 ## Building
 
 Requirements: Windows, Qt 6.12.0 MinGW 64-bit, CMake ≥ 3.21 and Ninja (the paths in the presets assume `C:\Qt`).
