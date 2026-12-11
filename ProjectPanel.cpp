@@ -2,6 +2,7 @@
 #include "ProviderRequest.h"
 #include "OperationCatalog.h"
 #include "PromptContext.h"
+#include "PromptHistory.h"
 #include "AgentChatSummary.h"
 #include "ui_ProjectPanel.h"
 #include "AgentContents.h"
@@ -53,11 +54,6 @@ static const QString actionNoteInstruction=
     "In one line of 1–160 characters, state the last verified fact and, if helpful for resuming, "
     "the next step after this call. If it depends on the outcome, state it as a condition. "
     "For the first command with no verified facts, use Task received.";
-
-static QString compactText(const QString &text,qsizetype limit){
-    if(text.size()<=limit)return text;
-    return text.left(limit-1)+QChar(0x2026);
-}
 
 static QJsonObject compactCommand(QJsonObject arguments){
     for(const QString &key:QStringList{"text","before","after","source"}){
@@ -1557,7 +1553,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             addContext(messages,tools,budget,toolCatalog.trimmed(),"\n[Catalog shortened.]",messages.size());
         const bool toolCatalogAdded=messages.size()>beforeToolCatalog;
         if(!markdownPreview && memory && !condensing){
-            QHash<qint64,QString> notes;
+            QStringList diaryLines;
             QFile diaryFile(diary);
             if(actionDiaryEnabled && diaryFile.exists()){
                 if(!diaryFile.open(QIODevice::ReadOnly)){
@@ -1570,13 +1566,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                     }
                     diaryFile.readLine();
                 }
-                while(!diaryFile.atEnd()){
-                    const QString line=QString::fromUtf8(diaryFile.readLine()).trimmed();
-                    if(!line.startsWith("- #"))continue;
-                    const qsizetype separator=line.indexOf(' ',3);
-                    if(separator>3)
-                        notes.insert(line.mid(3,separator-3).toLongLong(),line.mid(separator+1));
-                }
+                while(!diaryFile.atEnd())diaryLines.append(QString::fromUtf8(diaryFile.readLine()));
             }
             QSqlQuery rows(db);
             // In flow mode the Master's history starts where the current node was opened: closed nodes are summarised
@@ -1586,117 +1576,28 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                     "AND step>=? ORDER BY step DESC LIMIT ?",{taskId,actor,contextAssignment,historyThrough,historyFloor,wiki?120:30},&rows)){
                 blockTask(actor,{},"Could not read the step history");return;
             }
-            QStringList steps;
-            QStringList historicalSteps;
-            qint64 latestHistoryStep=historyThrough;
-            QList<QPair<qint64,QString>> priorResults;
-            QList<QPair<qint64,QString>> recalledPages;
-            QSet<QString> seenRecallResults;
-            QSet<QString> readHeadings;
-            readHeadings.insert(currentResult.section('\n',0,0));
-            while(rows.next()){
-                const QString operation=rows.value(1).toString();
-                const QString result=rows.value(2).toString();
-                const qint64 step=rows.value(0).toLongLong();
-                QString marker=result.section('\n',0,0);
-                const QString legacyPrefix="[Esito Manager] ";
-                if(marker.startsWith(legacyPrefix))marker.replace(0,legacyPrefix.size(),"[Manager result] ");
-                const QString heading=marker.mid(QString("[Manager result] ").size());
-                const QString status=(operation=="read_file" || operation=="read_page") &&
-                    !heading.endsWith(" failed",Qt::CaseInsensitive) && !heading.endsWith(" fallita",Qt::CaseInsensitive)
-                    ?QString():result.section('\n',1,1).simplified();
-                QString item=QString("- #%1 · ").arg(step)+(heading.isEmpty()?operation:compactText(heading,110));
-                const QString note=notes.value(step);
-                if(!note.isEmpty())item+=" · "+note;
-                if(!status.isEmpty() && step!=currentStep)item+=" · Result: "+compactText(status,90);
-                steps.prepend(item);
-                if(step==currentStep || (wiki && step==snapshot["wikiSourceStep"].toInteger()))continue;
-                historicalSteps.prepend(item);
-                latestHistoryStep=qMax(latestHistoryStep,step);
-                if(result.isEmpty())continue;
-                if(operation=="recall"){
-                    if(result.startsWith("[Manager result] recall\nStep ") && !currentResult.contains(result) &&
-                       !seenRecallResults.contains(result)){
-                        seenRecallResults.insert(result);
-                        recalledPages.append({step,result});
-                    }
-                    continue;
-                }
-                const bool read=marker.startsWith("[Manager result] read_file ") || marker.startsWith("[Manager result] read_page ");
-                if(read && readHeadings.contains(marker))continue;
-                if(read)readHeadings.insert(marker);
-                priorResults.append({step,result});
-            }
-            if(condenserEnabled && !condenserAttempted && latestHistoryStep>historyThrough){
-                QString historyInput=historySummary.isEmpty()?QString():summaryHeading+historySummary+"\n\n";
-                historyInput+="## Archived steps\n"+historicalSteps.join("\n");
-                QString compactHistory=historyInput;
-                for(qsizetype i=0;i<qMin(qsizetype(4),priorResults.size());++i){
-                    const auto &[step,previousResult]=priorResults.at(i);
-                    const QString section=QString("\n\n### Step #%1\n").arg(step);
-                    historyInput+=section+previousResult;
-                    compactHistory+=section+compactText(previousResult,1000);
-                }
+            QList<StepRow> stepRows;
+            while(rows.next())stepRows.append({rows.value(0).toLongLong(),rows.value(1).toString(),rows.value(2).toString()});
+            const StepHistory history=collectSteps(stepRows,diaryNotes(diaryLines),currentResult,currentStep,
+                                                   wiki,snapshot.value("wikiSourceStep").toInteger(),historyThrough);
+            if(condenserEnabled && !condenserAttempted && history.latest>historyThrough){
+                const auto archived=archivedHistory(historySummary.isEmpty()?QString():summaryHeading+historySummary+"\n\n",history);
                 auto estimate=messages;
-                estimate.insert(exchangeIndex,QJsonObject{{"role","user"},{"content",historyInput}});
+                estimate.insert(exchangeIndex,QJsonObject{{"role","user"},{"content",archived.full}});
                 if(promptSize(estimate,tools)>handoffBudget){
                     estimate.removeAt(exchangeIndex);
                     estimate.insert(exchangeIndex,QJsonObject{{"role","user"},{"content",summaryHeading}});
                     const int configured=snapshot.value("condenserSummaryTokens").toInt();
                     const qsizetype summaryLimit=configured>0?qMin(handoffBudget,qsizetype(2)*configured):handoffBudget/2;
                     const qsizetype summaryBytes=qMin(summaryLimit,budget-promptSize(estimate,tools));
-                    if(summarizeHistory(compactHistory,summaryBytes,latestHistoryStep))return;
+                    if(summarizeHistory(archived.compact,summaryBytes,history.latest))return;
                 }
             }
-            if(!historySummary.isEmpty())
-                addContext(messages,tools,budget,summaryHeading+historySummary,"\n[Summary shortened.]",exchangeIndex);
-            if(!steps.isEmpty()){
-                const QString head="## Earlier agent actions\n";
-                while(!steps.isEmpty() && (steps.join("\n").toUtf8().size()>2048 ||
-                      !addWithinBudget(messages,tools,budget,{{"role","user"},{"content",head+steps.join("\n")}},exchangeIndex)))
-                    steps.removeFirst();
-            }
-            // Reuse recent pages of a recalled document across successive requests for its other pages.
-            const bool retainMorePages=!recalledPages.isEmpty() && !local;
-            // The default cloud budget (32 KB of prompt) keeps 8 KB of earlier results, 16 KB with recalled pages;
-            // a larger configured context keeps proportionally more.
-            const qsizetype scale=qMax<qsizetype>(1,budget/32768);
-            const qsizetype retention=(retainMorePages?16384:8192)*scale;
-            const qsizetype historyBudget=wiki?budget:qMin(budget,promptSize(messages,tools)+qMin(retention,budget/(retainMorePages?2:3)));
-            QString history="## Earlier Manager responses\n";
-            qsizetype included=0;
-            const auto exchanges=recalledPages+priorResults;
-            for(const auto &[step,previousResult]:exchanges){
-                const bool recalled=previousResult.startsWith("[Manager result] recall\nStep ");
-                const QString excerpt=wiki?previousResult:limitSummary(previousResult,(recalled?9216:4096)*scale);
-                QString entry=QString("\n### Step #%1\n").arg(step)+excerpt;
-                if(excerpt!=previousResult)
-                    entry+=canRecall?QString("\n[Excerpt. Use recall(step=%1) for details.]\n").arg(step)
-                                    :QString("\n[Estratto.]\n");
-                const QString candidate=history+entry;
-                if(!addWithinBudget(messages,tools,historyBudget,{{"role","user"},{"content",candidate}},exchangeIndex))
-                    continue;
-                history=candidate+"\n";
-                messages.removeAt(exchangeIndex);
-                ++included;
-                if(excerpt==previousResult)markVisible(step,previousResult);
-                if(!wiki && included==4*scale)break;
-            }
-            if(included>0)
-                addWithinBudget(messages,tools,historyBudget,{{"role","user"},{"content",history.trimmed()}},exchangeIndex);
-            if(wiki && included<exchanges.size())
-                addWithinBudget(messages,tools,budget,{{"role","user"},{"content",
-                    "Some archived exchanges exceed the context limit. Use recall with the action step to retrieve the original text."}},exchangeIndex);
-            const auto chats=snapshot.value("agentChatHistory").toObject().value(actor).toArray();
+            addStepHistory(messages,tools,budget,exchangeIndex,history,
+                           historySummary.isEmpty()?QString():summaryHeading+historySummary,wiki,local,canRecall,visibleSteps);
             QStringList previousChats;
-            for(const auto &entry:chats)previousChats.append(entry.toString());
-            const QString head="## Earlier agent messages\n\n";
-            const qsizetype chatIndex=exchangeIndex;
-            while(previousChats.size()>1 &&
-                  !addWithinBudget(messages,tools,budget,{{"role","user"},{"content",head+previousChats.join("\n\n---\n\n")}},chatIndex))
-                previousChats.removeFirst();
-            if(previousChats.size()==1)
-                addContext(messages,tools,budget,head+previousChats.first(),"\n[Chat shortened.]",chatIndex);
+            for(const auto &entry:snapshot.value("agentChatHistory").toObject().value(actor).toArray())previousChats.append(entry.toString());
+            addAgentChats(messages,tools,budget,exchangeIndex,previousChats);
         }
         if(!markdownPreview){
             QJsonArray seen;
