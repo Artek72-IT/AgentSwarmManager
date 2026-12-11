@@ -111,6 +111,14 @@ QStringList clauseFiles(const QJsonObject &clause){
     return {};
 }
 
+// A tool's source goes through review and becomes an approved tool, never a file written in the task: it cannot be an
+// output or the file of a clause (V11). The tool is checked by running it (tool_exit, output_contains).
+bool sourceName(const QString &name){
+    static const QSet<QString> extensions{"py","cpp","cc","cxx","c","h","hpp"};
+    const qsizetype dot=name.lastIndexOf('.');
+    return dot>0 && extensions.contains(name.mid(dot+1).toLower());
+}
+
 bool Checker::text(const QJsonObject &object,const QString &field,const QString &node,int limit,bool required){
     if(!object.contains(field)){
         if(required)issue("V1",node,QString("Field %1 is required.").arg(field));
@@ -158,6 +166,11 @@ void Checker::checkClause(const QJsonValue &value,const QString &node,const QStr
     const QString name=clause.keys().first();
     const auto arg=clause.value(name);
     const auto object=arg.toObject();
+    for(const auto &file:clauseFiles(clause))
+        if(sourceName(file))
+            issue("V11",node,QString("Clause %1 reads %2, the source of a tool: an approved tool is not a file of the task. "
+                                     "Check the tool with tool_exit or output_contains, and the files it writes with "
+                                     "exists, chars or contains.").arg(name,file));
     const auto bad=[&](const QString &shape){issue("V1",node,QString("Clause %1 must be %2.").arg(name,shape));};
     const auto fileField=[&](const QString &field){return object.value(field).isString() && validName(object.value(field).toString());};
     const auto onlyFields=[&](const QSet<QString> &allowed){
@@ -263,6 +276,11 @@ void Checker::checkNode(const QJsonObject &node,const QString &id,const QString 
         text(node,"notes",id,1000,false);
         names(node,"inputs",id,false);
         names(node,"outputs",id,true);
+        for(const auto &output:strings(node.value("outputs")))
+            if(sourceName(output))
+                issue("V11",id,QString("%1 is the source of a tool, not an output: the Coder submits it for review and the "
+                                       "Manager publishes the approved tool. List as outputs the files the tool writes, and "
+                                       "check the tool with tool_exit or output_contains.").arg(output));
         checkExecutor(node,id,nodeType);
     }else if(nodeType=="revisione"){
         names(node,"files",id,true);

@@ -1,0 +1,168 @@
+{
+  "title": "Flow mode, 16f fix: a flow that lists a tool's source as a node output is refused (V11) with the revision number to keep; the corrected flow is accepted",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+  "responses": [
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Nota del giorno",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+              "revision": 1,
+              "nodes": [
+                {
+                  "id": "nota",
+                  "type": "lavoro",
+                  "title": "Scrivi la nota",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+                  "inputs": [
+                    "tema.txt"
+                  ],
+                  "outputs": [
+                    "nota.md",
+                    "conta.py"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "nota.md",
+                        "min": 40,
+                        "max": 600
+                      }
+                    },
+                    {
+                      "exists": "conta.py"
+                    }
+                  ]
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Nota consegnata",
+                  "after": [
+                    "nota"
+                  ],
+                  "done": [
+                    {
+                      "exists": "nota.md"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Nota del giorno",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+              "revision": 1,
+              "nodes": [
+                {
+                  "id": "nota",
+                  "type": "lavoro",
+                  "title": "Scrivi la nota",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+                  "inputs": [
+                    "tema.txt"
+                  ],
+                  "outputs": [
+                    "nota.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "nota.md",
+                        "min": 40,
+                        "max": 600
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Nota consegnata",
+                  "after": [
+                    "nota"
+                  ],
+                  "done": [
+                    {
+                      "exists": "nota.md"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Your previous flow was refused",
+        "V11",
+        "conta.py is the source of a tool",
+        "A corrected flow keeps its revision number: it must be revision 1."
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Project flow: Nota del giorno",
+        "Current node: nota",
+        "nota.md has 40-600 characters"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md scritta: tre frasi sul faro."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "flow.invalid",
+      "flow.created",
+      "flow.completed"
+    ]
+  }
+}

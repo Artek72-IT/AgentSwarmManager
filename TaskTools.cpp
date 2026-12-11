@@ -1803,7 +1803,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             }
             if(ok && requestHtmlReview(actor,id,target,context))return;
             finish(ok,ok?"File updated: "+target+(target==name?QString():" (this task's version of "+name+
-                ", which belongs to an earlier task)"):error);return;
+                ", which belongs to an earlier task)")+(source?QString():flowMeasures(name,target)):error);return;
         }
         const QString expected=args["contains"].toString();
         const bool binary=generatedDocument(extension);
@@ -1960,7 +1960,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                     next=". To submit the file to Inspector, call the alias for "+submission+
                         " with name="+actual+" and a short guide in usage_md.";
             }
-            finish(true,(replaced?"File replaced: ":"File created: ")+actual+renamed+next);
+            finish(true,(replaced?"File replaced: ":"File created: ")+actual+renamed+next+(source?QString():flowMeasures(name,actual)));
         }else{
             if(ok && registerRead){
                 QJsonObject document;

@@ -191,6 +191,17 @@ case("v10_coder_disabled", "A node for the Coder when the project has no Coder",
 case("v10_inspector_disabled", "A review by the Inspector when the Inspector is off", novel(), False, ["V10"],
      ["AgentInspector is not enabled"], context={"executors": ["AgentMaster", "AgentCoder"]})
 
+# V11: a tool's source is neither an output nor a file to check (first real run of T8, project 16f)
+f = novel(); node(f, "assembla")["outputs"].append("assembla.py")
+node(f, "assembla")["done"].append({"exists": "assembla.py"})
+case("v11_source_output", "The tool's source as an output and in an exists clause", f, False, ["V11"],
+     ["assembla.py is the source of a tool, not an output", "Clause exists reads assembla.py, the source of a tool"])
+f = novel(); node(f, "assembla")["done"].append({"contains": {"file": "assembla.py", "text": "TOTALE"}})
+case("v11_source_clause", "A contains clause on the tool's source", f, False, ["V11"],
+     ["Clause contains reads assembla.py"])
+f = novel(); node(f, "assembla")["done"].append({"tool_exit": {"tool": "assembla.py", "code": 0}})
+case("v11_tool_exit_allowed", "The tool itself is checked with tool_exit", f, True, order=NOVEL_ORDER)
+
 # Revisions
 closed = ["scheda", "capitoli.1", "capitoli.2"]
 f = novel(); f["revision"] = 2; node(f, "capitoli")["items"] = {"from": 1, "to": 6}

@@ -1,0 +1,189 @@
+{
+  "title": "Flow mode, 16f fix: the Master's attempts count per node, so failed steps in two nodes do not use up the task's limit (project 16f blocked on its third delegation); write_file reports the node's lengths",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": false,
+    "master_limit": 2,
+    "review_limit": 2
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+  "project_files": {
+    "Flusso/flusso.json": {
+      "schema": 1,
+      "title": "Nota del giorno",
+      "goal": "Due note brevi: nota.md e nota2.md che la continua.",
+      "revision": 1,
+      "nodes": [
+        {
+          "id": "nota",
+          "type": "lavoro",
+          "title": "Scrivi la nota",
+          "executor": "AgentMaster",
+          "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+          "inputs": [
+            "tema.txt"
+          ],
+          "outputs": [
+            "nota.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "nota.md",
+                "min": 40,
+                "max": 600
+              }
+            }
+          ]
+        },
+        {
+          "id": "nota2",
+          "type": "lavoro",
+          "title": "Seconda nota",
+          "executor": "AgentMaster",
+          "after": [
+            "nota"
+          ],
+          "goal": "Scrivi nota2.md che continua nota.md.",
+          "inputs": [
+            "nota.md"
+          ],
+          "outputs": [
+            "nota2.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "nota2.md",
+                "min": 40,
+                "max": 600
+              }
+            }
+          ]
+        },
+        {
+          "id": "fine",
+          "type": "fine",
+          "title": "Note consegnate",
+          "after": [
+            "nota2"
+          ],
+          "done": [
+            {
+              "exists": "nota2.md"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Current node: nota"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "assente.md"
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Measured by the Manager: nota.md has 104 characters; the node requires 40-600 characters: within the range."
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md scritta."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "read_file failed"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota2.md",
+            "text": "La custode di Capo Bianco accende il faro ogni sera. La luce guida le navi. Nessuna notte resta al buio."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Node nota closed",
+        "Current node: nota2",
+        "#### Input nota.md (complete, as in TaskFiles now)",
+        "La custode non lo lascia mai spento."
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "assente.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota2.md scritta."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "read_file failed"
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "master.attempt",
+      "node.closed",
+      "flow.completed"
+    ],
+    "absent_events": [
+      "task.blocked"
+    ],
+    "event_details": [
+      {
+        "type": "node.closed",
+        "contains": "\"node\":\"nota2\""
+      }
+    ]
+  }
+}

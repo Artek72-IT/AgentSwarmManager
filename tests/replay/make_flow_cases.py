@@ -108,6 +108,9 @@ USER_REVIEW["nodes"].insert(1, {"id": "lettura", "type": "revisione", "title": "
 USER_REVIEW["nodes"][2]["after"] = ["lettura"]
 EDITED_NOTE = copy.deepcopy(NOTE)
 EDITED_NOTE["title"] = "Nota del giorno, corretta"
+SOURCE_OUTPUT = copy.deepcopy(NOTE)
+SOURCE_OUTPUT["nodes"][0]["outputs"] = ["nota.md", "conta.py"]
+SOURCE_OUTPUT["nodes"][0]["done"].append({"exists": "conta.py"})
 NOTE_TEXT_2 = "La custode di Capo Bianco accende il faro ogni sera. La luce guida le navi. Nessuna notte resta al buio."
 
 
@@ -181,9 +184,12 @@ cases = {
                 "Node scheda closed. Manager checks passed: scheda.md has", "Node capitolo is open",
                 "### Closed nodes this node builds on", "- scheda (Scheda della storia): Scheda: Elena, il faro, la nave nella tempesta. | Files: scheda.md",
                 "Current node: capitolo | Capitolo 1", "Inputs: scheda.md",
-                "capitolo_01.md has 200-800 characters without the title line"],
-                reject_prompt=["Conflitto: una nave in difficoltà"]),
-            master("node_done", {"summary": "Capitolo 1 scritto."}),
+                "capitolo_01.md has 200-800 characters without the title line",
+                "### Inputs attached to this node", "#### Input scheda.md (complete, as in TaskFiles now)",
+                "Conflitto: una nave in difficoltà"]),
+            master("node_done", {"summary": "Capitolo 1 scritto."}, expect_prompt=[
+                "Measured by the Manager: capitolo_01.md has", "the node requires 200-800 characters without the title line: "
+                "outside the range, correct it."]),
             master("write_file", {"name": "capitolo_01.md", "text": CAP_LONG}, expect_prompt=[
                 "node_done failed | Node capitolo is not done: capitolo_01.md has", "required 200-800 characters without the title line",
                 "Passed: capitolo_01.md contains", "Failed checks for this node: 1 of 3"]),
@@ -260,7 +266,7 @@ cases = {
                           "## Current flow (revision 1)", "## Node states\n- nota: blocked, 1 attempts",
                           "Node nota is blocked. Flow node nota failed its end clauses 1 times | nota.md was not written in this task",
                           "with revision 2"]),
-                      submit(revised(ONE_TRY, 2, max_attempts=2), expect_prompt=["R3", "It must be revision 2."]),
+                      submit(revised(ONE_TRY, 2, max_attempts=2), expect_prompt=["R3", "keeps its revision number: it must be revision 2."]),
                       master("write_file", {"name": "nota.md", "text": NOTE_TEXT}, expect_prompt=["Current node: nota"]),
                       master("node_done", {"summary": "nota.md scritta."})],
         "expect": {"state": "completed",
@@ -439,7 +445,7 @@ cases = {
             submit(BAD_CLOSED, expect_prompt=[
                 "## Project assignment\n\nAggiungi una seconda nota", "## Current flow (revision 1)",
                 "- nota: closed, 1 attempts | nota.md scritta", "different assignment", "with revision 2"]),
-            submit(TWO_NOTES, expect_prompt=["R1", "It must be revision 2."]),
+            submit(TWO_NOTES, expect_prompt=["R1", "keeps its revision number: it must be revision 2."]),
             master("write_file", {"name": "nota2.md", "text": NOTE_TEXT + " Il giorno dopo il mare era calmo."},
                    expect_prompt=["1 of 3 nodes are closed", "Current node: nota2", "- nota (Scrivi la nota): nota.md scritta"]),
             master("node_done", {"summary": "nota2.md scritta."}),
@@ -533,6 +539,37 @@ cases = {
                    "absent_events": ["task.blocked", "node.check_failed"],
                    "event_details": [{"type": "node.closed",
                                       "contains": "capitolo_01.md has 70 characters without the title line"}]},
+    },
+    # Fixes from the first real T8 run (project 16f).
+    "flow_master_attempts_per_node": {
+        "title": "Flow mode, 16f fix: the Master's attempts count per node, so failed steps in two nodes do not use up "
+                 "the task's limit (project 16f blocked on its third delegation); write_file reports the node's lengths",
+        "settings": dict(SETTINGS, inspector=False, master_limit=2), "task_files": TASK, "markdown": MARKDOWN,
+        "project_files": {"Flusso/flusso.json": TWO_NOTES_R1},
+        "responses": [
+            master("write_file", {"name": "nota.md", "text": NOTE_TEXT}, expect_prompt=["Current node: nota"]),
+            master("read_file", {"name": "assente.md"}, expect_prompt=[
+                f"Measured by the Manager: nota.md has {len(NOTE_TEXT)} characters; the node requires 40-600 characters: "
+                "within the range."]),
+            master("node_done", {"summary": "nota.md scritta."}, expect_prompt=["read_file failed"]),
+            master("write_file", {"name": "nota2.md", "text": NOTE_TEXT_2}, expect_prompt=[
+                "Node nota closed", "Current node: nota2", "#### Input nota.md (complete, as in TaskFiles now)",
+                "La custode non lo lascia mai spento."]),
+            master("read_file", {"name": "assente.md"}),
+            master("node_done", {"summary": "nota2.md scritta."}, expect_prompt=["read_file failed"]),
+        ],
+        "expect": {"state": "completed", "events": ["master.attempt", "node.closed", "flow.completed"],
+                   "absent_events": ["task.blocked"],
+                   "event_details": [{"type": "node.closed", "contains": "\"node\":\"nota2\""}]},
+    },
+    "flow_source_output_refused": {
+        "title": "Flow mode, 16f fix: a flow that lists a tool's source as a node output is refused (V11) with the "
+                 "revision number to keep; the corrected flow is accepted",
+        "settings": SETTINGS, "task_files": TASK, "markdown": MARKDOWN,
+        "responses": [submit(SOURCE_OUTPUT),
+                      submit(NOTE, expect_prompt=["## Your previous flow was refused", "V11", "conta.py is the source of a tool",
+                                                  "A corrected flow keeps its revision number: it must be revision 1."])] + NOTE_WORK,
+        "expect": {"state": "completed", "events": ["flow.invalid", "flow.created", "flow.completed"]},
     },
 }
 for name, body in cases.items():

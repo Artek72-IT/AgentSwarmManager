@@ -15,6 +15,8 @@ constexpr int maxNodeRevisions=3;   // revisions of the flow caused by the same 
 constexpr qsizetype maxListedFiles=200;
 constexpr qint64 maxCheckedBytes=16*1024*1024;
 constexpr int maxSummary=400;
+constexpr qsizetype maxInlineInput=6000;       // characters of one input attached to the node context
+constexpr qsizetype maxInlineInputs=12000;     // characters of all the inputs attached to one node
 constexpr qsizetype maxReviewChars=80000;      // file text sent to the Inspector for one flow review
 constexpr qsizetype maxReviewFileChars=24000;
 
@@ -131,8 +133,9 @@ QString ProjectPanel::flowRequest(const QString &refusal,const QJsonObject &prev
     if(!previous.isEmpty())
         text+="Previous flow:\n```json\n"+QString::fromUtf8(QJsonDocument(previous).toJson(QJsonDocument::Compact))+"\n```\n\n";
     return text+"Correct every error and send the complete flow again with submit_flow."+
-        (revisionRequest.isEmpty()?QString():QString(" It must be revision %1.")
-            .arg(revisionRequest.value("previous").toObject().value("revision").toInt(1)+1));
+        // A correction is not a revision: in the 16f run the corrected first flow came back as revision 2.
+        QString(" A corrected flow keeps its revision number: it must be revision %1.")
+            .arg(revisionRequest.isEmpty()?1:revisionRequest.value("previous").toObject().value("revision").toInt(1)+1);
 }
 
 QJsonObject ProjectPanel::flowDefinition() const{
@@ -558,6 +561,11 @@ void ProjectPanel::flowAdvance(const QString &actor,const QString &id,const QStr
         snapshot["flowRun"]=run;
         const QString executor=node.value("executor").toString("AgentMaster");
         timeline("node.started","Manager",id,{{"node",nodeId},{"attempt",state.value("attempts").toInt()+1},{"executor",executor}});
+        // The Master's attempts count per node while the flow runs: the node's own limit is max_attempts. In the 16f run
+        // the re-delegations of one blocked node used up the attempts of the whole task just after the flow was revised.
+        snapshot["masterAttempts"]=0;
+        snapshot["restartGoal"]=false;
+        snapshot["attemptDelegated"]=false;
         QString text=opening.isEmpty()?QString("flow\nThe project flow is running: ")+run.value("title").toString()+".":opening;
         text+="\nNode "+nodeId+" is open: "+node.value("title").toString();
         if(type!="fine")text+=" | "+node.value("goal").toString();
@@ -658,6 +666,31 @@ QStringList ProjectPanel::flowCheckClauses(const QJsonObject &node,const QString
     return failures;
 }
 
+// After write_file or apply_patch: the chars clauses of the open node on that file, measured now. In the 16f run the
+// Master spent a verify_file and often a read_file per chapter to learn the length it had just written.
+QString ProjectPanel::flowMeasures(const QString &requested,const QString &actual) const{
+    if(!flowRunning())return {};
+    const auto run=snapshot.value("flowRun").toObject();
+    const auto node=run.value("nodes").toObject().value(run.value("current").toString()).toObject();
+    QStringList lines;
+    for(const auto &entry:node.value("done").toArray()){
+        const auto clause=entry.toObject();
+        if(clauseName(clause)!="chars")continue;
+        const auto rule=clause.value("chars").toObject();
+        if(rule.value("file").toString().compare(requested,Qt::CaseInsensitive)!=0)continue;
+        QFile file(QDir(taskDirectory()).filePath(actual));
+        if(file.size()>maxCheckedBytes || !file.open(QIODevice::ReadOnly))continue;
+        const QString content=QString::fromUtf8(file.readAll());
+        const bool body=rule.value("exclude_title").toBool();
+        const qsizetype count=AgentContents::characters(body?AgentContents::withoutTitle(content):content);
+        const bool inside=(!rule.contains("min") || count>=rule.value("min").toInteger()) &&
+                          (!rule.contains("max") || count<=rule.value("max").toInteger());
+        lines.append(QString("%1 has %2 characters%3; the node requires %4: %5.").arg(actual).arg(count)
+            .arg(body?" without the title line":"",lengthRule(rule),inside?"within the range":"outside the range, correct it"));
+    }
+    return lines.isEmpty()?QString():"\nMeasured by the Manager: "+lines.join(" ");
+}
+
 QString ProjectPanel::flowNodeContext(const QHash<QString,QString> &commands) const{
     if(!flowRunning())return {};
     const auto run=snapshot.value("flowRun").toObject();
@@ -712,6 +745,20 @@ QString ProjectPanel::flowNodeContext(const QHash<QString,QString> &commands) co
     const QStringList inputs=stringList(node.value("inputs")),outputs=stringList(node.value("outputs"));
     if(!inputs.isEmpty())text+="Inputs: "+inputs.join(", ")+"\n";
     if(!outputs.isEmpty())text+="Outputs to write in this task: "+outputs.join(", ")+"\n";
+    // Short inputs come with the node, so the executor does not spend a read_file on each (in the 16f run the Master
+    // read the story outline again for every chapter). Longer ones stay a read_file away.
+    QString attached;
+    qsizetype room=maxInlineInputs;
+    for(const QString &input:inputs){
+        QFile file(QDir(taskDirectory()).filePath(input));
+        if(!QFileInfo(file).isFile() || file.size()>maxInlineInput*4 || !file.open(QIODevice::ReadOnly))continue;
+        const QString content=QString::fromUtf8(file.readAll()).trimmed();
+        if(content.size()>maxInlineInput || content.size()>room)continue;
+        room-=content.size();
+        attached+="\n#### Input "+input+" (complete, as in TaskFiles now)\n"+content+"\n";
+    }
+    if(!attached.isEmpty())text+="\n### Inputs attached to this node\nThese files are complete here: do not read them again."+
+        attached+"\n";
     const QString executor=node.value("executor").toString("AgentMaster");
     if(executor!="AgentMaster")
         text+="This node is assigned to "+executor+": delegate the work with "+operation("delegate_task")+

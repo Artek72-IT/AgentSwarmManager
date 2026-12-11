@@ -164,6 +164,7 @@ Il Manager rifiuta un flusso che non rispetta queste regole e lo rimanda a FlowC
 | V8 | Ogni `lavoro` ha almeno una clausola deterministica sui propri output. |
 | V9 | Limiti: al massimo 60 nodi dopo l'espansione, 50 ripetizioni per `per_ogni`, 5 tentativi per nodo. |
 | V10 | Il nodo `lavoro` con un esecutore non abilitato nel progetto (per esempio il Coder spento) è un errore. |
+| V11 | Un file sorgente (`.py`, `.cpp`, `.c`, `.h`…) non è un output di un nodo né il file di una clausola: il Coder lo invia in revisione e il Manager pubblica il tool approvato, che non è un file del task. Il tool si verifica con `tool_exit` o `output_contains`, i file che scrive con `exists`, `chars` o `contains`. Aggiunta dopo la run 16f. |
 
 In una revisione vale in più:
 
@@ -323,7 +324,7 @@ Ogni tappa termina con la suite di replay verde e un commit; le run reali solo d
 
 | Tappa | Contenuto | Verifica |
 |---|---|---|
-| T1 ✓ | Schema, espansione di `per_ogni`, validatore V1–V10, R1–R3 | `FlowSpecTest`: 37 casi, flussi validi e almeno uno per ogni errore |
+| T1 ✓ | Schema, espansione di `per_ogni`, validatore V1–V11, R1–R3 | `FlowSpecTest`: 41 casi, flussi validi e almeno uno per ogni errore |
 | T2 ✓ | FlowChartAgent al posto di ToolAgent: prompt, profilo, migrazione, generazione e ripetizione in caso di flusso non valido | Replay con flusso scritto a mano come risposta del modello: 5 casi `flow_*` |
 | T3 ✓ | Esecuzione di `lavoro` e `fine`, clausole deterministiche, `node_done`, contesto per nodo, stato nel database | Replay del romanzo in miniatura (3 nodi): `flow_novel_mini` e altri 7 casi `flow_*` |
 | T4 ✓ | `per_ogni`, `revisione` con Inspector, `on_fail`, ritentativi | Replay con una clausola fallita e una revisione negativa: `flow_per_ogni_review`, `flow_review_clause`, `flow_review_blocked` |
@@ -373,13 +374,14 @@ Progetto pulito `16f-RomanzoFlusso`, DeepSeek `deepseek-v4-flash` per tutti gli 
 2. **Tentativi del Master per task.** Ogni nuova delega del nodo bloccato ha consumato un tentativo del Master (*Maximum Master attempts* = 3). Al terzo, un incarico fallito del Coder ha chiuso il task mentre il flusso era appena stato rivisto. Nel flusso i tentativi sono già contati per nodo con `max_attempts`.
 3. **Coder senza scopo.** Alla terza delega il Coder ha letto per 13 turni `INCARICO.md`, la guida e i capitoli, senza scrivere niente.
 
-**Correzioni proposte.**
-- **Validatore.** Un file sorgente (`.py`, `.cpp`…) non può essere un output né il file di `exists`, `chars` o `contains`: il tool si verifica con `tool_exit` e `output_contains`. Il prompt di FlowChartAgent riceve la stessa regola.
-- **Tentativi del Master.** Con il flusso in corso il contatore dei tentativi del Master riparte a ogni nodo. Il limite del nodo resta `max_attempts`.
-- **Riscrittura del flusso.** Il messaggio di rifiuto ricorda che un flusso corretto mantiene il suo numero di revisione.
-- **Costo dei capitoli.** Il Master rilegge la scheda a ogni capitolo, poi ripete `verify_file` e `read_file` per controllare la lunghezza. Due misure ridurrebbero le chiamate:
-  - la risposta di `write_file` e `apply_patch` riporta già le misure delle clausole `chars` del nodo aperto;
-  - gli ingressi brevi (fino a qualche KB) vanno direttamente nel contesto del nodo.
+**Correzioni applicate** (verificate con `FlowSpecTest` e con i replay, non ancora con una nuova run reale).
+- **Validatore, regola V11.** Un file sorgente (`.py`, `.cpp`…) non può essere un output né il file di `exists`, `chars` o `contains`: il tool si verifica con `tool_exit` e `output_contains`. Il prompt di FlowChartAgent riceve la stessa regola (regola 5).
+- **Tentativi del Master.** Con il flusso in corso il contatore dei tentativi del Master riparte a ogni nodo aperto. Il limite del nodo resta `max_attempts`.
+- **Riscrittura del flusso.** Ogni messaggio di rifiuto ricorda il numero di revisione che il flusso corretto deve mantenere, anche per il primo flusso.
+- **Costo dei capitoli.** Il Master rileggeva la scheda a ogni capitolo, poi ripeteva `verify_file` e `read_file` per controllare la lunghezza. Ora:
+  - la risposta di `write_file` e `apply_patch` riporta le misure delle clausole `chars` del nodo aperto su quel file, con l'esito rispetto all'intervallo;
+  - gli ingressi del nodo fino a 6.000 caratteri ciascuno, 12.000 in tutto, sono allegati al contesto del nodo, così non serve `read_file`.
+- **Coder senza scopo.** Non corretto in questo giro: da rivedere dopo la prossima run, insieme al limite dei turni di sola consultazione.
 
 ## 13. Rischi e punti aperti
 

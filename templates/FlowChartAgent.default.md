@@ -41,6 +41,7 @@ Each entry is an object with one clause:
 2. Every input is a file already in the project or an output of a node that comes before (through `after`).
 3. Each output belongs to one node. The `after` links have no cycles: repeated work is `max_attempts` or `on_fail`.
 4. Every node leads to the fine node, and nothing comes after it. At most 60 nodes after expanding per_ogni.
+5. A tool's source (`.py`, `.cpp`) is never an output and never the file of exists, chars or contains: the Coder submits it for review and the Manager publishes the approved tool. A node that builds a tool lists as outputs the files the tool writes, checks them with exists, chars or contains, and checks the tool with tool_exit or output_contains. Writing and running the tool belong to the same node.
 
 ## Planning
 

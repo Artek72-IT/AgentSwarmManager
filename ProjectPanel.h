@@ -177,6 +177,7 @@ private:
     bool flowRunning() const;
     qint64 flowHistoryFloor() const;
     QString flowNodeContext(const QHash<QString,QString> &commands) const;
+    QString flowMeasures(const QString &requested,const QString &actual) const;
     void flowExecute(const QJsonObject &flow,const QJsonArray &nodes,const QStringList &order);
     void flowAdvance(const QString &actor,const QString &id,const QString &context,const QString &opening);
     void flowNodeDone(const QString &actor,const QString &id,const QJsonObject &args,const QString &payload);

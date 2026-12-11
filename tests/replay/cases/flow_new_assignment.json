@@ -301,7 +301,7 @@
       ],
       "expect_prompt": [
         "R1",
-        "It must be revision 2."
+        "keeps its revision number: it must be revision 2."
       ]
     },
     {

@@ -49,7 +49,7 @@ Campi di `expect`:
 | Campo | Contenuto |
 |---|---|
 | `ok` | Se il flusso deve essere valido. |
-| `codes` | Insieme esatto dei codici di errore attesi (V1–V10, R1–R3). |
+| `codes` | Insieme esatto dei codici di errore attesi (V1–V11, R1–R3). |
 | `messages` | Testi che devono comparire nei messaggi di errore. |
 | `order` | Ordine di esecuzione atteso, con gli id già espansi. |
 | `nodes` | Campi attesi dei nodi espansi, per esempio `capitoli.3.outputs`. |

@@ -147,9 +147,9 @@
         "- scheda (Scheda della storia): Scheda: Elena, il faro, la nave nella tempesta. | Files: scheda.md",
         "Current node: capitolo | Capitolo 1",
         "Inputs: scheda.md",
-        "capitolo_01.md has 200-800 characters without the title line"
-      ],
-      "reject_prompt": [
+        "capitolo_01.md has 200-800 characters without the title line",
+        "### Inputs attached to this node",
+        "#### Input scheda.md (complete, as in TaskFiles now)",
         "Conflitto: una nave in difficoltà"
       ]
     },
@@ -162,6 +162,10 @@
             "summary": "Capitolo 1 scritto."
           }
         }
+      ],
+      "expect_prompt": [
+        "Measured by the Manager: capitolo_01.md has",
+        "the node requires 200-800 characters without the title line: outside the range, correct it."
       ]
     },
     {
