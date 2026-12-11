@@ -1,0 +1,129 @@
+{
+  "title": "Flow mode: FlowChartAgent receives the assignment, project files and executors; the valid flow is saved in Flusso/flusso.json and the task ends (stage T2)",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "markdown": "Scrivi una nota breve sul tema in tema.txt, poi falla controllare.",
+  "responses": [
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Nota del giorno",
+              "goal": "Una nota breve in nota.md e la sua revisione.",
+              "revision": 1,
+              "nodes": [
+                {
+                  "id": "scrivi",
+                  "type": "lavoro",
+                  "title": "Scrivi la nota",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+                  "inputs": [
+                    "tema.txt"
+                  ],
+                  "outputs": [
+                    "nota.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "nota.md",
+                        "min": 100,
+                        "max": 600
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "controlla",
+                  "type": "revisione",
+                  "title": "Controllo",
+                  "after": [
+                    "scrivi"
+                  ],
+                  "files": [
+                    "nota.md"
+                  ],
+                  "criteria": "Tre frasi chiare sul tema.",
+                  "reviewer": "AgentInspector",
+                  "on_fail": "scrivi",
+                  "done": [
+                    {
+                      "review": {
+                        "criteria": "Chiarezza",
+                        "min_score": 70
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Nota consegnata",
+                  "after": [
+                    "controlla"
+                  ],
+                  "done": [
+                    {
+                      "exists": "nota.md"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect_prompt": [
+        "You plan long tasks",
+        "## Project assignment",
+        "Scrivi una nota breve sul tema",
+        "## Files already in the project",
+        "tema.txt",
+        "## Enabled executors and reviewers\nAgentInspector, AgentMaster",
+        "submit_flow"
+      ],
+      "reject_prompt": [
+        "## Your previous flow was refused"
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "flow.requested",
+      "flow.created",
+      "task.completion_requested"
+    ],
+    "absent_events": [
+      "flow.invalid"
+    ],
+    "event_details": [
+      {
+        "type": "flow.created",
+        "contains": "Flusso/flusso.json"
+      }
+    ],
+    "files": [
+      {
+        "path": "Flusso/flusso.json",
+        "contains": [
+          "\"controlla\"",
+          "\"revision\": 1"
+        ]
+      }
+    ]
+  }
+}

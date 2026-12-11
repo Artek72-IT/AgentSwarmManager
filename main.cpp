@@ -373,7 +373,7 @@ public:
             markdownTurns->addItem(label,markdown);
             if(follow)markdownTurns->setCurrentIndex(markdownTurns->count()-1);
         };
-        for(QString role:{"Master","Coder","Inspector","Worker","Wiki","CondenserAgent","ToolAgent"}){
+        for(QString role:{"Master","Coder","Inspector","Worker","Wiki","CondenserAgent","FlowChartAgent"}){
             auto view=new QPlainTextEdit;
             view->setReadOnly(true);
             view->setMaximumBlockCount(20000);

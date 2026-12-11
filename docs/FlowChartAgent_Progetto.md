@@ -323,13 +323,19 @@ Ogni tappa termina con la suite di replay verde e un commit; le run reali solo d
 | Tappa | Contenuto | Verifica |
 |---|---|---|
 | T1 ✓ | Schema, espansione di `per_ogni`, validatore V1–V10, R1–R3 | `FlowSpecTest`: 37 casi, flussi validi e almeno uno per ogni errore |
-| T2 | FlowChartAgent al posto di ToolAgent: prompt, profilo, migrazione, generazione e ripetizione in caso di flusso non valido | Replay con flusso scritto a mano come risposta del modello |
+| T2 ✓ | FlowChartAgent al posto di ToolAgent: prompt, profilo, migrazione, generazione e ripetizione in caso di flusso non valido | Replay con flusso scritto a mano come risposta del modello: 5 casi `flow_*` |
 | T3 | Esecuzione di `lavoro` e `fine`, clausole deterministiche, `node_done`, contesto per nodo, stato nel database | Replay del romanzo in miniatura (3 nodi) |
 | T4 | `per_ogni`, `revisione` con Inspector, `on_fail`, ritentativi | Replay con una clausola fallita e una revisione negativa |
 | T5 | Revisione del flusso, ripresa tra task diversi, output del flusso con nome canonico | Replay su due task consecutivi |
 | T6 | Vista Flusso nella dashboard e API | Prova nel browser integrato con un flusso di replay |
 | T7 | Rimozione della modalità Step e del codice ToolAgent rimasto; manuale | Suite completa |
 | T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token |
+
+Stato provvisorio dopo T2:
+- il task termina appena il flusso è salvato in `Flusso/flusso.json`. Se il file c'è già ed è valido, termina subito con l'evento `flow.loaded`;
+- l'approvazione dell'utente (D5) e la sua opzione arrivano con T6, insieme alla vista;
+- FlowChartAgent non ha memoria tra le richieste: ogni richiesta porta incarico, file, esecutori, tool approvati e, nei tentativi, gli errori e il flusso precedente;
+- i suoi soli comandi sono `submit_flow` e `report_blocked`, indipendenti da `TOOL_AGENTI.json`.
 
 ## 13. Rischi e punti aperti
 

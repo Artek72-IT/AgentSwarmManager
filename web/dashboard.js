@@ -49,7 +49,7 @@ function svg(tag, attrs = {}, parent) {
 /* ---------- agents and states ---------- */
 const ROLES = [
   ['master', 'AgentMaster', 'Master'], ['coder', 'AgentCoder', 'Coder'], ['inspector', 'AgentInspector', 'Inspector'],
-  ['worker', 'AgentWorker', 'Worker'], ['wiki', 'AgentWiki', 'Wiki'], ['tool', 'ToolAgent', 'ToolAgent'],
+  ['worker', 'AgentWorker', 'Worker'], ['wiki', 'AgentWiki', 'Wiki'], ['flowchart', 'FlowChartAgent', 'FlowChart'],
   ['condenser', 'CondenserAgent', 'Condenser'], ['manager', 'Manager', 'Manager']
 ];
 function role(agent = '') {
@@ -475,7 +475,7 @@ function renderTask(task, live) {
 /* Flow diagram: Manager in the middle, one node per role around it. */
 const NODES = {
   master:{x:360, y:48, label:'right'}, coder:{x:120, y:104, label:'below'}, inspector:{x:600, y:104, label:'below'},
-  worker:{x:120, y:244, label:'below'}, wiki:{x:600, y:244, label:'below'}, tool:{x:270, y:288, label:'left'},
+  worker:{x:120, y:244, label:'below'}, wiki:{x:600, y:244, label:'below'}, flowchart:{x:270, y:288, label:'left'},
   condenser:{x:450, y:288, label:'right'}, manager:{x:360, y:168}
 };
 let flow = {};
@@ -817,7 +817,7 @@ $('historySearch').oninput = showHistory;
 
 /* ---------- settings ---------- */
 let agentData, keys = {}, settingsLoaded = '';
-const OPTION_BOXES = {coder:'oCoder', inspector:'oInspector', pause_requests:'oPause', local_only:'oLocal', condenser:'oCondenser', markdown_memory:'oMemory', tool_agent:'oToolAgent', step_mode:'oStep'};
+const OPTION_BOXES = {coder:'oCoder', inspector:'oInspector', pause_requests:'oPause', local_only:'oLocal', condenser:'oCondenser', markdown_memory:'oMemory', flow:'oFlow', step_mode:'oStep'};
 const OPTION_NUMBERS = {task_budget:'oBudget', slots:'oSlots', master_limit:'oMaster', review_limit:'oReviews', review_threshold:'oThreshold'};
 function showOptions(o) {
   for (const [k, id] of Object.entries(OPTION_BOXES)) $(id).checked = !!o[k];
@@ -859,7 +859,7 @@ function showAgent() {
   const p = agentData.agents.find(a => a.id === $('aid').value);
   if (!p) return;
   const providers = Object.keys(agentData.catalog);
-  if (['AgentWiki', 'ToolAgent', 'CondenserAgent'].includes(p.id)) providers.push('Come Master');
+  if (['AgentWiki', 'FlowChartAgent', 'CondenserAgent'].includes(p.id)) providers.push('Come Master');
   choices('provider', providers, p.provider); $('outputLimit').value = p.max_output_tokens; $('contextLimit').value = p.context_tokens;
   showModels(p.model, p.reasoning);
 }

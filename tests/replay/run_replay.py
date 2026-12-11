@@ -182,7 +182,7 @@ def configure(database, settings):
         con.execute("UPDATE attempt_limits SET master=?, reviews=?",
                     (settings.get("master_limit", 3), settings.get("review_limit", 2)))
         con.execute("UPDATE settings SET budget=?", (settings.get("budget", 1000000),))
-        con.execute("UPDATE tool_agent_options SET enabled=0")
+        con.execute("UPDATE flow_options SET enabled=?", (int(settings.get("flow", False)),))
         con.execute("UPDATE memory_options SET condenser=0")
         con.execute("UPDATE manager_pause_options SET enabled=0")
         con.execute("UPDATE step_mode_options SET enabled=?", (int(settings.get("step_mode", False)),))
@@ -223,6 +223,19 @@ def check(case, task, database, replay):
         for pid in sorted(set(found)):
             if process_alive(int(pid)):
                 failures.append(f"child process {pid} left by the tool is still running")
+    project = Path(database).parent
+    for rule in expect.get("files", []):  # files the task must leave in the project, with optional text
+        path = project / rule["path"]
+        if not path.is_file():
+            failures.append(f"missing file {rule['path']}")
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for wanted in rule.get("contains", []):
+            if wanted not in text:
+                failures.append(f"{rule['path']} does not contain {wanted!r}")
+    for name in expect.get("absent_files", []):
+        if (project / name).exists():
+            failures.append(f"unexpected file {name}")
     return failures, types
 
 
@@ -261,6 +274,10 @@ def run_case(path, exe, keep):
         for file_name, text in case.get("task_files", {}).items():  # files left by an earlier task
             (project / "TaskFiles").mkdir(exist_ok=True)
             (project / "TaskFiles" / file_name).write_text(text, encoding="utf-8", newline="\n")
+        for file_name, text in case.get("project_files", {}).items():  # other project files, e.g. Flusso/flusso.json
+            (project / file_name).parent.mkdir(parents=True, exist_ok=True)
+            (project / file_name).write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False),
+                                             encoding="utf-8", newline="\n")
         manager.start()
         task = manager.call("POST", "/tasks", {"project": name, "markdown": case["markdown"],
                                                "routing_mode": "off", "request_id": f"replay-{name}"})

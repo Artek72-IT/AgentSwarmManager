@@ -42,7 +42,7 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
     data["reviewLimit"]=reviewLimit->value();
     data["aliasLength"]=aliasLength->value();
     data["useCondenser"]=useCondenser->isChecked();
-    data["useToolAgent"]=useToolAgent->isChecked();
+    data["useFlow"]=useFlow->isChecked();
     data["condenserTriggerTokens"]=condenserTriggerTokens->value();
     data["condenserSummaryTokens"]=condenserSummaryTokens->value();
     data["reviewHtml"]=reviewHtml->isChecked();
@@ -311,7 +311,7 @@ void ProjectPanel::pump(){
         QString actor=s.value("actor").toString(), payload=s.value("payload").toString();
         if(phase=="api" || phase=="web")
             payload.replace("\n[Esito Manager]","\n[Manager result]");
-        if(phase=="api")worker->dispatch(actor=="ToolAgent"?QString("AgentMaster"):actor,payload);
+        if(phase=="api")worker->dispatch(actor,payload);
         else if(phase=="web")worker->fetchPage(QUrl(s.value("url").toString()),actor,payload,worker->attachment);
         else if(phase=="build" && !worker->approvedRevision.isEmpty() && worker->approvedRevision==worker->reviewRun && payload==worker->reviewSource)
             worker->compileSource(worker->reviewRun,payload);

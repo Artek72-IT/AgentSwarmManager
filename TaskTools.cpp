@@ -158,7 +158,7 @@ bool ProjectPanel::recordApiExperiment(const QString &id,const QJsonObject &data
     rows.finish();
     QJsonObject settings;
     for(const auto key:{"localOnly","port","reviewThreshold","reviewLimit","masterLimit","useCondenser",
-                        "useToolAgent","condenserTriggerTokens","condenserSummaryTokens","reviewHtml",
+                        "useFlow","condenserTriggerTokens","condenserSummaryTokens","reviewHtml",
                         "useMarkdownMemory","pauseManagerRequests","stepMode","apiLocalModel","agentToolOptions","decisionConfiguration"})
         if(data.contains(key))settings[key]=data.value(key);
     const auto checks=data.value("apiChecks").toArray();
@@ -945,7 +945,8 @@ bool ProjectPanel::loadAgentToolOptions(QJsonObject &options,QString &error){
     const auto reference=config.take("comandi_disponibili").toArray();
     const bool legacyWiki=!reference.contains("read_wiki") && !reference.contains("search_wiki");
     const bool legacyScript=!reference.contains("invia_script");
-    static const QRegularExpression agents(R"(\A(?:AgentMaster|AgentInspector|AgentWorker|AgentWiki|CondenserAgent|ToolAgent|AgentCoder(?:[1-9][0-9]*)?)\z)");
+    config.remove("ToolAgent");   // role replaced by FlowChartAgent, whose only commands are fixed (submit_flow, report_blocked)
+    static const QRegularExpression agents(R"(\A(?:AgentMaster|AgentInspector|AgentWorker|AgentWiki|CondenserAgent|FlowChartAgent|AgentCoder(?:[1-9][0-9]*)?)\z)");
     static const QRegularExpression commands(R"(\A[a-z][a-z0-9_]*\z)");
     for(auto it=config.begin();it!=config.end();++it){
         if(!agents.match(it.key()).hasMatch() || !it.value().isArray()){
@@ -985,6 +986,9 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
             (config.value("_legacyScriptLaunch").toBool(true) && allowed.contains("run_tool"));
     }
     if(actor=="AgentWiki" && (command=="recall" || command=="read_progress"))return true;
+    // FlowChartAgent only writes the flow: everything it needs is in its request.
+    if(actor=="FlowChartAgent" || command=="submit_flow")
+        return actor=="FlowChartAgent" && (command=="submit_flow" || command=="report_blocked");
     // A project option, not a per-agent command: offered to the Master whenever step mode is on.
     if(stepOperation(command))return actor=="AgentMaster" && stepModeActive();
     if(command=="read_wiki_source" || command=="publish_wiki"){
@@ -1254,7 +1258,6 @@ bool ProjectPanel::publishGuide(const QString &name,const QByteArray &guide,QStr
     }
     error="Could not save the guide";
     if(!saveArtifact(path,guide))return false;
-    sql("DELETE FROM tool_agent_cache WHERE revision=(SELECT revision FROM published_tools WHERE name=?)",{name});
     return true;
 }
 
@@ -1590,7 +1593,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         if(queuedResult){finish(false,"Direct catalog access is disabled for Master.");return;}
         timeline("tool.finished",actor,id,{{"action",action},{"ok",false},{"file",name}});
         dispatch(actor,payload.section("\n[Manager result]",0,0)+"\n[Manager result] "+action+" "+name+
-            "\nDirect catalog access is disabled for Master. Use the ToolAgent summary if available.");
+            "\nDirect catalog access is disabled for Master. Use the approved tools named in the assignment or in the progress notes.");
         return;
     }
     if(action=="list_files" || action=="search_text"){

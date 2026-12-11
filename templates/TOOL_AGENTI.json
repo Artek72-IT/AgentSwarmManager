@@ -93,6 +93,5 @@
     "return_result",
     "recall"
   ],
-  "ToolAgent": [],
   "CondenserAgent": []
 }

@@ -24,9 +24,10 @@ Un file JSON in `cases/`:
 | `title` | Cosa verifica il caso. |
 | `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`, `context_tokens` (token di contesto cloud per agente, per esempio `{"AgentMaster": 49152}`), `step_mode`. Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master, modalità Step spenta. |
 | `task_files` | Facoltativo: file da mettere in `TaskFiles` prima del task, come se li avesse lasciati un task precedente (`{"nome.md": "testo"}`). |
+| `project_files` | Facoltativo: altri file del progetto, con percorso relativo alla cartella del progetto (`{"Flusso/flusso.json": {...}}`); un oggetto viene scritto come JSON. |
 | `markdown` | L'incarico inviato al Master. |
 | `responses` | Un passo per ogni richiesta del Manager al modello, nell'ordine. |
-| `expect` | `state` finale, `events` presenti, `absent_events`, `event_details` (`type` + testo `contains` nei dettagli), `terminated_child_pattern` (espressione regolare che cattura nei prompt il PID di un processo figlio lasciato dal tool: il test controlla che non sia più vivo). |
+| `expect` | `state` finale, `events` presenti, `absent_events`, `event_details` (`type` + testo `contains` nei dettagli), `terminated_child_pattern` (espressione regolare che cattura nei prompt il PID di un processo figlio lasciato dal tool: il test controlla che non sia più vivo), `files` (`path` relativo al progetto e testi `contains` che il file deve contenere), `absent_files`. |
 | `timeout_s` | Attesa massima del task, 120 secondi se assente. |
 
 Ogni passo di `responses` ha `actor` (inizio del nome dell'agente atteso, es. `AgentCoder`), `calls` (lista di `{"op": nome operazione, "args": {...}}`), `content` facoltativo, e i controlli `expect_prompt` / `reject_prompt` sul testo che il Manager ha mandato in quella richiesta. Il campo `resoconto` viene aggiunto da solo quando lo schema lo richiede.

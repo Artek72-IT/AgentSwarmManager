@@ -7,7 +7,7 @@
   --top:#0f2b3c; --top-ink:#eaf6fa; --top-ink-2:#9fc1cd;
   --grid:#e7eef1; --axis:#c2d0d6;
   /* Agent identity: validated categorical order (light surface). */
-  --a-master:#257de0; --a-coder:#f47230; --a-inspector:#00b894; --a-worker:#f2a600; --a-wiki:#ee7fac; --a-tool:#008a17; --a-condenser:#6a4ce2;
+  --a-master:#257de0; --a-coder:#f47230; --a-inspector:#00b894; --a-worker:#f2a600; --a-wiki:#ee7fac; --a-flowchart:#008a17; --a-condenser:#6a4ce2;
   --a-manager:#5d7684;
   /* Status: reserved, always paired with an icon and a label. */
   --good:#0aac23; --good-ink:#006c10; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d; --critical-ink:#a32627;
@@ -20,7 +20,7 @@
     --page:#0e171e; --surface:#17222b; --surface-2:#1d2a34; --line:#2a3a46; --line-strong:#3a4d5a;
     --ink:#e8f0f4; --ink-2:#a3b5bf; --ink-3:#7d929d; --accent:#3fb6c6; --accent-ink:#06222a; --accent-soft:#16333b;
     --top:#0a1218; --grid:#24323c; --axis:#3d4f5b;
-    --a-master:#338ced; --a-coder:#e76624; --a-inspector:#00a888; --a-worker:#d28e05; --a-wiki:#e24d8b; --a-tool:#0aac23; --a-condenser:#9887ef;
+    --a-master:#338ced; --a-coder:#e76624; --a-inspector:#00a888; --a-worker:#d28e05; --a-wiki:#e24d8b; --a-flowchart:#0aac23; --a-condenser:#9887ef;
     --a-manager:#8aa1ad; --good-ink:#53c556; --critical-ink:#ff8a8a;
     --shadow:none;
   }
@@ -30,7 +30,7 @@
   --page:#0e171e; --surface:#17222b; --surface-2:#1d2a34; --line:#2a3a46; --line-strong:#3a4d5a;
   --ink:#e8f0f4; --ink-2:#a3b5bf; --ink-3:#7d929d; --accent:#3fb6c6; --accent-ink:#06222a; --accent-soft:#16333b;
   --top:#0a1218; --grid:#24323c; --axis:#3d4f5b;
-  --a-master:#338ced; --a-coder:#e76624; --a-inspector:#00a888; --a-worker:#d28e05; --a-wiki:#e24d8b; --a-tool:#0aac23; --a-condenser:#9887ef;
+  --a-master:#338ced; --a-coder:#e76624; --a-inspector:#00a888; --a-worker:#d28e05; --a-wiki:#e24d8b; --a-flowchart:#0aac23; --a-condenser:#9887ef;
   --a-manager:#8aa1ad; --good-ink:#53c556; --critical-ink:#ff8a8a;
   --shadow:none;
 }
@@ -296,7 +296,7 @@ form.card button:not(.link){margin-top:6px}
 
 /* Agent identity colors, used through --swatch */
 .ag-master{--swatch:var(--a-master)}.ag-coder{--swatch:var(--a-coder)}.ag-inspector{--swatch:var(--a-inspector)}
-.ag-worker{--swatch:var(--a-worker)}.ag-wiki{--swatch:var(--a-wiki)}.ag-tool{--swatch:var(--a-tool)}
+.ag-worker{--swatch:var(--a-worker)}.ag-wiki{--swatch:var(--a-wiki)}.ag-flowchart{--swatch:var(--a-flowchart)}
 .ag-condenser{--swatch:var(--a-condenser)}.ag-manager{--swatch:var(--a-manager)}
 
 @media (max-width:1100px){.task-layout{grid-template-columns:1fr}.monitor{position:static}}

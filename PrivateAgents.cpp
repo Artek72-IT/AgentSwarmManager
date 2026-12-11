@@ -3,7 +3,7 @@
 #include <wincrypt.h>
 
 static bool validAgent(const QString &id){
-    static const QRegularExpression pattern("\\A(?:AgentMaster|AgentInspector|AgentWorker|AgentWiki|CondenserAgent|ToolAgent|AgentCoder[1-9][0-9]*)\\z");
+    static const QRegularExpression pattern("\\A(?:AgentMaster|AgentInspector|AgentWorker|AgentWiki|CondenserAgent|FlowChartAgent|AgentCoder[1-9][0-9]*)\\z");
     return pattern.match(id).hasMatch();
 }
 

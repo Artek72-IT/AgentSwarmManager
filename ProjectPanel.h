@@ -81,7 +81,7 @@ private:
     QSpinBox *reviewThreshold = nullptr;
     QSpinBox *aliasLength= nullptr;
     QCheckBox *useCondenser= nullptr;
-    QCheckBox *useToolAgent= nullptr;
+    QCheckBox *useFlow= nullptr;
     QSpinBox *condenserTriggerTokens= nullptr;
     QSpinBox *condenserSummaryTokens= nullptr;
     QCheckBox *reviewHtml= nullptr;
@@ -171,6 +171,15 @@ private:
     qint64 stepHistoryFloor() const;
     QString stepPlanContext(const QHash<QString,QString> &commands) const;
     void stepTool(const QString &action,const QString &actor,const QString &id,const QJsonObject &args,const QString &payload);
+    // Flow mode (Flow.cpp, docs/FlowChartAgent_Progetto.md): FlowChartAgent writes the project flow, the Manager validates
+    // and saves it. Execution of the nodes comes with stage T3.
+    bool flowModeActive() const;
+    QString flowFolder() const;
+    QString taskAssignmentText() const;
+    void startFlow();
+    QString flowRequest(const QString &refusal,const QJsonObject &previous);
+    void flowSubmitted(const QString &id,const QJsonObject &args);
+    void flowRefused(const QString &id,const QString &reason,const QJsonObject &flow);
     // Set by the last taskFile write: it replaced a file this task had created under the same name.
     bool lastTaskFileReplaced=false;
     QString taskDirectory() const;
@@ -261,8 +270,6 @@ private:
     void showHistory();
     void lockInputs(bool locked);
     ProjectPanel *coordinator=nullptr;
-    QPointer<ProjectPanel> toolAgentCacheWriter;
-    void releaseToolAgentCache();
     QHash<QString,ProjectPanel*> active;
     QSpinBox *slotLimit= nullptr;
     QComboBox *jobs= nullptr;

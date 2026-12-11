@@ -28,7 +28,7 @@ Most agent frameworks give the model a shell and hope for the best. That is fine
 | **AgentWorker** | Carries out bounded sub-tasks, such as analysis, comparison or extraction. |
 | **AgentWiki** | Reads project sources and writes verified wiki notes. |
 | **CondenserAgent** | Summarizes older history so long tasks fit in the model's context. |
-| **ToolAgent** | Keeps a short, readable catalog of the project's approved tools. |
+| **FlowChartAgent** | In flow mode, turns a long assignment (a book, a video, a large project) into the project flow: work nodes in order, each with an end clause the Manager checks. |
 
 Each agent receives only its own role prompt, the data that is relevant to it and the operations allowed for that turn. The set of operations for each agent is configured per project in `TOOL_AGENTI.json`.
 
