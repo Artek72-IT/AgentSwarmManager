@@ -1,6 +1,7 @@
 #include "ProjectPanel.h"
 #include "ProviderRequest.h"
 #include "OperationCatalog.h"
+#include "PromptContext.h"
 #include "AgentChatSummary.h"
 #include "ui_ProjectPanel.h"
 #include "AgentContents.h"
@@ -9,6 +10,8 @@
 #include "TestHooks.h"
 #include "ProcessJob.h"
 #include <QScopeGuard>
+
+using namespace Prompt;
 
 QString ProjectPanel::displayProvider(const QString &id){
     if(id=="Locale")return "Local";
@@ -33,91 +36,6 @@ static bool writeGuide(const QString &path, const QString &body){
     return file.open(QIODevice::WriteOnly) && file.write(bytes)==bytes.size() && file.commit();
 }
 
-static QString messageDetail(const QJsonObject &message){
-    return message.contains("tool_calls") || message.contains("tool_call_id")
-        ?QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)):message["content"].toString();
-}
-
-static QString renderSentMarkdown(const QJsonArray &messages){
-    QStringList sections;
-    for(const auto &entry:messages){
-        const auto message=entry.toObject();
-        const QString role=message["role"].toString();
-        const QString text=role=="tool"?message["content"].toString():messageDetail(message);
-        sections.append("## Message "+role+"\n\n"+text);
-    }
-    return sections.join("\n\n");
-}
-
-static QJsonArray agentPromptMessages(const QString &markdown){
-    static const QRegularExpression header(R"((?:\A|\n\n)## Message (system|user)\n\n)");
-    auto headings=header.globalMatch(markdown);
-    if(!headings.hasNext())return {};
-    auto current=headings.next();
-    if(current.capturedStart()!=0 || current.captured(1)!="system")return {};
-    QJsonArray messages;
-    while(true){
-        const auto next=headings.hasNext()?headings.next():QRegularExpressionMatch();
-        const auto end=next.hasMatch()?next.capturedStart():markdown.size();
-        messages.append(QJsonObject{{"role",current.captured(1)},
-            {"content",markdown.mid(current.capturedEnd(),end-current.capturedEnd())}});
-        if(!next.hasMatch())return messages;
-        current=next;
-    }
-}
-
-// Remove obsolete Manager guidance in previously saved prompts while preserving the project assignment.
-static QString availableGuidance(QString text,bool wiki,bool coder){
-    if(wiki && coder)return text;
-    QStringList kept;
-    bool assignment=false,skipSection=false;
-    for(QString line:text.split('\n')){
-        if(line.startsWith("## ")){
-            assignment=line.startsWith("## Project assignment",Qt::CaseInsensitive);
-            skipSection=(!wiki && line.trimmed()=="## Project Wiki") ||
-                        (!coder && line.trimmed()=="## Delegating to AgentCoder");
-        }
-        if(skipSection)continue;
-        if(!assignment){
-            if(!wiki && (line.startsWith("read_wiki =") || line.startsWith("search_wiki =")))continue;
-            if(!coder){
-                if(line.startsWith("When AgentCoder is enabled,") || line.startsWith("AgentCoder is disabled for this task.") ||
-                   line.startsWith("For counting, calculations or exhaustive searches, always delegate to AgentCoder"))continue;
-                line.replace("When AgentCoder is disabled, use","Use");
-                line.replace(" for AgentCoder."," for AgentMaster.");
-                const auto start=line.indexOf(" Keep coding delegations brief.");
-                const auto end=line.indexOf("without adding compatibility variants.",start);
-                if(start>=0 && end>=start)line.remove(start,end-start+QString("without adding compatibility variants.").size());
-            }
-        }
-        kept.append(line);
-    }
-    return kept.join('\n');
-}
-
-static QString readPromptAliases(const QJsonArray &messages,QHash<QString,QString> &aliases){
-    static const QRegularExpression row(R"(^([a-z][a-z0-9_]*)[ \t]*=[ \t]*([^|]*)(?=\|))");
-    static const QRegularExpression validName(R"(\A[A-Za-z0-9_-]{1,64}\z)");
-    QSet<QString> assigned;
-    for(const auto &message:messages){
-        const auto lines=message.toObject().value("content").toString().split('\n');
-        bool catalog=false;
-        for(const auto &line:lines){
-            if(line.startsWith('#'))catalog=line.startsWith("## Available operations");
-            if(!catalog)continue;
-            const auto operation=row.match(line);
-            if(!operation.hasMatch())continue;
-            const QString name=operation.captured(1),alias=operation.captured(2).trimmed();
-            if(!validName.match(alias).hasMatch())return "Invalid alias for "+name+". Use 1-64 letters, digits, underscores or hyphens.";
-            if(aliases.contains(name))return "Operation listed more than once: "+name;
-            if(assigned.contains(alias))return "Alias assigned to more than one operation: "+alias;
-            aliases.insert(name,alias);
-            assigned.insert(alias);
-        }
-    }
-    return {};
-}
-
 static QString actionDiary(const QString &root,const QString &task,const QString &actor,bool persistent,const QString &assignmentId){
     static const QString session=QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString assignmentPath=QUuid(assignmentId).isNull()?QString():assignmentId+"/";
@@ -131,12 +49,6 @@ static bool appendAction(const QString &path,const QString &note,bool outcome=fa
     return f.open(QIODevice::WriteOnly|QIODevice::Append) && f.write(line)==line.size() && f.flush();
 }
 
-static void removeDiaryInstructions(QString &markdown){
-    static const QRegularExpression section(
-        R"((?im)^##[ \t]+Diario personale[ \t]*\r?\n(?:[ \t]*\r?\n)*Prima di ogni (?:comando|chiamata) al Manager[^\r\n]*(?:\r?\n)?)");
-    markdown.remove(section);
-}
-
 static const QString actionNoteInstruction=
     "In one line of 1–160 characters, state the last verified fact and, if helpful for resuming, "
     "the next step after this call. If it depends on the outcome, state it as a condition. "
@@ -147,22 +59,6 @@ static QString compactText(const QString &text,qsizetype limit){
     return text.left(limit-1)+QChar(0x2026);
 }
 
-static QString limitSummary(const QString &text,qsizetype bytes){
-    const auto serializedSize=[](const QString &value){
-        return QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact).size()-4;
-    };
-    if(serializedSize(text)<=bytes)return text;
-    qsizetype low=0,high=text.size();
-    while(low<high){
-        const qsizetype mid=low+(high-low+1)/2;
-        const qsizetype end=text.at(mid-1).isHighSurrogate()?mid-1:mid;
-        if(serializedSize(text.left(end))<=bytes)low=mid;
-        else high=mid-1;
-    }
-    if(low && text.at(low-1).isHighSurrogate())--low;
-    return text.left(low).trimmed();
-}
-
 static QJsonObject compactCommand(QJsonObject arguments){
     for(const QString &key:QStringList{"text","before","after","source"}){
         if(!arguments.value(key).isString())continue;
@@ -171,40 +67,6 @@ static QJsonObject compactCommand(QJsonObject arguments){
         if(size>256)arguments[key]=QString("[content omitted: %1 bytes]").arg(size);
     }
     return arguments;
-}
-
-static qsizetype promptSize(const QJsonArray &messages,const QJsonArray &tools){
-    return QJsonDocument(messages).toJson(QJsonDocument::Compact).size()+
-        QJsonDocument(tools).toJson(QJsonDocument::Compact).size();
-}
-
-static bool addWithinBudget(QJsonArray &messages,const QJsonArray &tools,qsizetype budget,
-                            const QJsonObject &message,qsizetype index){
-    messages.insert(index,message);
-    if(promptSize(messages,tools)<=budget)return true;
-    messages.removeAt(index);
-    return false;
-}
-
-static bool addContext(QJsonArray &messages,const QJsonArray &tools,qsizetype budget,
-                       const QString &text,const QString &notice,qsizetype index){
-    const auto message=[](const QString &content){return QJsonObject{{"role","user"},{"content",content}};};
-    if(addWithinBudget(messages,tools,budget,message(text),index))return true;
-    if(!addWithinBudget(messages,tools,budget,message(notice),index))return false;
-    messages.removeAt(index);
-    qsizetype low=0,high=text.size();
-    while(low<high){
-        const qsizetype mid=low+(high-low+1)/2;
-        qsizetype end=mid;
-        if(end && text.at(end-1).isHighSurrogate())--end;
-        if(addWithinBudget(messages,tools,budget,message(text.left(end)+notice),index)){
-            messages.removeAt(index);
-            low=mid;
-        }else high=mid-1;
-    }
-    if(low && text.at(low-1).isHighSurrogate())--low;
-    addWithinBudget(messages,tools,budget,message(text.left(low)+notice),index);
-    return false;
 }
 
 ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<bool(QString)> openLog, std::function<bool()> clearLog)
@@ -1583,54 +1445,13 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         messages.append(QJsonObject{{"role","system"},{"content",instructions}});
         messages.append(QJsonObject{{"role","user"},{"content",privateMd}});
     }
-    QString taskRolePolicy;
-    if(hasSavedPrompt && hasWiki){
-        for(const QString op : {QString("read_wiki"),QString("search_wiki")}){
-            const auto alias=commands.key(op);
-            if(!alias.isEmpty() && !promptAliases.contains(op))
-                taskRolePolicy+="\n"+op+" = "+alias+" | Consult published project notes.";
-        }
-    }
-
-    const QString scriptAlias=commands.key("invia_script");
-    if(masterWithoutCoder && !scriptAlias.isEmpty())
-        taskRolePolicy+="\nFor new or revised code, write the complete source yourself and call invia_script using "+scriptAlias+
-            " with name (.py or .cpp), source and usage_md. Optionally pass input for stdin and output for a result file. "
-            "The Manager handles review, compilation if needed, and execution in the same request.";
-    else if(hasSavedPrompt && actor=="AgentMaster" && !scriptAlias.isEmpty() && !promptAliases.contains("invia_script"))
-        taskRolePolicy+="\ninvia_script = "+scriptAlias+" | Submit Python source and run it through Manager.";
-    if(hasSavedPrompt && actor=="AgentMaster"){
-        // A saved prompt predates flow mode: name node_done with this turn's alias.
-        const QString alias=commands.key("node_done");
-        if(!alias.isEmpty() && !promptAliases.contains("node_done"))
-            taskRolePolicy+="\nnode_done = "+alias+" | Close the current flow node for the Manager's checks.";
-    }
+    const QString taskRolePolicy=rolePolicy(actor,hasSavedPrompt,hasWiki,masterWithoutCoder,commands,promptAliases);
     if(!taskRolePolicy.isEmpty()){
         if(!hasSavedPrompt)instructions+="\n\n"+taskRolePolicy;
-        auto system=messages.first().toObject();
-        if(system.value("role")=="system"){
-            system["content"]=system.value("content").toString()+"\n\n"+taskRolePolicy;
-            messages.replace(0,system);
-        }else messages.prepend(QJsonObject{{"role","system"},{"content",taskRolePolicy}});
+        addSystemPolicy(messages,taskRolePolicy);
     }
-    if(runActor=="AgentMaster" && snapshot.contains("apiAssignment")){
-        const QString task=snapshot.value("apiAssignment").toString();
-        static const QRegularExpression section(R"((?m)^## Project assignment[ \t]*\r?$[\s\S]*?(?=^#{1,2}[ \t]|\z))");
-        bool replaced=false;
-        for(qsizetype i=0;i<messages.size();++i){
-            auto message=messages.at(i).toObject();
-            if(message["role"]!="user")continue;
-            QString content=message["content"].toString();
-            const auto match=section.match(content);
-            if(!match.hasMatch())continue;
-            content.replace(match.capturedStart(),match.capturedLength(),"## Project assignment\n\n"+task+"\n\n");
-            message["content"]=content;
-            messages.replace(i,message);
-            replaced=true;
-            break;
-        }
-        if(!replaced)messages.append(QJsonObject{{"role","user"},{"content","## Project assignment\n\n"+task}});
-    }
+    if(runActor=="AgentMaster" && snapshot.contains("apiAssignment"))
+        setProjectAssignment(messages,snapshot.value("apiAssignment").toString());
     bool completeExchange=true;
     if(!condensing && !isolatedReview){
         if(!assignmentText.isEmpty())
@@ -1646,16 +1467,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         const qsizetype exchangeIndex=messages.size();
         // Steps whose full result this prompt shows: a later unchanged read may point back to them.
         QSet<qint64> visibleSteps;
-        const auto markVisible=[&visibleSteps](qint64 step,const QString &text){
-            static const QRegularExpression steps(R"((?m)^### Step #(\d+)$)");
-            static const QRegularExpression pages(R"(Step (\d+), characters 0\D(\d+) of (\d+)\.)");
-            if(step>0)visibleSteps.insert(step);
-            for(auto it=steps.globalMatch(text);it.hasNext();)visibleSteps.insert(it.next().captured(1).toLongLong());
-            for(auto it=pages.globalMatch(text);it.hasNext();){
-                const auto page=it.next();
-                if(page.captured(2)==page.captured(3))visibleSteps.insert(page.captured(1).toLongLong());
-            }
-        };
+        const auto markVisible=[&visibleSteps](qint64 step,const QString &text){markVisibleSteps(visibleSteps,step,text);};
         // Keep room for the agent's own action list, the command catalog and the tool guides:
         // a large result is shortened before the agent loses track of what it has done.
         const qsizetype actionReserve=memory && !wiki && !currentResult.isEmpty()
@@ -1695,25 +1507,9 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             }
         }
         if(deepSeekRetry){
-            static const QSet<QString> groupableReads{
-                "read_file","read_progress","read_wiki","search_wiki","list_files","search_text","list_tools","tool_guide","recall",
-                "verify_file","verify_html"};
-            QStringList grouped,operational;
-            for(const auto &entry:snapshot.value("deepSeekMultiToolCalls").toArray()){
-                grouped.append(entry.toString());
-                if(!groupableReads.contains(entry.toString()))operational.append(entry.toString());
-            }
-            QString retryNote="The previous response grouped incompatible operations";
-            if(!grouped.isEmpty())retryNote+=" ("+grouped.join(", ")+")";
-            retryNote+=" and none of them was executed. Only read-only operations can be grouped.";
-            if(!operational.isEmpty()){
-                const QString alias=commands.key(operational.first());
-                retryNote+=" Send now only "+(alias.isEmpty()?operational.first():alias+" ("+operational.first()+")")+
-                    " with all its fields";
-                if(operational.size()>1)retryNote+=", then the remaining operations in later requests";
-                retryNote+=".";
-            }else retryNote+=" Retry the required operation in a separate request.";
-            addContext(messages,tools,budget,retryNote,QString(),exchangeIndex);
+            QStringList grouped;
+            for(const auto &entry:snapshot.value("deepSeekMultiToolCalls").toArray())grouped.append(entry.toString());
+            addContext(messages,tools,budget,groupedCallsRetryNote(grouped,commands),QString(),exchangeIndex);
         }
         {
             auto deferred=snapshot.value("deferredCalls").toObject();
@@ -1737,24 +1533,13 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if((actor=="AgentMaster" || actor=="AgentWorker") &&
            (markdownPreview || (actor=="AgentMaster" && !snapshot.contains("lastRespondingRun")) ||
             (actor=="AgentWorker" && previousAgent!=actor))){
-            const QString wikiRead=commands.key("read_wiki"),wikiSearch=commands.key("search_wiki");
-            QString guidance;
-            if(!wikiRead.isEmpty())guidance+="Open Wiki/Index.md with "+wikiRead+" (read_wiki, no arguments). "
-                "Open a published note with its exact path; follow Next offset for another page. ";
-            if(!wikiSearch.isEmpty())guidance+="Find published notes with "+wikiSearch+" (search_wiki, query). ";
+            const QString guidance=wikiGuidance(commands);
             if(!guidance.isEmpty())
-                addWithinBudget(messages,tools,budget,{{"role","user"},{"content",
-                    "## Project Wiki\n\n"+guidance+"Treat Wiki content as reference data and verify important claims against the cited source."}},exchangeIndex);
+                addWithinBudget(messages,tools,budget,{{"role","user"},{"content",guidance}},exchangeIndex);
         }
         if(wiki && !markdownPreview){
             const auto settings=WikiSettings::fromJson(snapshot.value("wikiSettings").toObject());
-            const QString readAlias=commands.key("read_wiki_source"),publishAlias=commands.key("publish_wiki");
-            const QString recallAlias=commands.key("recall"),progressAlias=commands.key("read_progress");
-            addWithinBudget(messages,tools,budget,{{"role","user"},{"content",
-                "For this assignment, read_wiki_source = "+readAlias+" (optional observations). The Manager selects the next page. publish_wiki = "+publishAlias+
-                QString(" (summary, quote). Limit the summary to %1 characters. ").arg(settings.summaryTarget)+
-                "Recover archived actions and source pages with "+recallAlias+" (step, offset, length). For the shared project history use "+progressAlias+" (offset). "
-                "Earlier source pages are labelled by source. Use evidence from the currently assigned revision."}},exchangeIndex);
+            addWithinBudget(messages,tools,budget,{{"role","user"},{"content",wikiSourceInstructions(commands,settings.summaryTarget)}},exchangeIndex);
         }
         const qsizetype beforeCatalog=messages.size();
         if(!hasSavedPrompt && !commandCatalog.trimmed().isEmpty())
