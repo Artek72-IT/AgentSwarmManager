@@ -326,6 +326,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             QByteArray asset,mime;
             if(path=="/"){asset="index.html";mime="text/html; charset=utf-8";}
             else if(path=="/dashboard.js"){asset="dashboard.js";mime="text/javascript; charset=utf-8";}
+            else if(path=="/i18n.js"){asset="i18n.js";mime="text/javascript; charset=utf-8";}
             else if(path=="/dashboard.css"){asset="dashboard.css";mime="text/css; charset=utf-8";}
             if(!asset.isEmpty()){
                 QFile file(":/web/"+QString::fromLatin1(asset));

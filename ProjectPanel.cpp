@@ -616,7 +616,7 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         && sql("CREATE TABLE IF NOT EXISTS settings(budget INTEGER)")
         && sql("CREATE TABLE IF NOT EXISTS review_policy(threshold INTEGER NOT NULL CHECK(threshold BETWEEN 0 AND 100))")
         && sql("CREATE TABLE IF NOT EXISTS command_alias_settings(length INTEGER NOT NULL CHECK(length BETWEEN 2 AND 60))")
-        && sql("INSERT INTO command_alias_settings SELECT 24 WHERE NOT EXISTS(SELECT 1 FROM command_alias_settings)")
+        && sql("INSERT INTO command_alias_settings SELECT 5 WHERE NOT EXISTS(SELECT 1 FROM command_alias_settings)")
         && sql("CREATE TABLE IF NOT EXISTS attempt_limits(reviews INTEGER NOT NULL CHECK(reviews BETWEEN 1 AND 1000),master INTEGER NOT NULL CHECK(master BETWEEN 1 AND 1000))")
         && sql("INSERT INTO attempt_limits SELECT 2,3 WHERE NOT EXISTS(SELECT 1 FROM attempt_limits)")
         && sql("INSERT INTO review_policy SELECT 70 WHERE NOT EXISTS(SELECT 1 FROM review_policy)")
@@ -1472,7 +1472,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         protocolSeed=QUuid::createUuid().toString();
         if(!protectedFile("protocol",protocolPath,protocolSeed,true)){unlock();return;}
     }
-    const int suffixLength=qBound(2,snapshot.value("aliasLength").toInt(24),60);
+    const int suffixLength=qBound(2,snapshot.value("aliasLength").toInt(5),60);
     const auto makeAlias=[suffixLength](const QByteArray &candidate){
         return "cmd_"+QString::fromLatin1(QCryptographicHash::hash(candidate,QCryptographicHash::Sha256).toHex().left(suffixLength));
     };

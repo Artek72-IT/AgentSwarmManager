@@ -15,22 +15,21 @@ const S = {
 };
 
 /* ---------- formatting ---------- */
-const nf = new Intl.NumberFormat('it-IT');
-const int = v => v == null ? '—' : nf.format(v);
+const int = v => v == null ? '—' : new Intl.NumberFormat(locale()).format(v);
 function compact(v) {
   if (v == null) return '—';
-  if (v >= 999500) return (v / 1e6).toLocaleString('it-IT', {maximumFractionDigits:1}) + ' M';
-  if (v >= 1e4) return Math.round(v / 1e3).toLocaleString('it-IT') + ' k';
-  return nf.format(v);
+  if (v >= 999500) return (v / 1e6).toLocaleString(locale(), {maximumFractionDigits:1}) + ' M';
+  if (v >= 1e4) return Math.round(v / 1e3).toLocaleString(locale()) + ' k';
+  return int(v);
 }
 function seconds(ms) {
   if (ms == null) return '—';
   const s = ms / 1000;
-  if (s < 60) return s.toLocaleString('it-IT', {maximumFractionDigits: s < 10 ? 1 : 0}) + ' s';
+  if (s < 60) return s.toLocaleString(locale(), {maximumFractionDigits: s < 10 ? 1 : 0}) + ' s';
   const m = Math.floor(s / 60), r = Math.round(s % 60);
   return m < 60 ? `${m} min ${String(r).padStart(2,'0')} s` : `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;
 }
-const when = utc => utc ? new Date(utc).toLocaleString('it-IT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
+const when = utc => utc ? new Date(utc).toLocaleString(locale(), {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
 function make(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -74,7 +73,7 @@ function statusBadge(node, state) {
   const [cls, icon, text] = STATES[state] || ['neutral', '•', state || '—'];
   node.className = 'status ' + cls;
   node.dataset.icon = icon;
-  node.textContent = text;
+  node.textContent = t(text);
   return node;
 }
 const PHASES = {
@@ -100,6 +99,7 @@ const EVENT_NAMES = {
   'decision.wiki':'Nota Wiki scelta da d1-3B', 'web.started':'Lettura pagina web', 'web.finished':'Pagina web letta',
   'progress.closed':'Avanzamento aggiornato'
 };
+const eventName = type => EVENT_NAMES[type] ? t(EVENT_NAMES[type]) : type;
 const BAD = new Set(['task.blocked', 'assignment.failed', 'tool.nonzero_exit', 'calls.deferred', 'review.revision_requested', 'build.revision_requested', 'review.syntax_error', 'step.check_failed', 'step.refused', 'review.attempts_exhausted', 'file.patch_refused', 'call.retry', 'assignment.consultation_limit', 'flow.invalid', 'node.check_failed', 'node.blocked', 'node.refused', 'node.reopened']);
 const eventGroup = type => type.startsWith('api.') || type.startsWith('decision.') ? 'model'
   : type.startsWith('tool.') || type.startsWith('build.') || type.startsWith('file.') || type.startsWith('web.') ? 'tool'
@@ -110,11 +110,11 @@ function describe(e) {
   if (d.file || d.toolName) parts.push(d.file || d.toolName);
   if (d.recipient) parts.push('→ ' + agentName(d.recipient));
   if (d.model && e.type === 'api.started') parts.push(d.model);
-  if (d.attempt) parts.push('tentativo ' + d.attempt);
-  if (d.executed) parts.push('eseguito ' + d.executed + ', non eseguiti: ' + d.deferred);
-  if (d.total_tokens) parts.push(int(d.total_tokens) + ' token');
+  if (d.attempt) parts.push(t('tentativo {n}', {n: d.attempt}));
+  if (d.executed) parts.push(t('eseguito {a}, non eseguiti: {b}', {a: d.executed, b: d.deferred}));
+  if (d.total_tokens) parts.push(t('{n} token', {n: int(d.total_tokens)}));
   if (d.duration_ms && e.type !== 'task.finished') parts.push(seconds(d.duration_ms));
-  if (d.ok === false) parts.push('esito negativo');
+  if (d.ok === false) parts.push(t('esito negativo'));
   if (d.stage) parts.push(d.stage);
   if (d.fallback) parts.push('fallback ' + d.fallback);
   if (d.summary) parts.push(d.summary);
@@ -128,7 +128,7 @@ async function request(path, method = 'GET', body) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(API + path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', redirect: 'error'});
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) { const error = Error(data.error || 'Errore HTTP ' + response.status); error.data = data; throw error; }
+  if (!response.ok) { const error = Error(data.error || t('Errore HTTP {n}', {n: response.status})); error.data = data; throw error; }
   return data;
 }
 function message(text) { $('error').textContent = text; $('error').hidden = !text; }
@@ -186,12 +186,12 @@ for (const button of document.querySelectorAll('.tabs [role=tab]')) {
   };
 }
 for (const link of document.querySelectorAll('[data-goto]')) link.onclick = () => setTab(link.dataset.goto);
-for (const link of document.querySelectorAll('[data-table]')) link.onclick = () => { const t = $(link.dataset.table); t.hidden = !t.hidden; link.textContent = t.hidden ? 'Tabella' : 'Nascondi tabella'; };
+for (const link of document.querySelectorAll('[data-table]')) link.onclick = () => { const t = $(link.dataset.table); t.hidden = !t.hidden; link.textContent = t.hidden ? window.t('Tabella') : window.t('Nascondi tabella'); };
 
 /* ---------- theme ---------- */
 function applyTheme(value) {
   if (value) document.documentElement.dataset.theme = value; else delete document.documentElement.dataset.theme;
-  $('theme').title = value === 'dark' ? 'Tema scuro' : value === 'light' ? 'Tema chiaro' : 'Tema del sistema';
+  $('theme').title = t(value === 'dark' ? 'Tema scuro' : value === 'light' ? 'Tema chiaro' : 'Tema del sistema');
 }
 applyTheme(localStorage.getItem('asm-theme') || '');
 $('theme').onclick = () => {
@@ -212,7 +212,7 @@ async function refresh() {
     if (changed) resetProject();
     S.folder = status.project; S.project = status.project_name;
     if (changed) syncProjectChoice();
-    $('projectTitle').textContent = S.project || 'Nessun progetto aperto';
+    $('projectTitle').textContent = S.project || t('Nessun progetto aperto');
     $('run').disabled = !S.project;
     if (S.project) {
       const {tasks} = await request('/web/tasks');
@@ -241,10 +241,10 @@ async function refresh() {
         renderProgress(await request('/web/progress'));
       }
     }
-    $('connection').textContent = 'Connesso · aggiornato ' + new Date().toLocaleTimeString('it-IT');
+    $('connection').textContent = t('Connesso · aggiornato {t}', {t: new Date().toLocaleTimeString(locale())});
     $('connection').className = 'pill ok';
   } catch (e) {
-    if (generation === S.epoch) { $('connection').textContent = 'Aggiornamento sospeso · ' + e.message; $('connection').className = 'pill warn'; }
+    if (generation === S.epoch) { $('connection').textContent = t('Aggiornamento sospeso · {error}', {error: e.message}); $('connection').className = 'pill warn'; }
   } finally {
     if (generation === S.epoch && S.bearer) S.timer = setTimeout(refresh, 2000);
   }
@@ -265,58 +265,61 @@ function renderOverview(o) {
   const by = o.tasks.by_state || {}, n = k => by[k] || 0;
   const done = n('completed'), bad = n('failed') + n('blocked') + n('interrupted'), finished = done + bad + n('canceled');
   $('kActive').textContent = int(o.tasks.active);
-  $('kSlots').textContent = `su ${int(o.tasks.slots)} slot disponibili`;
+  $('kSlots').textContent = t('su {n} slot disponibili', {n: int(o.tasks.slots)});
   $('kQueued').textContent = int(n('queued'));
-  $('kPaused').textContent = o.tasks.paused ? `${o.tasks.paused} in attesa di approvazione` : 'nessuno in attesa di approvazione';
+  $('kPaused').textContent = o.tasks.paused ? t('{n} in attesa di approvazione', {n: o.tasks.paused}) : t('nessuno in attesa di approvazione');
   $('kDone').textContent = int(done);
-  $('kDoneRate').textContent = finished ? `${Math.round(done / finished * 100)} % dei task terminati` : 'nessun task terminato';
+  $('kDoneRate').textContent = finished ? t('{n} % dei task terminati', {n: Math.round(done / finished * 100)}) : t('nessun task terminato');
   $('kBad').textContent = int(bad);
-  $('kCanceled').textContent = `${int(n('canceled'))} annullati`;
+  $('kCanceled').textContent = t('{n} annullati', {n: int(n('canceled'))});
   const badge = $('activeBadge');
   badge.hidden = !o.tasks.active; badge.textContent = o.tasks.active;
 
   const b = o.budget, meter = $('ceilingMeter'), fill = meter.firstElementChild;
   if (b.ceiling > 0) {
     const pct = Math.min(100, b.cloud_used / b.ceiling * 100);
-    $('ceilingText').textContent = `${compact(b.cloud_used)} di ${compact(b.ceiling)}`;
-    $('ceilingHint').textContent = `Restano ${int(Math.max(0, b.ceiling - b.cloud_used))} token prima del limite del progetto.`;
+    $('ceilingText').textContent = t('{a} di {b}', {a: compact(b.cloud_used), b: compact(b.ceiling)});
+    $('ceilingHint').textContent = t('Restano {n} token prima del limite del progetto.', {n: int(Math.max(0, b.ceiling - b.cloud_used))});
     fill.style.width = pct + '%';
     meter.className = 'meter' + (pct >= 100 ? ' over' : pct >= 80 ? ' warn' : '');
     meter.setAttribute('aria-valuenow', String(Math.round(pct)));
   } else {
-    $('ceilingText').textContent = `${compact(b.cloud_used)} · nessun limite`;
-    $('ceilingHint').textContent = 'Il progetto non ha un limite cumulativo: impostalo nella sezione Impostazioni.';
+    $('ceilingText').textContent = t('{n} · nessun limite', {n: compact(b.cloud_used)});
+    $('ceilingHint').textContent = t('Il progetto non ha un limite cumulativo: impostalo nella sezione Impostazioni.');
     fill.style.width = '0'; meter.className = 'meter';
   }
-  const facts = [['Budget per nuovo task', int(b.task_budget) + ' token']];
-  for (const c of o.credit || []) facts.push([c.label.replace('balance', 'saldo').replace('usage', 'consumi').replace('costs', 'costi').replace('rate limit', 'limite di velocità'), c.value]);
-  if (!(o.credit || []).length) facts.push(['Provider', 'nessun dato ancora disponibile']);
+  const facts = [[t('Budget per nuovo task'), t('{n} token', {n: int(b.task_budget)})]];
+  // The Manager labels provider data in English.
+  for (const c of o.credit || []) facts.push([LANG === 'it' ? c.label.replace('balance', 'saldo').replace('usage', 'consumi').replace('costs', 'costi').replace('rate limit', 'limite di velocità') : c.label, c.value]);
+  if (!(o.credit || []).length) facts.push(['Provider', t('nessun dato ancora disponibile')]);
   $('credit').replaceChildren(...facts.flatMap(([k, v]) => [make('dt', '', k), make('dd', '', v)]));
 
   const sv = o.services, modes = {off:'disattivato', observe:'solo osservazione', prefetch:'consultazione anticipata', route:'instradamento attivo'};
+  const decision = sv.decision_model;
   const items = [
-    ['Modello locale', sv.local_model.running, sv.local_model.running ? `in ascolto sulla porta ${sv.local_model.port}` : 'server non avviato'],
-    ['d1-3B decisionale', sv.decision_model.mode !== 'off', `${modes[sv.decision_model.mode] || sv.decision_model.mode} · porta ${sv.decision_model.port}${sv.decision_model.mode === 'off' ? '' : sv.decision_model.running ? ' · avviato dal Manager' : ' · server esterno'}`],
-    ['Import documenti e OCR', sv.document_import, sv.document_import ? 'in corso' : (sv.documents_status || 'fermo')],
-    ['Solo modelli locali', sv.local_only, sv.local_only ? 'attivo: nessuna richiesta cloud' : 'disattivato'],
-    ['Dashboard e API', true, 'collegate a questo Manager']
+    [t('Modello locale'), sv.local_model.running, sv.local_model.running ? t('in ascolto sulla porta {n}', {n: sv.local_model.port}) : t('server non avviato')],
+    [t('d1-3B decisionale'), decision.mode !== 'off', [modes[decision.mode] ? t(modes[decision.mode]) : decision.mode, t('porta {n}', {n: decision.port}),
+      ...(decision.mode === 'off' ? [] : [t(decision.running ? 'avviato dal Manager' : 'server esterno')])].join(' · ')],
+    [t('Import documenti e OCR'), sv.document_import, sv.document_import ? t('in corso') : (sv.documents_status || t('fermo'))],
+    [t('Solo modelli locali'), sv.local_only, sv.local_only ? t('attivo: nessuna richiesta cloud') : t('disattivato')],
+    [t('Dashboard e API'), true, t('collegate a questo Manager')]
   ];
   $('services').replaceChildren(...items.map(([name, on, detail]) => {
     const li = make('li'), icon = make('span', 'status ' + (on ? 'good' : 'neutral'));
-    icon.dataset.icon = on ? '●' : '○'; icon.setAttribute('aria-label', on ? 'attivo' : 'non attivo');
+    icon.dataset.icon = on ? '●' : '○'; icon.setAttribute('aria-label', t(on ? 'attivo' : 'non attivo'));
     li.append(icon, make('b', '', name), make('span', 'detail', detail));
     return li;
   }));
 
   const agents = o.usage.agents || [], max = Math.max(1, ...agents.map(a => a.tokens));
-  renderBars($('agentBars'), agents.map(a => ({name: agentName(a.agent), cls: 'ag-' + role(a.agent), value: a.tokens, sub: `${int(a.requests)} richieste`, max})));
+  renderBars($('agentBars'), agents.map(a => ({name: agentName(a.agent), cls: 'ag-' + role(a.agent), value: a.tokens, sub: t('{n} richieste', {n: int(a.requests)}), max})));
   fillTable('agentTable', agents.map(a => [agentName(a.agent), int(a.requests), int(a.tokens), int(a.cloud_tokens)]));
   const providers = o.usage.providers || [], pmax = Math.max(1, ...providers.map(p => p.tokens));
-  renderBars($('providerBars'), providers.map(p => ({name: p.provider, cls: 'ag-master', value: p.tokens, sub: p.without_usage ? `${int(p.without_usage)} senza dati` : `${int(p.requests)} richieste`, max: pmax})));
+  renderBars($('providerBars'), providers.map(p => ({name: p.provider, cls: 'ag-master', value: p.tokens, sub: p.without_usage ? t('{n} senza dati', {n: int(p.without_usage)}) : t('{n} richieste', {n: int(p.requests)}), max: pmax})));
   fillTable('providerTable', providers.map(p => [p.provider, int(p.requests), int(p.tokens), int(p.without_usage)]));
 }
 function renderBars(host, rows) {
-  if (!rows.length) { host.replaceChildren(make('p', 'empty', 'Nessuna richiesta registrata.')); return; }
+  if (!rows.length) { host.replaceChildren(make('p', 'empty', t('Nessuna richiesta registrata.'))); return; }
   const old = new Map([...host.querySelectorAll('.bar-row')].map(r => [r.dataset.key, r]));
   host.replaceChildren(...rows.map(r => {
     const row = old.get(r.name) || (() => {
@@ -327,7 +330,7 @@ function renderBars(host, rows) {
       return el;
     })();
     row.querySelector('.bar-value').replaceChildren(document.createTextNode(compact(r.value)), make('small', '', r.sub));
-    row.dataset.tip = `${r.name}\n${int(r.value)} token · ${r.sub}`;
+    row.dataset.tip = `${r.name}\n${t('{n} token', {n: int(r.value)})} · ${r.sub}`;
     const fill = row.querySelector('.bar-fill');
     requestAnimationFrame(() => { fill.style.width = Math.max(r.value > 0 ? 1.5 : 0, r.value / r.max * 100) + '%'; });
     return row;
@@ -344,9 +347,9 @@ function taskItem(task) {
   button.type = 'button';
   const title = make('span', 'id', task.id.slice(0, 8));
   title.append(make('small', '', '  ' + (task.role === 'AgentWiki' ? 'Wiki' : 'Master')));
-  const meta = [task.origin === 'api' ? 'browser/API' : 'finestra Manager', when(task.started_utc)];
+  const meta = [t(task.origin === 'api' ? 'browser/API' : 'finestra Manager'), when(task.started_utc)];
   if (task.elapsed_ms) meta.push(seconds(task.elapsed_ms));
-  if (task.tokens) meta.push(compact(task.tokens) + ' token');
+  if (task.tokens) meta.push(t('{n} token', {n: compact(task.tokens)}));
   button.append(title, statusBadge(make('span'), task.state), make('span', 'meta', meta.filter(Boolean).join(' · ')));
   button.setAttribute('aria-current', String(task.id === S.selected));
   button.onclick = () => openTask(task.id);
@@ -355,9 +358,9 @@ function taskItem(task) {
 function renderTaskLists() {
   const f = S.taskFilter;
   const shown = S.tasks.filter(t => !f || (f === 'live' ? LIVE.has(t.state) : f === 'problem' ? PROBLEM.has(t.state) : t.state === f));
-  $('count').textContent = shown.length === S.tasks.length ? `(${S.tasks.length})` : `(${shown.length} di ${S.tasks.length})`;
-  $('taskList').replaceChildren(...(shown.length ? shown.map(taskItem) : [make('p', 'empty', 'Nessun task.')]));
-  $('recent').replaceChildren(...(S.tasks.length ? S.tasks.slice(0, 6).map(taskItem) : [make('p', 'empty', 'Nessun task nel progetto.')]));
+  $('count').textContent = shown.length === S.tasks.length ? `(${S.tasks.length})` : t('({a} di {b})', {a: shown.length, b: S.tasks.length});
+  $('taskList').replaceChildren(...(shown.length ? shown.map(taskItem) : [make('p', 'empty', t('Nessun task.'))]));
+  $('recent').replaceChildren(...(S.tasks.length ? S.tasks.slice(0, 6).map(taskItem) : [make('p', 'empty', t('Nessun task nel progetto.'))]));
   const active = S.tasks.filter(t => LIVE.has(t.state)).length;
   $('activeBadge').hidden = !active; $('activeBadge').textContent = active;
 }
@@ -381,7 +384,7 @@ $('clearAssignment').onclick = () => {
 async function fillFromTask(id, explicit) {
   if (!id || form.loadedFor === id) return;
   if (form.dirty && $('markdown').value.trim() &&
-      (!explicit || !confirm('Sostituire il testo che hai scritto con l\'incarico del task ' + id.slice(0, 8) + '?'))) return;
+      (!explicit || !confirm(t('Sostituire il testo che hai scritto con l\'incarico del task {id}?', {id: id.slice(0, 8)})))) return;
   form.loadedFor = id;
   const folder = S.folder, note = $('assignmentSource');
   try {
@@ -389,17 +392,18 @@ async function fillFromTask(id, explicit) {
     if (S.selected !== id || S.folder !== folder) return;
     note.hidden = false;
     if (!a.markdown) {
-      note.firstElementChild.textContent = a.role === 'AgentWiki' ? `Il task ${id.slice(0, 8)} è un aggiornamento della Wiki: non ha un incarico in Markdown.`
-        : `Il task ${id.slice(0, 8)} non ha un incarico in Markdown.`;
+      note.firstElementChild.textContent = t(a.role === 'AgentWiki' ? 'Il task {id} è un aggiornamento della Wiki: non ha un incarico in Markdown.'
+        : 'Il task {id} non ha un incarico in Markdown.', {id: id.slice(0, 8)});
       return;
     }
     $('markdown').value = a.markdown;
     $('expected').value = a.expected || '';
     $('routing').value = a.routing_mode || '';
     form.dirty = false;
-    note.firstElementChild.textContent = `Incarico del task ${id.slice(0, 8)}${a.source === 'master' ? ' (dal Markdown di AgentMaster)' : ''}. Modificalo se serve e premi Esegui per avviare un nuovo task.`;
+    note.firstElementChild.textContent = t('Incarico del task {id}{source}. Modificalo se serve e premi Esegui per avviare un nuovo task.',
+      {id: id.slice(0, 8), source: a.source === 'master' ? t(' (dal Markdown di AgentMaster)') : ''});
   } catch (e) {
-    if (S.selected === id) { note.hidden = false; note.firstElementChild.textContent = `Incarico del task ${id.slice(0, 8)} non disponibile: ${e.message}`; }
+    if (S.selected === id) { note.hidden = false; note.firstElementChild.textContent = t('Incarico del task {id} non disponibile: {error}', {id: id.slice(0, 8), error: e.message}); }
   }
 }
 
@@ -416,13 +420,13 @@ function renderOutcome(task, state, elapsed, used, finishedNow) {
   const [tone, icon, title] = o;
   box.className = 'outcome ' + tone + (finishedNow && !reduceMotion ? ' pop' : '');
   box.querySelector('.outcome-icon').textContent = icon;
-  box.querySelector('strong').textContent = title;
+  box.querySelector('strong').textContent = t(title);
   let text = task.summary || task.reason || '';
-  if (state === 'interrupted') text = 'Il Manager si è fermato prima della fine. Puoi riprenderlo dall\'ultimo passo salvato oppure riavviarlo da capo.';
-  if (state === 'paused') text = 'Il Manager attende la tua approvazione prima di eseguire la prossima operazione. Usa "Approva e continua".';
+  if (state === 'interrupted') text = t('Il Manager si è fermato prima della fine. Puoi riprenderlo dall\'ultimo passo salvato oppure riavviarlo da capo.');
+  if (state === 'paused') text = t('Il Manager attende la tua approvazione prima di eseguire la prossima operazione. Usa "Approva e continua".');
   box.querySelector('p').textContent = text;
-  const verdict = task.verdict === 'passed' ? 'verifica superata' : task.verdict === 'failed' ? 'verifica fallita' : '';
-  box.querySelector('.outcome-meta').textContent = [seconds(elapsed), int(used) + ' token', verdict].filter(v => v && v !== '—').join(' · ');
+  const verdict = task.verdict === 'passed' ? t('verifica superata') : task.verdict === 'failed' ? t('verifica fallita') : '';
+  box.querySelector('.outcome-meta').textContent = [seconds(elapsed), t('{n} token', {n: int(used)}), verdict].filter(v => v && v !== '—').join(' · ');
   $('resumeTask').hidden = !task.resumable;
   $('restartTask').hidden = !task.terminal || task.role === 'AgentWiki';
 }
@@ -431,7 +435,7 @@ function announce(state) {
   const o = OUTCOMES[state];
   if (!o) return;
   clearTimeout(titleTimer);
-  document.title = `${o[1]} ${o[2]} · AgentSwarm Manager`;
+  document.title = `${o[1]} ${t(o[2])} · AgentSwarm Manager`;
   titleTimer = setTimeout(() => { document.title = 'AgentSwarm Manager'; }, 15000);
 }
 
@@ -446,8 +450,8 @@ function renderTask(task, live) {
   const shown = S.tasks.find(t => t.id === task.id);
   const state = shown?.state || task.state;
   $('taskId').textContent = task.id;
-  $('taskTitle').textContent = (shown?.role === 'AgentWiki' ? 'Aggiornamento Wiki' : 'Task del Master') +
-    (progress.phase && !task.terminal ? ' · ' + (PHASES[progress.phase] || progress.phase) : '');
+  $('taskTitle').textContent = t(shown?.role === 'AgentWiki' ? 'Aggiornamento Wiki' : 'Task del Master') +
+    (progress.phase && !task.terminal ? ' · ' + (PHASES[progress.phase] ? t(PHASES[progress.phase]) : progress.phase) : '');
   statusBadge($('stateBadge'), state);
   $('cancel').hidden = !!task.terminal && state !== 'interrupted';
   $('resume').hidden = state !== 'paused';
@@ -460,10 +464,10 @@ function renderTask(task, live) {
     const pct = Math.min(100, used / budget * 100);
     bm.firstElementChild.style.width = pct + '%';
     bm.className = 'meter thin' + (pct >= 100 ? ' over' : pct >= 80 ? ' warn' : '');
-    $('budgetText').textContent = `budget ${compact(budget)} · restano ${compact(Math.max(0, budget - used))}`;
+    $('budgetText').textContent = t('budget {b} · restano {r}', {b: compact(budget), r: compact(Math.max(0, budget - used))});
   } else $('budgetText').textContent = '';
   $('requests').textContent = int((task.usage || []).reduce((s, u) => s + u.requests, 0));
-  $('verdict').textContent = task.verdict === 'passed' ? '✓ Superata' : task.verdict === 'failed' ? '✕ Fallita' : task.terminal ? 'Non verificato' : 'In attesa';
+  $('verdict').textContent = t(task.verdict === 'passed' ? '✓ Superata' : task.verdict === 'failed' ? '✕ Fallita' : task.terminal ? 'Non verificato' : 'In attesa');
   renderOutcome(task, state, elapsed, used, finishedNow);
   if (finishedNow) announce(state);
 
@@ -472,11 +476,11 @@ function renderTask(task, live) {
   renderTimeline(task, events, elapsed);
   renderTokens(task, events, elapsed);
   fillTable('usageTable', (task.usage || []).map(u => [agentName(u.agent), `${u.provider} · ${u.model || '—'}`, int(u.requests), int(u.tokens)]));
-  if (!(task.usage || []).length) fillTable('usageTable', [['Nessuna richiesta', '', '', '']]);
-  $('result').textContent = task.summary || task.reason || (task.terminal ? 'Nessun risultato disponibile.' : 'Il task è in corso.');
+  if (!(task.usage || []).length) fillTable('usageTable', [[t('Nessuna richiesta'), '', '', '']]);
+  $('result').textContent = task.summary || task.reason || t(task.terminal ? 'Nessun risultato disponibile.' : 'Il task è in corso.');
   const checks = [];
   if (task.verification_reason) checks.push(['', task.verification_reason]);
-  for (const c of task.checks || []) checks.push([c.passed ? '✓' : '✕', [c.type, c.passed ? 'superata' : 'fallita', c.reason].filter(Boolean).join(' · ')]);
+  for (const c of task.checks || []) checks.push([c.passed ? '✓' : '✕', [c.type, t(c.passed ? 'superata' : 'fallita'), c.reason].filter(Boolean).join(' · ')]);
   $('checks').replaceChildren(...checks.map(([icon, text]) => make('li', '', (icon ? icon + ' ' : '') + text)));
   renderEvents(events);
 }
@@ -491,7 +495,7 @@ let flow = {};
 function buildFlow() {
   const root = $('flow');
   root.replaceChildren(svg('title', {id: 'flowTitle'}));
-  root.firstChild.textContent = 'Agenti del task e scambi con il Manager';
+  root.firstChild.textContent = t('Agenti del task e scambi con il Manager');
   const edges = svg('g', {}, root), nodes = svg('g', {}, root);
   flow = {root, edges: {}, nodes: {}, packets: svg('g', {}, root)};
   for (const [key, p] of Object.entries(NODES)) {
@@ -505,7 +509,7 @@ function buildFlow() {
       svg('rect', {x: -82, y: -30, width: 164, height: 60, rx: 14}, g);
       const gear = svg('text', {class: 'gear', x: -58, y: 7, 'text-anchor': 'middle', 'font-size': 20}, g); gear.textContent = '⚙';
       label = svg('text', {x: -38, y: -2}, g); label.textContent = 'Manager';
-      sub = svg('text', {class: 'sub', x: -38, y: 15}, g); sub.textContent = 'permessi ed esecuzione';
+      sub = svg('text', {class: 'sub', x: -38, y: 15}, g); sub.textContent = t('permessi ed esecuzione');
     } else {
       const color = colorOf(key);
       svg('circle', {class: 'halo', r: 30, fill: color, opacity: 0}, g);
@@ -533,8 +537,8 @@ function updateFlow(task, events, animate) {
     node.g.querySelector('.halo')?.setAttribute('opacity', key === activeRole ? '0.5' : '0');
     if (key !== 'manager') {
       const p = per[key];
-      node.sub.textContent = p ? `${p.names.size > 1 ? p.names.size + ' agenti · ' : ''}${int(p.req)} rich. · ${compact(p.tok)} tok` : (used ? 'coinvolto' : '—');
-      node.g.dataset.tip = `${ROLES.find(r => r[0] === key)[2]}\n${p ? `${int(p.req)} richieste al modello · ${int(p.tok)} token` : 'nessuna richiesta al modello'}`;
+      node.sub.textContent = p ? `${p.names.size > 1 ? t('{n} agenti · ', {n: p.names.size}) : ''}${t('{n} rich. · {t} tok', {n: int(p.req), t: compact(p.tok)})}` : (used ? t('coinvolto') : '—');
+      node.g.dataset.tip = `${ROLES.find(r => r[0] === key)[2]}\n${p ? t('{n} richieste al modello · {t} token', {n: int(p.req), t: int(p.tok)}) : t('nessuna richiesta al modello')}`;
       flow.edges[key].classList.toggle('used', !!used);
     }
   }
@@ -542,7 +546,7 @@ function updateFlow(task, events, animate) {
   flow.nodes.manager.g.classList.toggle('working', !task.terminal && ['tool_execution', 'processing_result', 'building', 'fetching_document', 'review', 'handoff'].includes(phase));
   flow.nodes.manager.g.classList.remove('idle');
   const end = task.terminal ? OUTCOMES[S.tasks.find(t => t.id === task.id)?.state || task.state] : null;
-  flow.nodes.manager.sub.textContent = end ? `${end[1]} ${end[2].replace('Task ', '')}` : 'permessi ed esecuzione';
+  flow.nodes.manager.sub.textContent = end ? `${end[1]} ${t(STATES[S.tasks.find(t => t.id === task.id)?.state || task.state]?.[2] || end[2])}` : t('permessi ed esecuzione');
   // Animate what happened since the last refresh: requests and results travel through the Manager.
   const fresh = events.filter(e => e.seq > S.seenSeq);
   if (animate && !reduceMotion) {
@@ -585,12 +589,13 @@ function renderStepper(task, events) {
   const types = events.map(e => e.type), current = task.terminal ? 'end' : PHASE_STEP[task.progress?.phase] || '';
   const ok = ['completed'].includes(S.tasks.find(t => t.id === task.id)?.state || task.state);
   $('stepper').replaceChildren(...STEPS.map(([key, label, match]) => {
-    const li = make('li', '', label);
+    const li = make('li', '', t(label));
     const done = types.some(match);
     if (key === 'end' && task.terminal) {
       li.className = ok ? 'ended' : 'failed';
       const end = OUTCOMES[S.tasks.find(t => t.id === task.id)?.state || task.state];
-      if (end) li.textContent = end[2].replace('Task ', '');
+      const state = STATES[S.tasks.find(t => t.id === task.id)?.state || task.state];
+      if (end) li.textContent = t(state?.[2] || end[2]);
     }
     else if (key === current) li.className = 'current';
     else if (done) li.className = 'done';
@@ -626,12 +631,12 @@ function renderTimeline(task, events, elapsed) {
   const host = $('timeline');
   const end = Math.max(elapsed || 0, events.at(-1)?.elapsed_ms || 0, 1);
   const {spans, marks} = spansOf(events, end, task.terminal);
-  if (!spans.length && !marks.length) { host.replaceChildren(make('p', 'empty', 'Nessuna attività registrata.')); return; }
+  if (!spans.length && !marks.length) { host.replaceChildren(make('p', 'empty', t('Nessuna attività registrata.'))); return; }
   const order = a => { const i = ROLES.findIndex(r => r[0] === role(a)); return (a === 'Manager' ? 99 : i) * 100 + (parseInt(a.replace(/\D/g, '')) || 0); };
   const lanes = [...new Set([...spans.map(s => s.lane), ...marks.map(m => m.lane)])].sort((a, b) => order(a) - order(b));
   const W = 900, L = 128, R = 16, top = 8, row = 30, H = top + lanes.length * row + 26;
   const x = ms => L + (ms / end) * (W - L - R);
-  const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Attività degli agenti nel tempo'});
+  const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': t('Attività degli agenti nel tempo')});
   const step = niceStep(end / 1000, 6) * 1000;
   for (let t = 0; t <= end + 1; t += step) {
     svg('line', {class: 'gridline', x1: x(t), x2: x(t), y1: top, y2: H - 22}, root);
@@ -653,14 +658,14 @@ function renderTimeline(task, events, elapsed) {
     if (!s.ok) rect.setAttribute('fill-opacity', '.45');
     S.spans.add(key);
     const d = s.to?.detail || {}, f = s.from.detail || {};
-    rect.dataset.tip = [`${agentName(s.lane)} · ${KIND[s.kind]}`, f.model || f.action || f.file || d.action || '',
-      `da ${seconds(s.start)} per ${seconds(s.end - s.start)}${s.running ? ' (in corso)' : ''}`,
-      d.total_tokens ? `${int(d.total_tokens)} token` : '', s.ok ? '' : '✕ esito negativo'].filter(Boolean).join('\n');
+    rect.dataset.tip = [`${agentName(s.lane)} · ${t(KIND[s.kind])}`, f.model || f.action || f.file || d.action || '',
+      t('da {start} per {length}', {start: seconds(s.start), length: seconds(s.end - s.start)}) + (s.running ? t(' (in corso)') : ''),
+      d.total_tokens ? t('{n} token', {n: int(d.total_tokens)}) : '', s.ok ? '' : t('✕ esito negativo')].filter(Boolean).join('\n');
   }
   for (const m of marks) {
     const i = lanes.indexOf(m.lane), y = top + i * row + row / 2;
     const c = svg('circle', {cx: x(m.at), cy: y, r: 6, fill: m.good ? 'var(--good)' : 'var(--critical)', stroke: 'var(--surface)', 'stroke-width': 2, tabindex: 0}, root);
-    c.dataset.tip = `${m.good ? '✓' : '✕'} ${EVENT_NAMES[m.e.type] || m.e.type}\n${describe(m.e)}\na ${seconds(m.at)}`;
+    c.dataset.tip = `${m.good ? '✓' : '✕'} ${eventName(m.e.type)}\n${describe(m.e)}\n${t('a {t}', {t: seconds(m.at)})}`;
   }
   host.replaceChildren(root);
 }
@@ -671,13 +676,13 @@ function renderTokens(task, events, elapsed) {
   const points = [{t: 0, v: 0}];
   let total = 0;
   for (const e of events) if (e.type === 'api.finished' && e.detail?.total_tokens) { total += e.detail.total_tokens; points.push({t: e.elapsed_ms, v: total, e}); }
-  if (points.length < 2) { host.replaceChildren(make('p', 'empty', 'Nessuna risposta del modello con dati di consumo.')); return; }
+  if (points.length < 2) { host.replaceChildren(make('p', 'empty', t('Nessuna risposta del modello con dati di consumo.'))); return; }
   const end = Math.max(elapsed || 0, points.at(-1).t, 1);
   if (!task.terminal) points.push({t: end, v: total, tail: true});
   const W = 440, H = 190, L = 52, R = 12, T = 10, B = 24;
   const ymax = niceStep(total, 1) * Math.ceil(total / niceStep(total, 1));
   const x = t => L + t / end * (W - L - R), y = v => T + (1 - v / ymax) * (H - T - B);
-  const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Token cumulati: ${int(total)}`});
+  const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': t('Token cumulati: {n}', {n: int(total)})});
   for (let i = 0; i <= 4; i++) {
     const v = ymax * i / 4;
     svg('line', {class: i ? 'gridline' : 'axis', x1: L, x2: W - R, y1: y(v), y2: y(v)}, root);
@@ -699,7 +704,7 @@ function renderTokens(task, events, elapsed) {
     const p = points.filter(q => !q.tail && q.t <= t).at(-1) || points[0];
     cross.setAttribute('x1', x(p.t)); cross.setAttribute('x2', x(p.t)); cross.setAttribute('visibility', 'visible');
     hover.setAttribute('cx', x(p.t)); hover.setAttribute('cy', y(p.v)); hover.setAttribute('visibility', 'visible');
-    hit.dataset.tip = p.e ? `${seconds(p.t)} · ${agentName(p.e.actor)}\n+${int(p.e.detail.total_tokens)} token · totale ${int(p.v)}` : 'Inizio del task';
+    hit.dataset.tip = p.e ? `${seconds(p.t)} · ${agentName(p.e.actor)}\n${window.t('+{n} token · totale {t}', {n: int(p.e.detail.total_tokens), t: int(p.v)})}` : t('Inizio del task');
     showTip(hit, ev.clientX, ev.clientY);
   });
   hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); hover.setAttribute('visibility', 'hidden'); tip.hidden = true; });
@@ -717,7 +722,7 @@ function eventItem(e) {
   const li = make('li'), who = make('span', 'who ag-' + role(e.actor || ''));
   who.append(make('i', 'swatch'), document.createTextNode(agentName(e.actor || 'Manager')));
   const text = describe(e);
-  li.append(make('time', '', seconds(e.elapsed_ms)), who, make('span', 'what', (EVENT_NAMES[e.type] || e.type) + (text ? ' — ' + text : '')));
+  li.append(make('time', '', seconds(e.elapsed_ms)), who, make('span', 'what', eventName(e.type) + (text ? ' — ' + text : '')));
   const d = e.detail || {};
   if (d.ok === false || BAD.has(e.type)) li.classList.add('bad');
   else if (e.type === 'task.completion_requested' || (e.type === 'build.finished' && d.ok) || e.type === 'review.approved') li.classList.add('good');
@@ -730,7 +735,7 @@ function renderEvents(events) {
   const fresh = events.filter(e => e.seq > S.seenSeq), first = !list.childElementCount;
   for (const e of fresh) { const li = eventItem(e); if (!first) li.classList.add('new'); list.append(li); }
   if (fresh.length) S.seenSeq = fresh.at(-1).seq;
-  $('eventCount').textContent = events.length ? `(${events.length} eventi)` : '';
+  $('eventCount').textContent = events.length ? t('({n} eventi)', {n: events.length}) : '';
   if (atBottom || first) list.scrollTop = list.scrollHeight;
 }
 for (const chip of document.querySelectorAll('.chip')) chip.onclick = () => {
@@ -742,7 +747,7 @@ for (const chip of document.querySelectorAll('.chip')) chip.onclick = () => {
 for (const [button, action] of [['resume', 'continue'], ['cancel', 'cancel']]) {
   $(button).onclick = e => act(e.currentTarget, async () => {
     const id = S.selected;
-    if (action === 'cancel' && !confirm('Annullare il task ' + id.slice(0, 8) + '?')) return;
+    if (action === 'cancel' && !confirm(t('Annullare il task {id}?', {id: id.slice(0, 8)}))) return;
     await request('/tasks/' + id + '/' + action, 'POST');
     await refresh();
   });
@@ -750,15 +755,15 @@ for (const [button, action] of [['resume', 'continue'], ['cancel', 'cancel']]) {
 
 $('resumeTask').onclick = e => act(e.currentTarget, async () => {
   const id = S.selected;
-  if (!confirm('Riprendere il task ' + id.slice(0, 8) + ' dall\'ultimo passo salvato?\nIl passo interrotto viene ripetuto: una richiesta al modello potrebbe essere già stata addebitata.')) return;
+  if (!confirm(t('Riprendere il task {id} dall\'ultimo passo salvato?\nIl passo interrotto viene ripetuto: una richiesta al modello potrebbe essere già stata addebitata.', {id: id.slice(0, 8)}))) return;
   await request('/web/tasks/' + id + '/resume', 'POST');
   await refresh();
 });
 $('restartTask').onclick = e => act(e.currentTarget, async () => {
   const id = S.selected;
   const a = await request('/web/tasks/' + id + '/assignment');
-  if (!a.markdown) throw Error('Questo task non ha un incarico da riavviare.');
-  if (!confirm('Avviare un nuovo task con lo stesso incarico del task ' + id.slice(0, 8) + '?')) return;
+  if (!a.markdown) throw Error(t('Questo task non ha un incarico da riavviare.'));
+  if (!confirm(t('Avviare un nuovo task con lo stesso incarico del task {id}?', {id: id.slice(0, 8)}))) return;
   const body = {project: S.project, markdown: a.markdown, request_id: crypto.randomUUID(), save_assignment: false};
   if (a.expected) body.checks = [{type: 'summary_equals', expected: a.expected}];
   if (a.routing_mode) body.routing_mode = a.routing_mode;
@@ -776,7 +781,7 @@ $('assignment').onsubmit = async e => {
   submitting = true;
   await act($('run'), async () => {
     const body = {project: S.project, markdown: $('markdown').value};
-    if (!body.markdown.trim()) throw Error('Scrivi l\'incarico.');
+    if (!body.markdown.trim()) throw Error(t('Scrivi l\'incarico.'));
     if ($('expected').value) body.checks = [{type: 'summary_equals', expected: $('expected').value}];
     if ($('routing').value) body.routing_mode = $('routing').value;
     const signature = JSON.stringify(body);
@@ -785,8 +790,8 @@ $('assignment').onsubmit = async e => {
     S.selected = result.id; S.pending = null;
     form.loadedFor = result.id; form.dirty = false;
     $('assignmentSource').hidden = false;
-    $('assignmentSource').firstElementChild.textContent = `Incarico del task ${result.id.slice(0, 8)}, appena avviato.`;
-    if (result.assignment_saved === false) message('Task avviato, ma l\'incarico non è stato salvato nel Markdown di AgentMaster: ' + result.assignment_error);
+    $('assignmentSource').firstElementChild.textContent = t('Incarico del task {id}, appena avviato.', {id: result.id.slice(0, 8)});
+    if (result.assignment_saved === false) message(t('Task avviato, ma l\'incarico non è stato salvato nel Markdown di AgentMaster: {error}', {error: result.assignment_error}));
     await refresh();
   });
   submitting = false;
@@ -810,7 +815,7 @@ function flowState(data, id) {
   return {key, attempts: s.attempts || 0, summary: s.summary || '', written: s.written || [], utc: s.utc || '', task: s.task_id || ''};
 }
 function flowExecutor(node) {
-  if (node.type === 'revisione') return node.reviewer === 'utente' ? 'Utente' : agentName(node.reviewer || 'AgentInspector');
+  if (node.type === 'revisione') return node.reviewer === 'utente' ? t('Utente') : agentName(node.reviewer || 'AgentInspector');
   if (node.type === 'fine') return 'Manager';
   return agentName(node.executor || 'AgentMaster');
 }
@@ -821,18 +826,18 @@ function flowSwatch(node) {
 }
 function clauseText(clause) {
   const [name, v] = Object.entries(clause)[0] || ['', ''];
-  const range = r => r.min != null && r.max != null ? `${int(r.min)}–${int(r.max)}` : r.min != null ? `almeno ${int(r.min)}` : `al massimo ${int(r.max)}`;
+  const range = r => r.min != null && r.max != null ? `${int(r.min)}–${int(r.max)}` : r.min != null ? t('almeno {n}', {n: int(r.min)}) : t('al massimo {n}', {n: int(r.max)});
   switch (name) {
-    case 'exists': return `${v} esiste`;
-    case 'chars': return `${v.file}: ${range(v)} caratteri${v.exclude_title ? ' senza titolo' : ''}`;
-    case 'contains': return `${v.file} contiene «${v.text}»`;
-    case 'not_contains': return `${v.file} non contiene «${v.text}»`;
-    case 'count': return `file ${v.glob}: ${v.equals != null ? 'esattamente ' + int(v.equals) : range(v)}`;
-    case 'tool_exit': return `${v.tool} termina con codice ${v.code}`;
-    case 'output_contains': return `${v.tool} stampa «${v.text}»`;
-    case 'summary_equals': return `risposta finale esattamente «${v}»`;
-    case 'review': return `revisione dell'Inspector: ${v.criteria}${v.min_score != null ? ` (almeno ${v.min_score})` : ''}`;
-    case 'approval': return `approvazione dell'utente: ${v}`;
+    case 'exists': return t('{v} esiste', {v});
+    case 'chars': return t('{file}: {range} caratteri{title}', {file: v.file, range: range(v), title: v.exclude_title ? t(' senza titolo') : ''});
+    case 'contains': return t('{file} contiene «{text}»', v);
+    case 'not_contains': return t('{file} non contiene «{text}»', v);
+    case 'count': return t('file {glob}: {count}', {glob: v.glob, count: v.equals != null ? t('esattamente {n}', {n: int(v.equals)}) : range(v)});
+    case 'tool_exit': return t('{tool} termina con codice {code}', v);
+    case 'output_contains': return t('{tool} stampa «{text}»', v);
+    case 'summary_equals': return t('risposta finale esattamente «{v}»', {v});
+    case 'review': return t('revisione dell\'Inspector: {criteria}{score}', {criteria: v.criteria, score: v.min_score != null ? t(' (almeno {n})', {n: v.min_score}) : ''});
+    case 'approval': return t('approvazione dell\'utente: {v}', {v});
     default: return name;
   }
 }
@@ -853,38 +858,38 @@ function renderFlow(data) {
   S.flowSignature = signature;
   $('flowEmpty').hidden = !!data.exists; $('flowBody').hidden = !data.exists;
   if (!data.exists) {
-    $('flowEmptyText').textContent = data.flow_mode
+    $('flowEmptyText').textContent = t(data.flow_mode
       ? 'Il primo task in modalità Flusso chiede a FlowChartAgent di scrivere il flusso dall\'incarico.'
-      : 'Attiva la modalità Flusso nelle Impostazioni: il primo task chiederà a FlowChartAgent di scrivere il flusso.';
+      : 'Attiva la modalità Flusso nelle Impostazioni: il primo task chiederà a FlowChartAgent di scrivere il flusso.');
     return;
   }
   const flow = data.flow || {}, record = data.record || {};
   const nodes = data.nodes || [], byId = Object.fromEntries(nodes.map(n => [n.id, n]));
   const work = nodes.filter(n => n.type !== 'per_ogni');
   const closed = work.filter(n => data.states?.[n.id]?.state === 'closed').length;
-  const author = record.author === 'utente' ? 'scritta da te' : record.author ? 'scritta da ' + agentName(record.author) : 'già presente nel progetto';
-  $('flowRevision').textContent = `Revisione ${data.revision} · ${author}${record.utc ? ' · ' + when(record.utc) : ''}`;
-  $('flowName').textContent = flow.title || 'Flusso del progetto';
+  const author = record.author === 'utente' ? t('scritta da te') : record.author ? t('scritta da {who}', {who: agentName(record.author)}) : t('già presente nel progetto');
+  $('flowRevision').textContent = t('Revisione {n} · {author}{when}', {n: data.revision, author, when: record.utc ? ' · ' + when(record.utc) : ''});
+  $('flowName').textContent = flow.title || t('Flusso del progetto');
   $('flowGoal').textContent = flow.goal || '';
-  $('flowClosed').textContent = `${closed} di ${work.length}`;
+  $('flowClosed').textContent = t('{a} di {b}', {a: closed, b: work.length});
   $('flowBar').style.width = (work.length ? 100 * closed / work.length : 0) + '%';
   $('flowTokens').textContent = compact(data.usage?.tokens || 0);
-  $('flowTasks').textContent = data.usage?.tasks ? `${int(data.usage.tasks)} task` : '';
+  $('flowTasks').textContent = data.usage?.tasks ? t(data.usage.tasks === 1 ? '1 task' : '{n} task', {n: int(data.usage.tasks)}) : '';
 
   const complete = work.length > 0 && closed === work.length;
   const status = $('flowStatus');
   let text = '', cls = 'flow-status';
-  if (!data.valid) { text = 'Il flusso non è valido: ' + (data.issues?.[0] || '').replace(/^- /, '') + '. Correggilo con Modifica JSON o chiedi una revisione.'; cls += ' bad'; }
-  else if (waiting.approval) { text = 'Il flusso attende la tua approvazione: controlla i nodi, poi approvalo o chiedi una revisione. Dopo l\'approvazione, continua il flusso.'; cls += ' wait'; }
-  else if (waiting.questions.length) { const [id, q] = waiting.questions[0]; text = `Il nodo «${byId[id]?.title || id}» attende la tua risposta: ${q.question}`; cls += ' wait'; }
+  if (!data.valid) { text = t('Il flusso non è valido: {issue}. Correggilo con Modifica JSON o chiedi una revisione.', {issue: (data.issues?.[0] || '').replace(/^- /, '')}); cls += ' bad'; }
+  else if (waiting.approval) { text = t('Il flusso attende la tua approvazione: controlla i nodi, poi approvalo o chiedi una revisione. Dopo l\'approvazione, continua il flusso.'); cls += ' wait'; }
+  else if (waiting.questions.length) { const [id, q] = waiting.questions[0]; text = t('Il nodo «{node}» attende la tua risposta: {question}', {node: byId[id]?.title || id, question: q.question}); cls += ' wait'; }
   else if (!data.task_running && Object.entries(data.questions || {}).some(([id, q]) => q.answer != null && data.states?.[id]?.state === 'waiting_user'))
-    text = 'Risposta registrata: il flusso la usa con il prossimo task. Avvialo con «Continua il flusso».';
-  else if (!data.task_running && record.approval === 'approved') text = 'Flusso approvato: parte con il prossimo task. Avvialo con «Continua il flusso».';
-  else if (data.revision_requested) text = `Revisione chiesta: «${data.revision_requested.reason}». FlowChartAgent la scrive all'avvio del prossimo task.`;
-  else if (data.task_running) text = 'Un task sta eseguendo il progetto.';
-  else if (complete) text = 'Flusso completato.';
-  else if (nodes.some(n => data.states?.[n.id]?.state === 'blocked')) { text = 'Un nodo è bloccato: il prossimo task chiede a FlowChartAgent di rivedere il flusso.'; cls += ' bad'; }
-  else text = 'Il flusso è fermo: riprende dal primo nodo aperto con il prossimo task.';
+    text = t('Risposta registrata: il flusso la usa con il prossimo task. Avvialo con «Continua il flusso».');
+  else if (!data.task_running && record.approval === 'approved') text = t('Flusso approvato: parte con il prossimo task. Avvialo con «Continua il flusso».');
+  else if (data.revision_requested) text = t('Revisione chiesta: «{reason}». FlowChartAgent la scrive all\'avvio del prossimo task.', {reason: data.revision_requested.reason});
+  else if (data.task_running) text = t('Un task sta eseguendo il progetto.');
+  else if (complete) text = t('Flusso completato.');
+  else if (nodes.some(n => data.states?.[n.id]?.state === 'blocked')) { text = t('Un nodo è bloccato: il prossimo task chiede a FlowChartAgent di rivedere il flusso.'); cls += ' bad'; }
+  else text = t('Il flusso è fermo: riprende dal primo nodo aperto con il prossimo task.');
   status.textContent = text; status.className = cls;
   $('flowApprove').hidden = !waiting.approval;
   $('flowContinue').hidden = data.task_running || complete || waiting.approval || waiting.questions.length > 0 || !data.valid;
@@ -897,11 +902,11 @@ function renderFlow(data) {
     S.flowNode = pick || '';
   }
   drawFlow(data, byId);
-  fillTable('flowTable', work.map(n => { const s = flowState(data, n.id); return [n.title || n.id, FLOW_STATES[s.key][1], int(s.attempts), flowExecutor(n)]; }));
+  fillTable('flowTable', work.map(n => { const s = flowState(data, n.id); return [n.title || n.id, t(FLOW_STATES[s.key][1]), int(s.attempts), flowExecutor(n)]; }));
   renderFlowPanel(data, byId[S.flowNode]);
   $('flowLegend').replaceChildren(...Object.values(FLOW_STATES).filter((s, i, all) => all.findIndex(o => o[0] === s[0]) === i).map(([icon, label, color]) => {
-    const span = make('span', '', label.split(':')[0]); span.dataset.icon = icon; span.style.setProperty('--swatch', `var(${color})`); return span;
-  }), make('span', '', '▌ colore della barra: esecutore'), make('span', '', '⤺ tratteggio: si torna indietro se la revisione non passa'));
+    const span = make('span', '', t(label).split(':')[0]); span.dataset.icon = icon; span.style.setProperty('--swatch', `var(${color})`); return span;
+  }), make('span', '', t('▌ colore della barra: esecutore')), make('span', '', t('⤺ tratteggio: si torna indietro se la revisione non passa')));
 }
 
 function drawFlow(data, byId) {
@@ -926,7 +931,7 @@ function drawFlow(data, byId) {
     y += tallest + LAYER - H;
   }
   const height = y - (LAYER - H) + PAD;
-  const root = svg('svg', {width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'Grafo del flusso'});
+  const root = svg('svg', {width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': t('Grafo del flusso')});
   const defs = svg('defs', {}, root);
   for (const [id, color] of [['flowArrow', 'var(--line-strong)'], ['flowArrowFail', 'var(--serious)']]) {
     const marker = svg('marker', {id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto'}, defs);
@@ -947,14 +952,14 @@ function drawFlow(data, byId) {
   const drawNode = (n, x, y, w) => {
     const s = flowState(data, n.id), [icon, label, color] = FLOW_STATES[s.key];
     const g = svg('g', {class: `node ${s.key}${n.id === S.flowNode ? ' sel' : ''}`, tabindex: 0, role: 'button',
-      'aria-label': `${n.title || n.id}: ${label}`, 'aria-pressed': String(n.id === S.flowNode)}, layerNodes);
+      'aria-label': `${n.title || n.id}: ${t(label)}`, 'aria-pressed': String(n.id === S.flowNode)}, layerNodes);
     svg('rect', {class: 'box', x, y, width: w, height: H, rx: 8}, g);
     svg('rect', {x: x + 1.5, y: y + 1.5, width: 5, height: H - 3, rx: 2.5, fill: flowSwatch(n)}, g);
     const title = svg('text', {x: x + 16, y: y + 25}, g);
     const room = Math.floor((w - 52) / 7.2);
     title.textContent = (n.title || n.id).length > room ? (n.title || n.id).slice(0, room - 1) + '…' : (n.title || n.id);
     const sub = svg('text', {x: x + 16, y: y + 45, class: 'sub'}, g);
-    sub.textContent = `${FLOW_TYPES[n.type] || n.type} · ${flowExecutor(n)}`;
+    sub.textContent = `${FLOW_TYPES[n.type] ? t(FLOW_TYPES[n.type]) : n.type} · ${flowExecutor(n)}`;
     const badge = svg('text', {x: x + w - 10, y: y + 25, 'text-anchor': 'end', class: 'badge-text', fill: `var(${color})`}, g);
     badge.textContent = icon + (s.attempts > 1 || s.key === 'retry' ? ' ' + s.attempts : '');
     const choose = () => { S.flowNode = n.id; S.flowSignature = ''; renderFlow(S.flow); document.querySelector(`.flow-graph [data-node="${CSS.escape(n.id)}"]`)?.focus(); };
@@ -967,7 +972,7 @@ function drawFlow(data, byId) {
     if (n.type !== 'per_ogni') { drawNode(byId[n.id] || n, p.x, p.y, p.w); continue; }
     svg('rect', {class: 'grp', x: p.x, y: p.y, width: p.w, height: p.h, rx: 10}, layerNodes);
     const label = svg('text', {x: p.x + 14, y: p.y + 24, class: 'grplabel'}, layerNodes);
-    label.textContent = `${n.title || n.id} · ${n.children.length} ripetizioni${n.sequential ? ' in sequenza' : ''}`;
+    label.textContent = t('{title} · {n} ripetizioni{seq}', {title: n.title || n.id, n: n.children.length, seq: n.sequential ? t(' in sequenza') : ''});
     n.children.forEach((c, i) => {
       const x = p.x + 16 + (i % PER_ROW) * (CW + GAP), cy = p.y + 36 + Math.floor(i / PER_ROW) * (H + GAP);
       drawNode(c, x, cy, CW);
@@ -979,46 +984,47 @@ function drawFlow(data, byId) {
 
 function renderFlowPanel(data, node) {
   const panel = $('flowPanel');
-  if (!node) { panel.replaceChildren(make('p', 'empty', 'Scegli un nodo nel grafo.')); return; }
+  if (!node) { panel.replaceChildren(make('p', 'empty', t('Scegli un nodo nel grafo.'))); return; }
   const s = flowState(data, node.id), [icon, label, color] = FLOW_STATES[s.key];
   const head = make('h2', '', node.title || node.id);
-  const state = make('p', 'node-state', label + (s.attempts ? ` · tentativi ${s.attempts} di ${node.max_attempts || 3}` : ''));
+  const state = make('p', 'node-state', t(label) + (s.attempts ? t(' · tentativi {a} di {b}', {a: s.attempts, b: node.max_attempts || 3}) : ''));
   state.dataset.icon = icon; state.style.setProperty('--swatch', `var(${color})`);
   const parts = [head, state];
   const q = data.questions?.[node.id];
   if (q && (s.key === 'waiting_user' || s.key === 'answered')) {
     const box = make('div', 'question');
-    box.append(make('p', '', q.kind === 'review' ? 'Revisione affidata a te' : 'Approvazione richiesta'), make('div', 'small', q.question));
+    box.append(make('p', '', t(q.kind === 'review' ? 'Revisione affidata a te' : 'Approvazione richiesta')), make('div', 'small', q.question));
     if (q.answer == null) {
-      const area = make('textarea'); area.rows = 3; area.maxLength = 2000; area.placeholder = 'Commento (obbligatorio se non approvi)';
-      area.setAttribute('aria-label', 'Commento per il nodo ' + (node.title || node.id));
-      const yes = make('button', 'primary', 'Approva'), no = make('button', 'danger', 'Non approvare');
+      const area = make('textarea'); area.rows = 3; area.maxLength = 2000; area.placeholder = t('Commento (obbligatorio se non approvi)');
+      area.setAttribute('aria-label', t('Commento per il nodo {node}', {node: node.title || node.id}));
+      const yes = make('button', 'primary', t('Approva')), no = make('button', 'danger', t('Non approvare'));
       yes.type = no.type = 'button';
       const answer = approved => e => act(e.currentTarget, async () => {
-        if (!approved && !area.value.trim()) throw Error('Scrivi che cosa va corretto.');
+        if (!approved && !area.value.trim()) throw Error(t('Scrivi che cosa va corretto.'));
         renderFlow(await request('/web/flow/nodes/' + encodeURIComponent(node.id) + '/answer', 'POST', {project: S.project, approved, comment: area.value}));
       });
       yes.onclick = answer(true); no.onclick = answer(false);
       const row = make('div', 'row'); row.append(yes, no);
       box.append(area, row);
     } else {
-      box.append(make('div', 'small', `Risposta registrata: ${q.answer === 'approved' ? 'approvato' : 'non approvato'}${q.comment ? ' · ' + q.comment : ''}. Vale con il prossimo task del flusso.`));
+      box.append(make('div', 'small', t('Risposta registrata: {answer}{comment}. Vale con il prossimo task del flusso.',
+        {answer: t(q.answer === 'approved' ? 'approvato' : 'non approvato'), comment: q.comment ? ' · ' + q.comment : ''})));
     }
     parts.push(box);
   }
   const dl = make('dl');
-  const item = (term, value) => { if (value == null || value === '' || (Array.isArray(value) && !value.length)) return; dl.append(make('dt', '', term));
+  const item = (term, value) => { if (value == null || value === '' || (Array.isArray(value) && !value.length)) return; dl.append(make('dt', '', t(term)));
     const dd = make('dd');
     if (Array.isArray(value)) { const ul = make('ul'); ul.append(...value.map(v => typeof v === 'string' ? make('li', '', v) : v)); dd.append(ul); } else dd.textContent = value;
     dl.append(dd); };
-  item('Tipo', (FLOW_TYPES[node.type] || node.type) + (node.parent ? ` · ripetizione ${String(node.id).split('.').pop()} di ${data.nodes.filter(n => n.parent === node.parent).length}` : ''));
+  item('Tipo', (FLOW_TYPES[node.type] ? t(FLOW_TYPES[node.type]) : node.type) + (node.parent ? t(' · ripetizione {n} di {m}', {n: String(node.id).split('.').pop(), m: data.nodes.filter(n => n.parent === node.parent).length}) : ''));
   item('Esecutore', flowExecutor(node));
   item(node.type === 'revisione' ? 'Criteri' : 'Obiettivo', node.type === 'revisione' ? node.criteria : node.goal);
   item('Note', node.notes);
   item('Ingressi', node.inputs || (node.type === 'revisione' ? node.files : null));
   item('Uscite', node.outputs);
   item('Clausole di fine', (node.done || []).map(clauseText));
-  if (node.on_fail) item('Se non passa', `si torna a ${node.on_fail}`);
+  if (node.on_fail) item('Se non passa', t('si torna a {node}', {node: node.on_fail}));
   item('Riassunto', s.summary);
   item('File scritti', s.written);
   if (s.utc) item('Ultimo aggiornamento', `${when(s.utc)}${s.task ? ' · task ' + s.task.slice(0, 8) : ''}`);
@@ -1028,13 +1034,13 @@ function renderFlowPanel(data, node) {
 
 async function loadFlow() { renderFlow(await request('/web/flow')); }
 $('flowApprove').onclick = e => act(e.currentTarget, async () => {
-  if (!confirm(`Approvare la revisione ${S.flow.revision} del flusso? Il prossimo task la esegue.`)) return;
+  if (!confirm(t('Approvare la revisione {n} del flusso? Il prossimo task la esegue.', {n: S.flow.revision}))) return;
   renderFlow(await request('/web/flow/approve', 'POST', {project: S.project, revision: S.flow.revision}));
 });
 $('flowContinue').onclick = e => act(e.currentTarget, async () => {
   const markdown = S.flow?.record?.assignment || '';
-  if (!markdown) throw Error('Il flusso non ha un incarico registrato: avvia un task dalla scheda Task con l\'incarico del progetto.');
-  if (!confirm('Avviare un nuovo task con l\'incarico del flusso? Riprende dal primo nodo aperto.')) return;
+  if (!markdown) throw Error(t('Il flusso non ha un incarico registrato: avvia un task dalla scheda Task con l\'incarico del progetto.'));
+  if (!confirm(t('Avviare un nuovo task con l\'incarico del flusso? Riprende dal primo nodo aperto.'))) return;
   const result = await request('/tasks', 'POST', {project: S.project, markdown, request_id: crypto.randomUUID(), save_assignment: false});
   S.selected = result.id;
   notice('');
@@ -1053,14 +1059,15 @@ $('flowEdit').onclick = () => {
 $('flowEditCancel').onclick = () => { $('flowEditForm').hidden = true; };
 $('flowEditForm').onsubmit = e => { e.preventDefault(); act(e.submitter, async () => {
   let flow;
-  try { flow = JSON.parse($('flowJson').value); } catch (error) { throw Error('JSON non valido: ' + error.message); }
+  try { flow = JSON.parse($('flowJson').value); } catch (error) { throw Error(t('JSON non valido: {error}', {error: error.message})); }
   $('flowIssues').hidden = true;
   try {
     const saved = await request('/web/flow', 'PUT', {project: S.project, flow});
     $('flowEditForm').hidden = true;
     S.flowSignature = '';
     await loadFlow();
-    $('flowStatus').textContent = `Revisione ${saved.revision} salvata${saved.kept?.length ? ', nodi chiusi mantenuti: ' + saved.kept.join(', ') : ''}. Il prossimo task la esegue.`;
+    $('flowStatus').textContent = t('Revisione {n} salvata{kept}. Il prossimo task la esegue.',
+      {n: saved.revision, kept: saved.kept?.length ? t(', nodi chiusi mantenuti: {nodes}', {nodes: saved.kept.join(', ')}) : ''});
   } catch (error) {
     const issues = error.data?.issues || [];
     $('flowIssues').replaceChildren(...issues.map(i => make('li', '', i.replace(/^- /, ''))));
@@ -1071,7 +1078,7 @@ $('flowEditForm').onsubmit = e => { e.preventDefault(); act(e.submitter, async (
 
 /* ---------- progress ---------- */
 function renderProgress(data) {
-  $('pState').textContent = data.state.trim() || 'Nessuno stato registrato.';
+  $('pState').textContent = data.state.trim() || t('Nessuno stato registrato.');
   S.history = data.history.split(/^### /m).map(s => s.trim()).filter(Boolean).reverse().map(block => {
     const [head, ...rest] = block.split('\n');
     const [ts, actor, kind] = head.split(' — ');
@@ -1088,7 +1095,7 @@ function showHistory() {
   $('historyCount').textContent = `(${items.length})`;
   $('pHistory').replaceChildren(...(items.length ? items.map(h => {
     const li = make('li', 'ag-' + role(h.actor)), head = make('div', 'head');
-    head.append(make('b', '', h.kind || 'Nota'), make('span', '', agentName(h.actor)), make('span', '', h.ts ? new Date(h.ts).toLocaleString('it-IT') : ''));
+    head.append(make('b', '', h.kind || 'Nota'), make('span', '', agentName(h.actor)), make('span', '', h.ts ? new Date(h.ts).toLocaleString(locale()) : ''));
     if (h.task) {
       const open = make('button', 'link', 'task ' + h.task.slice(0, 8));
       open.type = 'button';
@@ -1097,7 +1104,7 @@ function showHistory() {
     }
     li.append(head, make('pre', '', h.body));
     return li;
-  }) : [make('li', '', 'Nessun aggiornamento.')]));
+  }) : [make('li', '', t('Nessun aggiornamento.'))]));
 }
 $('historySearch').oninput = showHistory;
 
@@ -1119,14 +1126,14 @@ async function loadSettings() {
     showOptions(options);
     agentData = agents; keys = data.credentials; keyStatus();
     choices('aid', agents.agents.map(a => a.id), 'AgentMaster'); showAgent();
-    $('ceiling').value = data.ceiling; $('spent').textContent = 'Token cloud già usati: ' + int(data.used);
+    $('ceiling').value = data.ceiling; $('spent').textContent = t('Token cloud già usati: {n}', {n: int(data.used)});
     $('documentsStatus').textContent = overview.services.documents_status || '';
     for (const id of ['optionsFields', 'agentFields', 'credentialFields', 'budgetFields']) $(id).disabled = false;
     settingsLoaded = target; notice('');
   } catch (e) { notice(e.message); }
 }
 function choices(id, values, value) {
-  $(id).replaceChildren(...values.map(v => new Option(v || 'Predefinito', v)));
+  $(id).replaceChildren(...values.map(v => new Option(v ? (v === 'Come Master' ? t(v) : v) : t('Predefinito'), v)));
   if (values.includes(value)) $(id).value = value;
 }
 function showEffort(value) {
@@ -1149,7 +1156,7 @@ function showAgent() {
   choices('provider', providers, p.provider); $('outputLimit').value = p.max_output_tokens; $('contextLimit').value = p.context_tokens;
   showModels(p.model, p.reasoning);
 }
-function keyStatus() { $('keyStatus').textContent = $('service').value + ' · ' + (keys[$('service').value] ? 'chiave salvata' : 'nessuna chiave salvata'); }
+function keyStatus() { $('keyStatus').textContent = $('service').value + ' · ' + t(keys[$('service').value] ? 'chiave salvata' : 'nessuna chiave salvata'); }
 $('service').onchange = () => { $('key').value = ''; keyStatus(); };
 $('aid').onchange = showAgent;
 $('model').onchange = () => showEffort();
@@ -1158,8 +1165,8 @@ function bindSave(id, save, done) {
   $(id).onsubmit = e => {
     e.preventDefault();
     act(e.submitter, async () => {
-      if (settingsLoaded !== S.folder || !S.project) throw Error('Il progetto è cambiato: riapri la sezione Impostazioni.');
-      await save(); notice(done);
+      if (settingsLoaded !== S.folder || !S.project) throw Error(t('Il progetto è cambiato: riapri la sezione Impostazioni.'));
+      await save(); notice(t(done));
     });
   };
 }
@@ -1181,7 +1188,7 @@ bindSave('credentialsForm', async () => {
 bindSave('budgetForm', () => request('/web/budget', 'PUT', {project: S.project, ceiling: Number($('ceiling').value)}), 'Limite del progetto salvato.');
 $('indexDocuments').onclick = e => act(e.currentTarget, async () => {
   const r = await request('/web/documents/index', 'POST');
-  $('documentsStatus').textContent = r.status || 'Indice aggiornato.';
+  $('documentsStatus').textContent = r.status || t('Indice aggiornato.');
 });
 
 /* ---------- login and projects ---------- */
@@ -1219,10 +1226,27 @@ $('create').onsubmit = e => {
   });
 };
 $('open').onclick = e => act(e.currentTarget, async () => {
-  if (!$('projects').value) throw Error('Scegli un progetto dal menu.');
+  if (!$('projects').value) throw Error(t('Scegli un progetto dal menu.'));
   const choice = JSON.parse($('projects').value);
   await request(choice.experiment ? '/mcp/projects' : '/projects/open', 'POST', {name: choice.name});
   await refresh(); await loadProjects();
   if (S.tab === 'settings') loadSettings();
 });
 addEventListener('hashchange', () => { if (S.bearer) setTab(location.hash.slice(1)); });
+
+/* ---------- language ---------- */
+// Static text switches at once; what the dashboard draws is drawn again in the new language.
+$('lang').onclick = () => {
+  LANG = LANG === 'it' ? 'en' : 'it';
+  localStorage.setItem('asm-lang', LANG);
+  translatePage();
+  applyTheme(localStorage.getItem('asm-theme') || '');
+  for (const link of document.querySelectorAll('[data-table]')) link.textContent = t($(link.dataset.table).hidden ? 'Tabella' : 'Nascondi tabella');
+  S.seenTask = ''; S.seenSeq = 0; S.flowSignature = ''; S.lastOverview = S.lastProgress = S.lastFlow = 0; $('events').replaceChildren();
+  if (S.history.length) showHistory();
+  // The note over the assignment form is written when a task is opened: write it again, unless the user is typing.
+  if (S.selected && !form.dirty) { form.loadedFor = ''; fillFromTask(S.selected, false); }
+  if (keys && $('keyStatus').textContent) keyStatus();
+  if (!S.bearer) $('connection').textContent = t('Disconnesso');
+  refresh();
+};

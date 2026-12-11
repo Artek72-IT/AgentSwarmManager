@@ -38,7 +38,7 @@ if(WIN32 AND EXISTS "${asm_qt_sdk}/bin/windeployqt.exe")
 endif()
 
 qt_add_resources(AgentSwarmManager protocol PREFIX "/" FILES ModelliAI.json LivelliCalcolo.json)
-qt_add_resources(AgentSwarmManager dashboard PREFIX "/" FILES web/index.html web/dashboard.css web/dashboard.js)
+qt_add_resources(AgentSwarmManager dashboard PREFIX "/" FILES web/index.html web/dashboard.css web/dashboard.js web/i18n.js)
 qt_add_resources(AgentSwarmManager document_import PREFIX "/" FILES templates/import_project_documents.py)
 # templates/ is the only source of the defaults: the copies in the build folder are always overwritten, and editing a
 # template makes CMake reconfigure on the next build. The Manager copies them into a project only when the project does
