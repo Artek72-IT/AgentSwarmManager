@@ -1750,15 +1750,34 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                     return;
                 }
             }
+            // A task edits only the text files it wrote itself; when the name belongs to an earlier task,
+            // the edit goes to this task's numbered version of it, if there is one.
+            QString target=name;
+            if(!source){
+                const auto owned=snapshot.value("ownedTaskFiles").toObject();
+                const QString key=name.toCaseFolded();
+                target=snapshot.value("taskFileNames").toObject().value(key).toString();
+                if(target.isEmpty() || !owned.contains(target.toCaseFolded()))target=owned.value(key).toString();
+                if(target.isEmpty()){
+                    // A correctable request, not a failed attempt or assignment: the agent is told what to do instead.
+                    timeline("file.patch_refused",actor,id,{{"file",name}});
+                    timeline("tool.finished",actor,id,{{"action",action},{"ok",false},{"file",name},{"source_run",reviewRun}});
+                    dispatch(actor,context+"\n[Manager result] apply_patch failed | "+name+" was not written in this task, "
+                        "and files of earlier tasks are not edited in place. Read it with read_file and save the corrected "
+                        "text with write_file: this task's version is kept under its own name and the earlier file stays unchanged.");
+                    return;
+                }
+            }
             const QString before=args["before"].toString();
             QString after=args["after"].toString();
-            const bool ok=taskFile(name,after,true,error,false,nullptr,true,&before,nullptr,source);
+            const bool ok=taskFile(target,after,true,error,false,nullptr,true,&before,nullptr,source);
             if(ok){
-                captureApiOutput(name,{});
-                timeline("file.modified",actor,id,{{"file",name}});
+                captureApiOutput(target,target==name?QString():name);
+                timeline("file.modified",actor,id,{{"file",target},{"requested",name}});
             }
-            if(ok && requestHtmlReview(actor,id,name,context))return;
-            finish(ok,ok?QString("File updated: ")+name:error);return;
+            if(ok && requestHtmlReview(actor,id,target,context))return;
+            finish(ok,ok?"File updated: "+target+(target==name?QString():" (this task's version of "+name+
+                ", which belongs to an earlier task)"):error);return;
         }
         const QString expected=args["contains"].toString();
         const bool binary=generatedDocument(extension);

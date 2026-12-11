@@ -1,0 +1,135 @@
+{
+  "title": "apply_patch edits only files written in this task: a file of an earlier task is refused without losing an attempt, and the name of an earlier task's file patches this task's numbered version (project 16s finding)",
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 1,
+    "review_limit": 2
+  },
+  "task_files": {
+    "capitolo_01.md": "Testo del task precedente.\n",
+    "note.md": "Nota del task precedente.\n"
+  },
+  "markdown": "Aggiorna i file del capitolo. Rispondi FATTO.",
+  "timeout_s": 120,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "apply_patch",
+          "args": {
+            "name": "note.md",
+            "before": "Nota",
+            "after": "Appunto"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "apply_patch failed",
+        "note.md was not written in this task",
+        "the earlier file stays unchanged"
+      ],
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "Prima stesura del capitolo."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "capitolo_01_1.md"
+      ],
+      "calls": [
+        {
+          "op": "apply_patch",
+          "args": {
+            "name": "capitolo_01.md",
+            "before": "Prima",
+            "after": "Seconda"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "File updated: capitolo_01_1.md (this task's version of capitolo_01.md"
+      ],
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_01_1.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Seconda stesura del capitolo."
+      ],
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_01.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Testo del task precedente."
+      ],
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "note.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Nota del task precedente."
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "file.patch_refused",
+      "file.modified"
+    ],
+    "absent_events": [
+      "task.blocked"
+    ],
+    "event_details": [
+      {
+        "type": "file.modified",
+        "contains": "capitolo_01_1.md"
+      }
+    ]
+  }
+}
