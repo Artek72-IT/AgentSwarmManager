@@ -6,6 +6,8 @@ AgentSwarmManager is a Windows desktop application (Qt 6 / C++17) that coordinat
 
 The models propose; the Manager decides.
 
+![The web dashboard, Flow tab: a five-chapter novel planned by FlowChartAgent and completed node by node](docs/img/dashboard_flusso.png)
+
 ## Why it exists
 
 Most agent frameworks give the model a shell and hope for the best. That is fine for a five-minute demo. It is not fine when an agent works on the same project for weeks, across hundreds of tasks, on the machine you use every day. AgentSwarmManager is designed for that long-running case:
@@ -62,9 +64,10 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
 - **HTTP API** (`/api/v1`, bearer token): manage projects, agents, tasks, OCR runs and paused commands. A headless `--api-only` mode starts the Manager without a window.
 - **MCP bridge** (`ManagerMcpBridge.exe`, STDIO): lets an MCP client such as Claude or another assistant create experiments and submit, monitor or cancel tasks.
 - **File command queue:** another program can drive the Manager by dropping JSON files into a folder.
-- **Local web dashboard** on `127.0.0.1`, with four tabs:
+- **Local web dashboard** on `127.0.0.1`, with five tabs:
   - **Overview:** task counters, cloud tokens against the project limit, provider balance and usage, service status, and token usage by agent and by provider.
   - **Tasks:** submit assignments and watch each task live. An animated agent-flow diagram shows the active agent pulsing and requests travelling through the Manager. The tab also has a phase stepper, a per-agent activity timeline, a cumulative token chart, the task budget and a filterable event log.
+  - **Flow:** the project flow as a diagram of nodes, with each node's state, executor, goal and end clauses, the tokens of the flow's tasks, JSON editing and revision requests, and the answers to nodes that wait for the user.
   - **Progress:** the project's progress journal.
   - **Settings:** task options, agent profiles, API keys, the project token limit and the document index.
 - **Reproducible test runs:** tasks submitted through the API record a manifest, an execution log, their artifacts and automatic acceptance checks (`summary_equals`, `artifact_exists`, `csv_number`).
