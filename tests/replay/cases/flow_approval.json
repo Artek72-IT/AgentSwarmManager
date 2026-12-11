@@ -1,0 +1,163 @@
+{
+  "title": "Flow mode, stage T6: with approval on, a new flow waits for the user; approving another revision is refused, approving the current one lets the next task run it",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2,
+    "flow_approval": true
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "tasks": [
+    {
+      "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+      "expect": {
+        "state": "blocked",
+        "events": [
+          "flow.created",
+          "flow.waiting_user"
+        ],
+        "absent_events": [
+          "flow.started"
+        ],
+        "event_details": [
+          {
+            "type": "task.blocked",
+            "contains": "waits for the user's approval"
+          }
+        ],
+        "files": [
+          {
+            "path": "Flusso/flusso.json",
+            "contains": [
+              "Nota del giorno"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+      "before": [
+        {
+          "method": "POST",
+          "path": "/web/flow/approve",
+          "body": {
+            "project": "{project}",
+            "revision": 2
+          },
+          "expect_error": "non è quella corrente"
+        },
+        {
+          "method": "POST",
+          "path": "/web/flow/approve",
+          "body": {
+            "project": "{project}",
+            "revision": 1
+          }
+        }
+      ],
+      "expect": {
+        "state": "completed",
+        "events": [
+          "flow.loaded",
+          "flow.approved",
+          "flow.completed"
+        ],
+        "absent_events": [
+          "flow.requested",
+          "flow.waiting_user"
+        ]
+      }
+    }
+  ],
+  "responses": [
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Nota del giorno",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+              "revision": 1,
+              "nodes": [
+                {
+                  "id": "nota",
+                  "type": "lavoro",
+                  "title": "Scrivi la nota",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+                  "inputs": [
+                    "tema.txt"
+                  ],
+                  "outputs": [
+                    "nota.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "nota.md",
+                        "min": 40,
+                        "max": 600
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Nota consegnata",
+                  "after": [
+                    "nota"
+                  ],
+                  "done": [
+                    {
+                      "exists": "nota.md"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Project assignment"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Project flow: Nota del giorno",
+        "Current node: nota",
+        "nota.md has 40-600 characters"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md scritta: tre frasi sul faro."
+          }
+        }
+      ]
+    }
+  ]
+}

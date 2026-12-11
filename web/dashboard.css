@@ -302,3 +302,59 @@ form.card button:not(.link){margin-top:6px}
 @media (max-width:1100px){.task-layout{grid-template-columns:1fr}.monitor{position:static}}
 @media (max-width:860px){.cols,.cols.wide-left{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}.project-switch{order:3;max-width:none;flex-basis:100%}.topbar{flex-wrap:wrap}.events li{grid-template-columns:4em 1fr}.events .who{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Flow view: layered graph of the project flow, node panel and the user's answers. */
+.flow-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:start}
+.flow-title h2{font-size:20px;margin:2px 0}
+.flow-stats{display:flex;gap:28px;flex-wrap:wrap}
+.flow-stats>div{display:flex;flex-direction:column;gap:2px}
+.flow-stats strong{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.flow-bar{display:block;width:150px;height:6px;border-radius:3px;background:var(--grid);overflow:hidden;margin-top:4px}
+.flow-bar i{display:block;height:100%;width:0;background:var(--good);transition:width .6s ease}
+.flow-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.flow-status{grid-column:1/-1;margin:0;font-size:14px}
+.flow-status:empty{display:none}
+.flow-status.wait{background:#fff6dd;border:1px solid #f3d27a;border-radius:8px;padding:8px 12px}
+.flow-status.bad{background:#fff0eb;border:1px solid #f4c3b5;color:var(--critical-ink);border-radius:8px;padding:8px 12px}
+:root[data-theme="dark"] .flow-status.wait{background:#33290b;border-color:#6b5414}
+:root[data-theme="dark"] .flow-status.bad{background:#3a1d1a;border-color:#6d2f29}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .flow-status.wait{background:#33290b;border-color:#6b5414}
+  :root:where(:not([data-theme="light"])) .flow-status.bad{background:#3a1d1a;border-color:#6d2f29}}
+.flow-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.flow-graph{overflow:auto;padding:4px 0}
+.flow-graph svg{display:block;margin:0 auto}
+.flow-graph text{fill:var(--ink);font-size:13px}
+.flow-graph .sub{fill:var(--ink-2);font-size:11px}
+.flow-graph .grp{fill:var(--surface-2);stroke:var(--line-strong);stroke-dasharray:4 3}
+.flow-graph .grplabel{fill:var(--ink-2);font-size:12px;font-weight:600}
+.flow-graph .edge{fill:none;stroke:var(--line-strong);stroke-width:1.5}
+.flow-graph .fail{fill:none;stroke:var(--serious);stroke-width:1.5;stroke-dasharray:5 4}
+.flow-graph .node{cursor:pointer}
+.flow-graph .node .box{fill:var(--surface);stroke:var(--line-strong);stroke-width:1.5}
+.flow-graph .node:hover .box,.flow-graph .node:focus-visible .box{stroke:var(--accent)}
+.flow-graph .node:focus-visible{outline:none}
+.flow-graph .node.sel .box{stroke:var(--accent);stroke-width:3}
+.flow-graph .node.closed .box{stroke:var(--good)}
+.flow-graph .node.in_corso .box{stroke:var(--accent);stroke-width:2;animation:pulse 1.6s ease-in-out infinite}
+.flow-graph .node.blocked .box{stroke:var(--critical);stroke-width:2}
+.flow-graph .node.waiting_user .box{stroke:var(--warning);stroke-width:2.5}
+.flow-graph .node.retry .box{stroke:var(--serious)}
+.flow-graph .badge-text{font-size:12px;font-weight:700}
+.flow-legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding-top:10px;margin-top:6px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.flow-legend span::before{content:attr(data-icon);margin-right:4px;font-weight:800;color:var(--swatch,var(--ink-3))}
+.flow-panel h2{margin-bottom:4px}
+.flow-panel .node-state{font-size:13px;font-weight:600;margin:0 0 10px}
+.flow-panel .node-state::before{content:attr(data-icon);margin-right:5px;color:var(--swatch,var(--ink-3))}
+.flow-panel dl{margin:0;font-size:13px}
+.flow-panel dt{color:var(--ink-3);font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:10px}
+.flow-panel dd{margin:2px 0 0;overflow-wrap:anywhere}
+.flow-panel ul{margin:2px 0 0;padding-left:18px}
+.flow-panel .question{background:#fff6dd;border:1px solid #f3d27a;border-radius:10px;padding:10px 12px;margin:0 0 12px}
+:root[data-theme="dark"] .flow-panel .question{background:#33290b;border-color:#6b5414}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .flow-panel .question{background:#33290b;border-color:#6b5414}}
+.flow-panel .question p{margin:0 0 6px;font-weight:600}
+.flow-panel .question textarea{font:14px/1.5 system-ui,sans-serif}
+.flow-panel .question .row{margin-top:8px;flex-wrap:wrap}
+.flow-issues{margin:10px 0 0;padding-left:18px;color:var(--critical-ink);font:13px/1.5 Consolas,monospace}
+.ok-ink{color:var(--good-ink)}
+@media (max-width:1100px){.flow-layout{grid-template-columns:1fr}.flow-head{grid-template-columns:1fr}}

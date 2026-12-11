@@ -350,7 +350,10 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             (path=="/api/v1/projects" || path=="/api/v1/projects/open" || path=="/api/v1/projects/close" ||
              path=="/api/v1/tasks" || path==managerMcpCreatePath)) ||
             (method=="PUT" && (path=="/api/v1/agents" || path=="/api/v1/credentials/deepseek" ||
-             (dashboardLocal && (path=="/api/v1/web/credential" || path=="/api/v1/web/budget" || path=="/api/v1/web/options"))));
+             (dashboardLocal && (path=="/api/v1/web/credential" || path=="/api/v1/web/budget" || path=="/api/v1/web/options" ||
+                                 path=="/api/v1/web/flow")))) ||
+            (method=="POST" && dashboardLocal && (path=="/api/v1/web/flow/approve" || path=="/api/v1/web/flow/revise" ||
+             (path.startsWith("/api/v1/web/flow/nodes/") && path.endsWith("/answer"))));
         const auto lengthHeader=headers.value("content-length","0");
         bool validLength=false;
         const auto length=lengthHeader.toULongLong(&validLength);
@@ -584,8 +587,45 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 send({200,"OK"},{{"credentials",keys},{"ceiling",q.value(0).toLongLong()},{"used",q.value(1).toLongLong()}});
                 return;
             }
+            // The project flow (docs/FlowChartAgent_Progetto.md, section 9): definition and node states, revisions,
+            // approval, the user's answers, a revision asked for the next task and the user's own definition.
+            const QByteArray route=path.indexOf('?')<0?path:path.left(path.indexOf('?'));
+            if(method=="GET" && route=="/api/v1/web/flow"){send({200,"OK"},project.flowOverview());return;}
+            if(method=="GET" && route=="/api/v1/web/flow/revisions"){send({200,"OK"},{{"revisions",project.flowRevisionList()}});return;}
             const auto data=QJsonDocument::fromJson(body).object();
-            if(method=="PUT" && data.value("project").toString()==QFileInfo(QFileInfo(project.db.databaseName()).absolutePath()).fileName()){
+            const bool sameProject=data.value("project").toString()==QFileInfo(QFileInfo(project.db.databaseName()).absolutePath()).fileName();
+            if(route.startsWith("/api/v1/web/flow") && (method=="POST" || method=="PUT")){
+                if(!sameProject){reject(*socket,{409,"Conflict"},"Il progetto indicato non è quello aperto.");return;}
+                QString error;
+                if(method=="POST" && route=="/api/v1/web/flow/approve"){
+                    if(!project.flowApprove(data.value("revision").toInt(-1),error)){reject(*socket,{409,"Conflict"},error);return;}
+                    send({200,"OK"},project.flowOverview());return;
+                }
+                if(method=="POST" && route=="/api/v1/web/flow/revise"){
+                    if(!project.flowRequestRevision(data.value("reason").toString(),error)){reject(*socket,{409,"Conflict"},error);return;}
+                    send({200,"OK"},project.flowOverview());return;
+                }
+                static const QRegularExpression answerPath(R"(\A/api/v1/web/flow/nodes/([A-Za-z0-9_.-]{1,80})/answer\z)");
+                const auto answer=answerPath.match(QString::fromLatin1(route));
+                if(method=="POST" && answer.hasMatch()){
+                    if(!data.value("approved").isBool()){reject(*socket,{400,"Bad Request"},"Indica approved: true o false.");return;}
+                    if(!project.flowAnswer(answer.captured(1),data.value("approved").toBool(),data.value("comment").toString(),error)){
+                        reject(*socket,{409,"Conflict"},error);return;
+                    }
+                    send({200,"OK"},project.flowOverview());return;
+                }
+                if(method=="PUT" && route=="/api/v1/web/flow"){
+                    if(!project.active.isEmpty()){reject(*socket,{409,"Conflict"},"Attendi la fine del task in corso prima di modificare il flusso.");return;}
+                    if(!data.value("flow").isObject()){reject(*socket,{400,"Bad Request"},"Manca il flusso (oggetto JSON).");return;}
+                    QStringList issues;
+                    QJsonObject saved;
+                    if(!project.flowReplace(data.value("flow").toObject(),error,issues,saved)){
+                        send({422,"Unprocessable Content"},{{"error",error},{"issues",QJsonArray::fromStringList(issues)}});return;
+                    }
+                    send({200,"OK"},saved);return;
+                }
+            }
+            if(method=="PUT" && sameProject){
                 if(path=="/api/v1/web/options"){
                     QString error;
                     if(!applyWebOptions(data.value("options").toObject(),error)){reject(*socket,{409,"Conflict"},error);return;}
@@ -665,7 +705,8 @@ QJsonObject ManagerApi::webOptions() const{
     return {{"coder",project.enableCoder->isChecked()},{"inspector",project.enableInspector->isChecked()},
             {"pause_requests",project.pauseManagerRequests->isChecked()},{"local_only",project.localOnly->isChecked()},
             {"condenser",project.useCondenser->isChecked()},{"markdown_memory",project.useMarkdownMemory->isChecked()},
-            {"flow",project.useFlow->isChecked()},{"step_mode",project.stepMode->isChecked()},
+            {"flow",project.useFlow->isChecked()},{"flow_approval",project.useFlowApproval->isChecked()},
+            {"step_mode",project.stepMode->isChecked()},
             {"task_budget",spin(project.budget)},{"review_threshold",spin(project.reviewThreshold)},
             {"review_limit",spin(project.reviewLimit)},{"master_limit",spin(project.masterLimit)},
             {"slots",spin(project.slotLimit)}};
@@ -679,7 +720,8 @@ bool ManagerApi::applyWebOptions(const QJsonObject &options,QString &error){
     }
     const QHash<QString,QCheckBox*> checks{{"coder",project.enableCoder},{"inspector",project.enableInspector},
         {"pause_requests",project.pauseManagerRequests},{"local_only",project.localOnly},{"condenser",project.useCondenser},
-        {"markdown_memory",project.useMarkdownMemory},{"flow",project.useFlow},{"step_mode",project.stepMode}};
+        {"markdown_memory",project.useMarkdownMemory},{"flow",project.useFlow},{"flow_approval",project.useFlowApproval},
+        {"step_mode",project.stepMode}};
     const QHash<QString,QSpinBox*> spins{{"task_budget",project.budget},{"review_threshold",project.reviewThreshold},
         {"review_limit",project.reviewLimit},{"master_limit",project.masterLimit},{"slots",project.slotLimit}};
     // Validate everything first, then apply: a rejected request changes nothing.

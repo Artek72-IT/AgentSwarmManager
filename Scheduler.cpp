@@ -43,6 +43,7 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
     data["aliasLength"]=aliasLength->value();
     data["useCondenser"]=useCondenser->isChecked();
     data["useFlow"]=useFlow->isChecked();
+    data["flowApproval"]=useFlowApproval->isChecked();
     data["condenserTriggerTokens"]=condenserTriggerTokens->value();
     data["condenserSummaryTokens"]=condenserSummaryTokens->value();
     data["reviewHtml"]=reviewHtml->isChecked();

@@ -1,4 +1,4 @@
-﻿#include "ProjectPanel.h"
+#include "ProjectPanel.h"
 #include "AgentChatSummary.h"
 #include "ui_ProjectPanel.h"
 #include "AgentContents.h"
@@ -235,6 +235,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     aliasLength=ui.aliasLength;
     useCondenser=ui.useCondenser;
     useFlow=ui.useFlow;
+    useFlowApproval=ui.useFlowApproval;
     condenserTriggerTokens=ui.condenserTriggerTokens;
     condenserSummaryTokens=ui.condenserSummaryTokens;
     reviewHtml=ui.reviewHtml;
@@ -382,6 +383,7 @@ bool ProjectPanel::sql(QString statement,QVariantList values,QSqlQuery *result){
     q.prepare(statement);
     for(const auto &value : values) q.addBindValue(value);
     if(!q.exec()){
+        lastSqlError=q.lastError().text();
         log("Project database error | " + q.lastError().text());
         return false;
     }
@@ -424,6 +426,7 @@ bool ProjectPanel::save(){
         || !sql("UPDATE condenser_settings SET trigger_tokens=?",{condenserTriggerTokens->value()})
         || !sql("UPDATE condenser_summary_settings SET max_tokens=?",{condenserSummaryTokens->value()})
         || !sql("UPDATE flow_options SET enabled=?",{useFlow->isChecked()})
+        || !sql("UPDATE flow_approval_options SET enabled=?",{useFlowApproval->isChecked()})
         || !sql("UPDATE html_review_options SET enabled=?",{reviewHtml->isChecked()})
         || !sql("UPDATE task_agent_roles SET inspector=?,coder=?",{enableInspector->isChecked(),enableCoder->isChecked()})
         || !sql("UPDATE manager_pause_options SET enabled=?",{pauseManagerRequests->isChecked()})
@@ -598,6 +601,13 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         && sql("CREATE TABLE IF NOT EXISTS ocr_sources(output_path TEXT PRIMARY KEY COLLATE NOCASE, source_path TEXT NOT NULL)")
         && sql("CREATE TABLE IF NOT EXISTS artifact_migration(done INTEGER NOT NULL)")
         && sql("INSERT INTO flow_options SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM flow_options)")
+        // Stage T6: approval of the flow before it runs (on by default), questions to the user and revisions they ask for.
+        && sql("CREATE TABLE IF NOT EXISTS flow_approval_options(enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
+        && sql("INSERT INTO flow_approval_options SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM flow_approval_options)")
+        && sql("CREATE TABLE IF NOT EXISTS flow_user(revision INTEGER NOT NULL, node TEXT NOT NULL, kind TEXT NOT NULL, "
+               "question TEXT NOT NULL, answer TEXT, comment TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', "
+               "passed TEXT NOT NULL DEFAULT '[]', asked_utc TEXT NOT NULL, answered_utc TEXT, PRIMARY KEY(revision,node))")
+        && sql("CREATE TABLE IF NOT EXISTS flow_requests(id INTEGER PRIMARY KEY CHECK(id=1), reason TEXT NOT NULL, utc TEXT NOT NULL)")
         && sql("CREATE TABLE IF NOT EXISTS html_review_options(enabled INTEGER NOT NULL)")
         && sql("INSERT INTO html_review_options SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM html_review_options)")
         && sql("CREATE TABLE IF NOT EXISTS manager_pause_options(enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
@@ -668,6 +678,8 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         flowColumns.finish();
         if(ok && !present.contains("assignment"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN assignment TEXT NOT NULL DEFAULT ''");
         if(ok && !present.contains("node"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN node TEXT NOT NULL DEFAULT ''");
+        // auto: no approval needed; pending: waits for the user; approved: approved, not yet run; started: running.
+        if(ok && !present.contains("approval"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN approval TEXT NOT NULL DEFAULT 'auto'");
     }
     if(schema>1){log("Unsupported project version");ok=false;}
     if(ok && schema==0){
@@ -730,6 +742,8 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
     condenserSummaryTokens->setValue(q.value(0).toInt());
     if(!sql("SELECT enabled FROM flow_options",{},&q) || !q.next())return false;
     useFlow->setChecked(q.value(0).toBool());
+    if(!sql("SELECT enabled FROM flow_approval_options",{},&q) || !q.next())return false;
+    useFlowApproval->setChecked(q.value(0).toBool());
     if(!sql("SELECT enabled FROM html_review_options",{},&q) || !q.next())return false;
     reviewHtml->setChecked(q.value(0).toBool());
     if(!sql("SELECT inspector,coder FROM task_agent_roles",{},&q) || !q.next())return false;

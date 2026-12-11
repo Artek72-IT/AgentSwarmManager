@@ -43,6 +43,7 @@
       <nav class="tabs" role="tablist" aria-label="Sezioni">
         <button role="tab" id="tab-overview" aria-controls="overview" data-tab="overview">Panoramica</button>
         <button role="tab" id="tab-tasks" aria-controls="tasks" data-tab="tasks">Task <span id="activeBadge" class="badge" hidden></span></button>
+        <button role="tab" id="tab-flusso" aria-controls="flusso" data-tab="flusso">Flusso <span id="flowBadge" class="badge" hidden></span></button>
         <button role="tab" id="tab-progress" aria-controls="progress" data-tab="progress">Avanzamento</button>
         <button role="tab" id="tab-settings" aria-controls="settings" data-tab="settings">Impostazioni</button>
       </nav>
@@ -175,6 +176,58 @@
       </div>
     </section>
 
+    <!-- FLUSSO -->
+    <section id="flusso" role="tabpanel" aria-labelledby="tab-flusso" class="panel" hidden>
+      <section id="flowEmpty" class="card" hidden>
+        <h2>Nessun flusso nel progetto</h2>
+        <p class="hint" id="flowEmptyText"></p>
+      </section>
+      <div id="flowBody" hidden>
+        <section class="card flow-head">
+          <div class="flow-title">
+            <p class="eyebrow" id="flowRevision"></p>
+            <h2 id="flowName"></h2>
+            <p class="hint" id="flowGoal"></p>
+          </div>
+          <div class="flow-stats">
+            <div><span class="tile-label">Nodi chiusi</span><strong id="flowClosed">—</strong><span class="flow-bar" aria-hidden="true"><i id="flowBar"></i></span></div>
+            <div><span class="tile-label">Token dei task del flusso</span><strong id="flowTokens">—</strong><span class="tile-sub" id="flowTasks"></span></div>
+          </div>
+          <div class="flow-actions">
+            <button type="button" id="flowEdit" class="ghost">Modifica JSON</button>
+            <button type="button" id="flowRevise">Chiedi revisione</button>
+            <button type="button" id="flowApprove" class="primary" hidden>Approva flusso</button>
+            <button type="button" id="flowContinue" class="primary" hidden>Continua il flusso</button>
+          </div>
+          <p id="flowStatus" class="flow-status" role="status"></p>
+        </section>
+        <form id="flowReviseForm" class="card" hidden>
+          <h2>Chiedi una revisione a FlowChartAgent</h2>
+          <p class="hint">La richiesta parte all'avvio del prossimo task del flusso, prima di ogni altro nodo. I nodi chiusi restano chiusi, salvo quelli che FlowChartAgent riapre.</p>
+          <label for="flowReason">Che cosa va cambiato</label>
+          <textarea id="flowReason" rows="3" maxlength="2000" required></textarea>
+          <div class="row"><button class="primary">Salva la richiesta</button><button type="button" class="ghost" id="flowReviseCancel">Annulla</button></div>
+        </form>
+        <form id="flowEditForm" class="card" hidden>
+          <h2>Modifica il flusso</h2>
+          <p class="hint">Il Manager lo controlla come una revisione: diventa la revisione successiva, già approvata. I nodi chiusi mantengono id, tipo e uscite, salvo quelli elencati in <span class="mono">reopen</span>.</p>
+          <label for="flowJson">Definizione JSON</label>
+          <textarea id="flowJson" rows="18" spellcheck="false"></textarea>
+          <ul id="flowIssues" class="flow-issues" hidden></ul>
+          <div class="row"><button class="primary">Salva la revisione</button><button type="button" class="ghost" id="flowEditCancel">Annulla</button></div>
+        </form>
+        <div class="flow-layout">
+          <section class="card">
+            <div class="card-head"><h2>Nodi</h2><button class="link" data-table="flowTable">Tabella</button></div>
+            <div id="flowGraph" class="flow-graph"></div>
+            <div id="flowLegend" class="flow-legend"></div>
+            <table id="flowTable" class="data" hidden><thead><tr><th>Nodo</th><th>Stato</th><th>Tentativi</th><th>Esecutore</th></tr></thead><tbody></tbody></table>
+          </section>
+          <aside id="flowPanel" class="card flow-panel" aria-live="polite"></aside>
+        </div>
+      </div>
+    </section>
+
     <!-- AVANZAMENTO -->
     <section id="progress" role="tabpanel" aria-labelledby="tab-progress" class="panel" hidden>
       <div class="cols wide-left">
@@ -208,6 +261,7 @@
               <label class="switch"><input type="checkbox" id="oCondenser"><span>Riassunto della storia (CondenserAgent)</span></label>
               <label class="switch"><input type="checkbox" id="oMemory"><span>Memoria in Markdown</span></label>
               <label class="switch"><input type="checkbox" id="oFlow"><span>Modalità Flusso (FlowChartAgent)</span></label>
+          <label class="switch"><input type="checkbox" id="oFlowApproval"><span>Approva il flusso prima che parta</span></label>
             </div>
             <div class="grid-fields">
               <label>Budget token per task<input type="number" id="oBudget"></label>

@@ -158,7 +158,7 @@ bool ProjectPanel::recordApiExperiment(const QString &id,const QJsonObject &data
     rows.finish();
     QJsonObject settings;
     for(const auto key:{"localOnly","port","reviewThreshold","reviewLimit","masterLimit","useCondenser",
-                        "useFlow","condenserTriggerTokens","condenserSummaryTokens","reviewHtml",
+                        "useFlow","flowApproval","condenserTriggerTokens","condenserSummaryTokens","reviewHtml",
                         "useMarkdownMemory","pauseManagerRequests","stepMode","apiLocalModel","agentToolOptions","decisionConfiguration"})
         if(data.contains(key))settings[key]=data.value(key);
     const auto checks=data.value("apiChecks").toArray();

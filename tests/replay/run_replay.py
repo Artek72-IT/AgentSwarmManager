@@ -183,6 +183,7 @@ def configure(database, settings):
                     (settings.get("master_limit", 3), settings.get("review_limit", 2)))
         con.execute("UPDATE settings SET budget=?", (settings.get("budget", 1000000),))
         con.execute("UPDATE flow_options SET enabled=?", (int(settings.get("flow", False)),))
+        con.execute("UPDATE flow_approval_options SET enabled=?", (int(settings.get("flow_approval", False)),))
         con.execute("UPDATE memory_options SET condenser=0")
         con.execute("UPDATE manager_pause_options SET enabled=0")
         con.execute("UPDATE step_mode_options SET enabled=?", (int(settings.get("step_mode", False)),))
@@ -282,6 +283,17 @@ def run_case(path, exe, keep):
         tasks = case.get("tasks") or [{"markdown": case["markdown"], "expect": case.get("expect", {})}]
         for number, step in enumerate(tasks, 1):
             label = f"task {number}: " if len(tasks) > 1 else ""
+            # Dashboard calls made before the task, as the user would in the Flow view: {"method", "path", "body",
+            # "expect_error"}; "{project}" in a body string is the project name.
+            for action in step.get("before", []):
+                body = json.loads(json.dumps(action.get("body", {})).replace("{project}", name))
+                try:
+                    manager.call(action["method"], action["path"], body)
+                    if action.get("expect_error"):
+                        failures.append(f"{label}{action['method']} {action['path']} succeeded, expected an error")
+                except RuntimeError as error:
+                    if action.get("expect_error", "\0") not in str(error):
+                        failures.append(f"{label}{error}")
             task = manager.call("POST", "/tasks", {"project": name, "markdown": step["markdown"], "routing_mode": "off",
                                                    "request_id": f"replay-{name}" + (f"-{number}" if number > 1 else "")})
             deadline = time.time() + case.get("timeout_s", 120)

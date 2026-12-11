@@ -241,9 +241,10 @@ in_attesa ──(dipendenze chiuse)──> pronto ──> in_corso ──> verif
 |---|---|---|
 | GET | `/api/v1/web/flow?project=` | Definizione corrente + stato dei nodi |
 | GET | `/api/v1/web/flow/revisions?project=` | Elenco delle revisioni |
-| POST | `/api/v1/web/flow/approve` | Approva la definizione corrente |
-| PUT | `/api/v1/web/flow` | Sostituisce la definizione (validata come una revisione) |
-| POST | `/api/v1/web/flow/nodes/<id>/answer` | Risponde a una clausola `approval` |
+| POST | `/api/v1/web/flow/approve` | Approva la definizione corrente (`{project, revision}`) |
+| POST | `/api/v1/web/flow/revise` | Chiede a FlowChartAgent una revisione al prossimo task (`{project, reason}`) |
+| PUT | `/api/v1/web/flow` | Sostituisce la definizione (validata come una revisione); 409 con un task attivo, 422 con i codici se non è valida |
+| POST | `/api/v1/web/flow/nodes/<id>/answer` | Risponde a una clausola `approval` o a una revisione dell'utente (`{project, approved, comment}`) |
 
 Un'anteprima statica del grafo, con il flusso del progetto 16, è in [flusso_anteprima.html](flusso_anteprima.html).
 
@@ -327,13 +328,18 @@ Ogni tappa termina con la suite di replay verde e un commit; le run reali solo d
 | T3 ✓ | Esecuzione di `lavoro` e `fine`, clausole deterministiche, `node_done`, contesto per nodo, stato nel database | Replay del romanzo in miniatura (3 nodi): `flow_novel_mini` e altri 7 casi `flow_*` |
 | T4 ✓ | `per_ogni`, `revisione` con Inspector, `on_fail`, ritentativi | Replay con una clausola fallita e una revisione negativa: `flow_per_ogni_review`, `flow_review_clause`, `flow_review_blocked` |
 | T5 ✓ | Revisione del flusso, ripresa tra task diversi, output del flusso con nome canonico | Replay su più task consecutivi: `flow_resume_two_tasks`, `flow_new_assignment`; revisioni: `flow_node_blocked`, `flow_revision_limit`, `flow_review_blocked` |
-| T6 | Vista Flusso nella dashboard e API | Prova nel browser integrato con un flusso di replay |
+| T6 ✓ | Vista Flusso nella dashboard e API, approvazione del flusso (D5), clausola `approval` e revisione con `reviewer: utente` | Replay `flow_approval`, `flow_user_approval`, `flow_user_review`, `flow_user_edit`; prova nel browser integrato con un flusso di replay: approvazione, risposta a un nodo, modifica JSON, richiesta di revisione, tema scuro |
 | T7 | Rimozione della modalità Step e del codice ToolAgent rimasto; manuale | Suite completa |
 | T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token |
 
-Stato provvisorio dopo T5:
-- il flusso, creato o già presente, parte subito: l'approvazione dell'utente (D5) e la sua opzione arrivano con T6, insieme alla vista;
-- una revisione con `reviewer: utente` e la clausola `approval` fermano il task con il motivo (T6);
+Stato provvisorio dopo T6:
+- **approvazione del flusso (D5)**: opzione *Approva il flusso prima che parta* nel pannello del progetto e nelle impostazioni della dashboard (`flow_approval_options`, accesa nei progetti nuovi). Una revisione scritta da FlowChartAgent con l'opzione accesa resta `pending` in `flow_revisions.approval`: il task si ferma (`flow.waiting_user`) e riparte dopo *Approva flusso* con il task successivo. Con l'opzione spenta la revisione è `auto`; un flusso modificato nella dashboard è già `approved`;
+- **risposte dell'utente**: un nodo con clausola `approval` o una revisione con `reviewer: utente` passano in `waiting_user` dopo le clausole deterministiche (e dopo l'Inspector, se c'è una clausola `review`), con la domanda in `flow_user`, e il task si ferma (`node.waiting_user`). La risposta si dà nella vista Flusso e vale con il task successivo: l'approvazione chiude il nodo (`review.approved`, attore `utente`); un rifiuto, sempre con un commento, ritenta un nodo di lavoro o `fine` con il commento come motivo, oppure segue `on_fail` / la revisione del flusso come una revisione negativa;
+- **richiesta di revisione** dalla dashboard: resta in `flow_requests` e al task successivo diventa una richiesta a FlowChartAgent con il motivo dell'utente;
+- **modifica JSON**: il flusso viene validato come una revisione (R1–R3 compresi), diventa la revisione N+1 con autore `utente`, conserva l'incarico registrato e i nodi chiusi; non è possibile con un task attivo;
+- *Continua il flusso* avvia un task con l'incarico registrato nella revisione corrente;
+- un flusso salvato viene riletto senza i controlli R1–R3 sulla sua stessa revisione (`Context.saved`): prima di T6 un flusso alla revisione 2 o con `reopen` veniva rifiutato al task successivo;
+- la vista si aggiorna leggendo `/web/flow` ogni 2 secondi mentre è aperta (ogni 8 secondi per il contatore sulla scheda), non dagli eventi; mancano ancora i token per nodo e il gruppo `per_ogni` comprimibile;
 - l'Inspector riceve al massimo 80.000 caratteri di file per revisione, 24.000 per file; il resto viene tagliato con un avviso;
 - una revisione passa con punteggio pari o superiore a `min_score` e nessuna violazione; senza `min_score` vale la soglia del progetto (strettamente superiore), come per i tool;
 - dopo un `on_fail` le uscite già scritte nel task soddisfano subito le clausole deterministiche: è la nuova revisione a decidere;

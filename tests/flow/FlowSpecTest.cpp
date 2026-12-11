@@ -31,6 +31,7 @@ QStringList check(const QJsonObject &test){
         QSet<QString>{"AgentMaster","AgentCoder","AgentWorker","AgentInspector"};
     context.previous=contextJson.value("previous").toObject();
     context.closed=stringSet(contextJson.value("closed"),false);
+    context.saved=contextJson.value("saved").toBool();
     const auto result=FlowSpec::validate(test.value("flow").toObject(),context);
     const auto expect=test.value("expect").toObject();
     QSet<QString> codes;

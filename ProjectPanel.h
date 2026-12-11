@@ -82,6 +82,8 @@ private:
     QSpinBox *aliasLength= nullptr;
     QCheckBox *useCondenser= nullptr;
     QCheckBox *useFlow= nullptr;
+    QCheckBox *useFlowApproval= nullptr;
+    QString lastSqlError;   // text of the latest failed statement, for errors shown in the dashboard
     QSpinBox *condenserTriggerTokens= nullptr;
     QSpinBox *condenserSummaryTokens= nullptr;
     QCheckBox *reviewHtml= nullptr;
@@ -189,6 +191,21 @@ private:
     bool flowSaveNode(const QString &node);
     QString flowResolveFile(const QString &name) const;
     QJsonObject flowDefinition() const;
+    bool flowValidate(const QJsonObject &flow,const QJsonObject &previous,const QJsonObject &configuration,
+                      QJsonArray &nodes,QStringList &order,QSet<QString> &closed,QStringList &issues,bool saved=false);
+    bool flowStore(const QJsonObject &flow,const QJsonArray &nodes,const QStringList &order,const QJsonObject &previous,
+                   const QSet<QString> &closed,const QJsonObject &record,QStringList &kept,QString &error);
+    void flowWaitForApproval(int revision);
+    bool flowNeedsUser(const QJsonObject &node) const;
+    void flowAskUser(const QString &actor,const QString &id,const QString &summary,const QStringList &passed);
+    void flowUserAnswer(const QString &node,const QString &id);
+    QJsonObject flowPanelConfiguration();
+    QJsonObject flowOverview();
+    QJsonArray flowRevisionList();
+    bool flowApprove(int revision,QString &error);
+    bool flowAnswer(const QString &node,bool approved,const QString &comment,QString &error);
+    bool flowRequestRevision(const QString &reason,QString &error);
+    bool flowReplace(QJsonObject flow,QString &error,QStringList &issues,QJsonObject &saved);
     void flowAskRevision(const QJsonObject &flow,const QString &reason,const QString &node);
     bool flowOwnsOutput(const QString &name) const;
     void flowClaimOutput(const QString &name);

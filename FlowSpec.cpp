@@ -453,6 +453,7 @@ void Checker::checkGraph(const QJsonObject &flow){
 }
 
 void Checker::checkRevision(const QJsonObject &flow){
+    if(context.saved)return;
     if(context.previous.isEmpty()){
         if(flow.contains("reopen"))issue("V1",{},"Field reopen belongs only to a revision of an existing flow.");
         if(flow.value("revision").toInt(1)!=1)issue("R3",{},"The first flow of a project has revision 1.");

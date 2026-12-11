@@ -20,6 +20,7 @@ struct Context {
     QSet<QString> executors;      // enabled roles: AgentMaster, AgentCoder, AgentWorker, AgentInspector
     QJsonObject previous;         // previous definition, empty for the first flow of the project
     QSet<QString> closed;         // expanded ids of the nodes closed under the previous definition
+    bool saved=false;             // a definition already accepted and read back: revision and reopen are not rechecked
 };
 
 struct Result {

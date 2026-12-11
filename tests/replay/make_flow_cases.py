@@ -99,6 +99,24 @@ BAD_CLOSED["nodes"][0]["done"] = [{"chars": {"file": "nota_a.md", "min": 40, "ma
 BAD_CLOSED["nodes"][1]["inputs"] = ["nota_a.md"]
 REVIEWED_NOTE = copy.deepcopy(NOTE)
 REVIEWED_NOTE["nodes"][0]["done"].append({"review": {"criteria": "Cita la custode del faro.", "min_score": 80}})
+APPROVED_NOTE = copy.deepcopy(NOTE)
+APPROVED_NOTE["nodes"][0]["done"].append({"approval": "La nota va bene?"})
+USER_REVIEW = copy.deepcopy(NOTE)
+USER_REVIEW["nodes"].insert(1, {"id": "lettura", "type": "revisione", "title": "Lettura dell'utente", "after": ["nota"],
+                                "files": ["nota.md"], "criteria": "La nota parla della custode.", "reviewer": "utente",
+                                "on_fail": "nota", "done": [{"exists": "nota.md"}]})
+USER_REVIEW["nodes"][2]["after"] = ["lettura"]
+EDITED_NOTE = copy.deepcopy(NOTE)
+EDITED_NOTE["title"] = "Nota del giorno, corretta"
+NOTE_TEXT_2 = "La custode di Capo Bianco accende il faro ogni sera. La luce guida le navi. Nessuna notte resta al buio."
+
+
+def web(method, path, body=None, expect_error=None):
+    """A dashboard call made before a task, as the user would in the Flow view."""
+    action = {"method": method, "path": path, "body": dict({"project": "{project}"}, **(body or {}))}
+    if expect_error:
+        action["expect_error"] = expect_error
+    return action
 
 SETTINGS = {"flow": True, "coder": False, "inspector": True, "master_limit": 3, "review_limit": 2}
 TASK = {"tema.txt": "Il faro di Capo Bianco.\n"}
@@ -250,6 +268,101 @@ cases = {
                 "La nota non parla del tema.", "- nota: closed, 1 attempts | nota.md scritta"])],
         "expect": {"state": "completed", "events": ["review.revision_requested", "flow.revision_requested", "flow.revised", "flow.completed"],
                    "event_details": [{"type": "flow.revised", "contains": "\"kept\":\"nota\""}]},
+    },
+    "flow_approval": {
+        "title": "Flow mode, stage T6: with approval on, a new flow waits for the user; approving another revision is "
+                 "refused, approving the current one lets the next task run it",
+        "settings": dict(SETTINGS, flow_approval=True), "task_files": TASK,
+        "tasks": [
+            {"markdown": MARKDOWN, "expect": {
+                "state": "blocked", "events": ["flow.created", "flow.waiting_user"], "absent_events": ["flow.started"],
+                "event_details": [{"type": "task.blocked", "contains": "waits for the user's approval"}],
+                "files": [{"path": "Flusso/flusso.json", "contains": ["Nota del giorno"]}]}},
+            {"markdown": MARKDOWN,
+             "before": [web("POST", "/web/flow/approve", {"revision": 2}, expect_error="non è quella corrente"),
+                        web("POST", "/web/flow/approve", {"revision": 1})],
+             "expect": {"state": "completed", "events": ["flow.loaded", "flow.approved", "flow.completed"],
+                        "absent_events": ["flow.requested", "flow.waiting_user"]}},
+        ],
+        "responses": [submit(NOTE, expect_prompt=["## Project assignment"])] + NOTE_WORK,
+    },
+    "flow_user_approval": {
+        "title": "Flow mode, stage T6: an approval clause stops the task with the question; a refusal needs a comment "
+                 "and sends the node back to the Master with it; the approval closes the node and the flow",
+        "settings": SETTINGS, "task_files": TASK,
+        "project_files": {"Flusso/flusso.json": APPROVED_NOTE},
+        "tasks": [
+            {"markdown": MARKDOWN, "expect": {
+                "state": "blocked", "events": ["node.waiting_user"], "absent_events": ["node.closed"],
+                "event_details": [{"type": "task.blocked", "contains": "Flow node nota waits for the user: La nota va bene?"}]}},
+            {"markdown": MARKDOWN,
+             "before": [web("POST", "/web/flow/nodes/nota/answer", {"approved": False}, expect_error="Scrivi che cosa va corretto"),
+                        web("POST", "/web/flow/nodes/fine/answer", {"approved": True}, expect_error="non attende una risposta"),
+                        web("POST", "/web/flow/nodes/nota/answer", {"approved": False, "comment": "Nomina la custode."})],
+             "expect": {"state": "blocked", "events": ["review.revision_requested", "node.check_failed", "node.waiting_user"],
+                        "absent_events": ["node.closed"]}},
+            {"markdown": MARKDOWN,
+             "before": [web("POST", "/web/flow/nodes/nota/answer", {"approved": True, "comment": "Ora va bene."})],
+             "expect": {"state": "completed", "events": ["review.approved", "node.closed", "flow.completed"],
+                        "event_details": [{"type": "node.closed", "contains": "user approved: Ora va bene."}],
+                        "files": [{"path": "TaskFiles/nota.md", "contains": ["La custode di Capo Bianco"]}]}},
+        ],
+        "responses": NOTE_WORK + [
+            master("write_file", {"name": "nota.md", "text": NOTE_TEXT_2}, expect_prompt=[
+                "This node was reopened. The user did not approve the result: Nomina la custode."]),
+            master("node_done", {"summary": "nota.md riscritta con la custode."}),
+        ],
+    },
+    "flow_user_review": {
+        "title": "Flow mode, stage T6: a revisione node with reviewer utente waits for the user; a refusal reopens its "
+                 "on_fail node with the comment, the approval of the new text ends the flow",
+        "settings": SETTINGS, "task_files": TASK,
+        "project_files": {"Flusso/flusso.json": USER_REVIEW},
+        "tasks": [
+            {"markdown": MARKDOWN, "expect": {
+                "state": "blocked", "events": ["node.closed", "node.waiting_user"],
+                "event_details": [{"type": "task.blocked", "contains": "Review nota.md: La nota parla della custode."}]}},
+            {"markdown": MARKDOWN,
+             "before": [web("POST", "/web/flow/nodes/lettura/answer", {"approved": False, "comment": "Manca la custode."})],
+             "expect": {"state": "blocked", "events": ["review.revision_requested", "node.reopened", "node.waiting_user"]}},
+            {"markdown": MARKDOWN,
+             "before": [web("POST", "/web/flow/nodes/lettura/answer", {"approved": True})],
+             "expect": {"state": "completed", "events": ["review.approved", "flow.completed"],
+                        "event_details": [{"type": "node.closed", "contains": "\"checks\":\"nota.md exists; user approved\""}]}},
+        ],
+        "responses": NOTE_WORK + [
+            master("write_file", {"name": "nota.md", "text": NOTE_TEXT_2}, expect_prompt=[
+                "This node was reopened. Review lettura did not pass: user did not approve: Manca la custode."]),
+            master("node_done", {"summary": "nota.md riscritta con la custode."}),
+        ],
+    },
+    "flow_user_edit": {
+        "title": "Flow mode, stage T6: the user's own definition is validated as the next revision (an invalid one is "
+                 "refused with the rule codes); a revision asked in the Flow view goes to FlowChartAgent at the next task",
+        "settings": SETTINGS, "task_files": TASK,
+        "project_files": {"Flusso/flusso.json": NOTE},
+        "tasks": [
+            {"markdown": MARKDOWN,
+             "before": [web("PUT", "/web/flow", {"flow": NO_END}, expect_error="Il flusso non è valido"),
+                        web("PUT", "/web/flow", {"flow": EDITED_NOTE}),
+                        web("POST", "/web/flow/revise", {"reason": ""}, expect_error="Scrivi il motivo"),
+                        web("POST", "/web/flow/revise", {"reason": "Aggiungi una seconda nota."})],
+             "expect": {"state": "completed",
+                        "events": ["flow.loaded", "flow.revision_requested", "flow.revised", "flow.completed"],
+                        "absent_events": ["flow.invalid"],
+                        "files": [{"path": "Flusso/revisioni/flusso_r1.json", "contains": ["\"Nota del giorno\""]},
+                                  {"path": "Flusso/revisioni/flusso_r2.json", "contains": ["Nota del giorno, corretta"]},
+                                  {"path": "Flusso/flusso.json", "contains": ["\"revision\": 3", "nota2.md"]}]}},
+        ],
+        "responses": [
+            submit(dict(TWO_NOTES, revision=3), expect_prompt=[
+                "## Current flow (revision 2)", "Nota del giorno, corretta", "The user asks for a revision: Aggiungi una seconda nota.",
+                "with revision 3"]),
+            master("write_file", {"name": "nota.md", "text": NOTE_TEXT}),
+            master("node_done", {"summary": "nota.md scritta."}),
+            master("write_file", {"name": "nota2.md", "text": NOTE_TEXT_2}),
+            master("node_done", {"summary": "nota2.md scritta."}),
+        ],
     },
     "flow_resume_two_tasks": {
         "title": "Flow mode, stage T5: later tasks with the same assignment resume the flow at the first open node; "

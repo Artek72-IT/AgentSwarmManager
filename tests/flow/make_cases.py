@@ -216,6 +216,8 @@ case("r3_revision_number", "A revision is numbered previous + 1", f, False, ["R3
      context={"previous": novel(), "closed": closed})
 f = novel(); f["reopen"] = []
 case("v1_reopen_first_flow", "reopen belongs only to a revision", f, False, ["V1"], ["belongs only to a revision"])
+case("saved_revision_read_back", "A saved revision read back (revision 2 with reopen) is not checked as a first flow", f2, True,
+     context={"saved": True})
 
 OUT.mkdir(exist_ok=True)
 for old in OUT.glob("*.json"):

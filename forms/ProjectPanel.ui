@@ -430,13 +430,23 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="6" column="0" colspan="2">
+                 <item row="6" column="0">
                   <widget class="QCheckBox" name="useFlow">
                    <property name="toolTip">
                     <string>FlowChartAgent writes the project flow; the Manager validates it and saves it in Flusso/flusso.json.</string>
                    </property>
                    <property name="text">
                     <string>Flow mode (FlowChartAgent)</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="6" column="1">
+                  <widget class="QCheckBox" name="useFlowApproval">
+                   <property name="toolTip">
+                    <string>A flow written or revised by FlowChartAgent waits for the user's approval in the dashboard Flow view before it runs.</string>
+                   </property>
+                   <property name="text">
+                    <string>Approve the flow before it runs</string>
                    </property>
                   </widget>
                  </item>

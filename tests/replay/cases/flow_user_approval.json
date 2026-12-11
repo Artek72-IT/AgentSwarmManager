@@ -1,0 +1,216 @@
+{
+  "title": "Flow mode, stage T6: an approval clause stops the task with the question; a refusal needs a comment and sends the node back to the Master with it; the approval closes the node and the flow",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "project_files": {
+    "Flusso/flusso.json": {
+      "schema": 1,
+      "title": "Nota del giorno",
+      "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+      "revision": 1,
+      "nodes": [
+        {
+          "id": "nota",
+          "type": "lavoro",
+          "title": "Scrivi la nota",
+          "executor": "AgentMaster",
+          "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+          "inputs": [
+            "tema.txt"
+          ],
+          "outputs": [
+            "nota.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "nota.md",
+                "min": 40,
+                "max": 600
+              }
+            },
+            {
+              "approval": "La nota va bene?"
+            }
+          ]
+        },
+        {
+          "id": "fine",
+          "type": "fine",
+          "title": "Nota consegnata",
+          "after": [
+            "nota"
+          ],
+          "done": [
+            {
+              "exists": "nota.md"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+      "expect": {
+        "state": "blocked",
+        "events": [
+          "node.waiting_user"
+        ],
+        "absent_events": [
+          "node.closed"
+        ],
+        "event_details": [
+          {
+            "type": "task.blocked",
+            "contains": "Flow node nota waits for the user: La nota va bene?"
+          }
+        ]
+      }
+    },
+    {
+      "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+      "before": [
+        {
+          "method": "POST",
+          "path": "/web/flow/nodes/nota/answer",
+          "body": {
+            "project": "{project}",
+            "approved": false
+          },
+          "expect_error": "Scrivi che cosa va corretto"
+        },
+        {
+          "method": "POST",
+          "path": "/web/flow/nodes/fine/answer",
+          "body": {
+            "project": "{project}",
+            "approved": true
+          },
+          "expect_error": "non attende una risposta"
+        },
+        {
+          "method": "POST",
+          "path": "/web/flow/nodes/nota/answer",
+          "body": {
+            "project": "{project}",
+            "approved": false,
+            "comment": "Nomina la custode."
+          }
+        }
+      ],
+      "expect": {
+        "state": "blocked",
+        "events": [
+          "review.revision_requested",
+          "node.check_failed",
+          "node.waiting_user"
+        ],
+        "absent_events": [
+          "node.closed"
+        ]
+      }
+    },
+    {
+      "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+      "before": [
+        {
+          "method": "POST",
+          "path": "/web/flow/nodes/nota/answer",
+          "body": {
+            "project": "{project}",
+            "approved": true,
+            "comment": "Ora va bene."
+          }
+        }
+      ],
+      "expect": {
+        "state": "completed",
+        "events": [
+          "review.approved",
+          "node.closed",
+          "flow.completed"
+        ],
+        "event_details": [
+          {
+            "type": "node.closed",
+            "contains": "user approved: Ora va bene."
+          }
+        ],
+        "files": [
+          {
+            "path": "TaskFiles/nota.md",
+            "contains": [
+              "La custode di Capo Bianco"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Project flow: Nota del giorno",
+        "Current node: nota",
+        "nota.md has 40-600 characters"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md scritta: tre frasi sul faro."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "La custode di Capo Bianco accende il faro ogni sera. La luce guida le navi. Nessuna notte resta al buio."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "This node was reopened. The user did not approve the result: Nomina la custode."
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md riscritta con la custode."
+          }
+        }
+      ]
+    }
+  ]
+}

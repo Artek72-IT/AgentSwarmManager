@@ -10,7 +10,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const S = {
   bearer:'', folder:'', project:'', tab:'overview', selected:'', tasks:[], task:null,
   seenSeq:0, seenTask:'', eventFilter:'', taskFilter:'', pending:null, timer:0, epoch:0,
-  lastOverview:0, lastProgress:0, spans:new Set(), drawnTokens:'', history:[]
+  lastOverview:0, lastProgress:0, lastFlow:0, spans:new Set(), drawnTokens:'', history:[],
+  flow:null, flowNode:'', flowSignature:''
 };
 
 /* ---------- formatting ---------- */
@@ -92,7 +93,7 @@ const EVENT_NAMES = {
   'task.delegated':'Delega', 'assignment.failed':'Delega fallita', 'message.routed':'Risultato inoltrato',
   'master.attempt':'Tentativo del Master', 'review.requested':'Revisione richiesta', 'review.approved':'Revisione approvata',
   'review.revision_requested':'Correzioni richieste', 'review.skipped':'Revisione saltata', 'build.started':'Compilazione avviata',
-  'build.finished':'Compilazione conclusa', 'build.revision_requested':'Errori di compilazione al Coder','file.created':'File creato', 'file.replaced':'File sostituito', 'review.syntax_error':'Errore di sintassi Python', 'step.plan_accepted':'Piano accettato', 'step.plan_revised':'Piano rivisto', 'step.completed':'Passo completato', 'step.check_failed':'Controllo del passo non superato', 'step.refused':'Operazione rinviata (modalità Step)', 'review.attempts_exhausted':'Revisioni esaurite, il task continua', 'file.patch_refused':'Modifica rifiutata: file di un task precedente', 'call.retry':'Chiamata respinta, il Master la corregge', 'assignment.consultation_limit':'Troppe sole letture, incarico restituito al Master', 'flow.requested':'Flusso richiesto a FlowChartAgent', 'flow.invalid':'Flusso respinto, FlowChartAgent lo corregge', 'flow.created':'Flusso creato', 'flow.loaded':'Flusso caricato', 'flow.started':'Esecuzione del flusso', 'flow.completed':'Flusso completato', 'node.started':'Nodo aperto', 'node.closed':'Nodo chiuso', 'node.check_failed':'Clausole del nodo non superate', 'node.blocked':'Nodo bloccato', 'node.reopened':'Nodo riaperto dalla revisione', 'node.refused':'Operazione rinviata (modalità Flusso)','file.revision_read':'Documento letto',
+  'build.finished':'Compilazione conclusa', 'build.revision_requested':'Errori di compilazione al Coder','file.created':'File creato', 'file.replaced':'File sostituito', 'review.syntax_error':'Errore di sintassi Python', 'step.plan_accepted':'Piano accettato', 'step.plan_revised':'Piano rivisto', 'step.completed':'Passo completato', 'step.check_failed':'Controllo del passo non superato', 'step.refused':'Operazione rinviata (modalità Step)', 'review.attempts_exhausted':'Revisioni esaurite, il task continua', 'file.patch_refused':'Modifica rifiutata: file di un task precedente', 'call.retry':'Chiamata respinta, il Master la corregge', 'assignment.consultation_limit':'Troppe sole letture, incarico restituito al Master', 'flow.requested':'Flusso richiesto a FlowChartAgent', 'flow.invalid':'Flusso respinto, FlowChartAgent lo corregge', 'flow.created':'Flusso creato', 'flow.loaded':'Flusso caricato', 'flow.started':'Esecuzione del flusso', 'flow.completed':'Flusso completato', 'node.started':'Nodo aperto', 'node.closed':'Nodo chiuso', 'node.check_failed':'Clausole del nodo non superate', 'node.blocked':'Nodo bloccato', 'node.reopened':'Nodo riaperto dalla revisione', 'node.refused':'Operazione rinviata (modalità Flusso)', 'flow.revision_requested':'Revisione del flusso richiesta', 'flow.revised':'Flusso rivisto', 'flow.waiting_user':'Il flusso attende l\'approvazione', 'flow.approved':'Flusso approvato dall\'utente', 'node.waiting_user':'Il nodo attende l\'utente','file.revision_read':'Documento letto',
   'task.completion_requested':'Chiusura richiesta dal Master', 'task.cancel_requested':'Annullamento richiesto',
   'task.blocked':'Task bloccato', 'task.finished':'Task terminato', 'manager.request_paused':'In attesa di approvazione',
   'manager.request_continued':'Approvato', 'decision.route':'Scelta di d1-3B', 'decision.prefetch':'Consultazione anticipata',
@@ -127,7 +128,7 @@ async function request(path, method = 'GET', body) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(API + path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', redirect: 'error'});
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Error(data.error || 'Errore HTTP ' + response.status);
+  if (!response.ok) { const error = Error(data.error || 'Errore HTTP ' + response.status); error.data = data; throw error; }
   return data;
 }
 function message(text) { $('error').textContent = text; $('error').hidden = !text; }
@@ -163,7 +164,7 @@ document.addEventListener('focusout', () => { tip.hidden = true; });
 
 /* ---------- tabs ---------- */
 function setTab(name) {
-  if (!['overview', 'tasks', 'progress', 'settings'].includes(name)) name = 'overview';
+  if (!['overview', 'tasks', 'flusso', 'progress', 'settings'].includes(name)) name = 'overview';
   S.tab = name;
   for (const button of document.querySelectorAll('.tabs [role=tab]')) {
     const on = button.dataset.tab === name;
@@ -172,7 +173,7 @@ function setTab(name) {
     $(button.dataset.tab).hidden = !on;
   }
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
-  S.lastOverview = S.lastProgress = 0;
+  S.lastOverview = S.lastProgress = S.lastFlow = 0; S.flowSignature = '';
   if (name === 'settings') loadSettings();
   refresh();
 }
@@ -229,6 +230,12 @@ async function refresh() {
         const task = await request('/web/tasks/' + S.selected);
         if (generation === S.epoch) renderTask(task, true);
       }
+      // The flow badge shows what waits for the user from every tab; the Flow tab refreshes at every round.
+      if (S.tab === 'flusso' || now - S.lastFlow > 8000) {
+        S.lastFlow = now;
+        const flow = await request('/web/flow');
+        if (generation === S.epoch) renderFlow(flow);
+      }
       if (S.tab === 'progress' && now - S.lastProgress > 8000) {
         S.lastProgress = now;
         renderProgress(await request('/web/progress'));
@@ -244,7 +251,9 @@ async function refresh() {
 }
 function resetProject() {
   S.selected = ''; S.task = null; S.pending = null; S.seenSeq = 0; S.seenTask = ''; S.spans.clear(); S.drawnTokens = '';
-  S.lastOverview = S.lastProgress = 0; settingsLoaded = '';
+  S.lastOverview = S.lastProgress = S.lastFlow = 0; settingsLoaded = '';
+  S.flow = null; S.flowNode = ''; S.flowSignature = ''; $('flowBadge').hidden = true;
+  $('flowEditForm').hidden = $('flowReviseForm').hidden = true;
   $('events').replaceChildren(); $('pState').textContent = ''; $('pHistory').replaceChildren();
   // The assignment form belongs to the open project: never carry text over from another project.
   $('markdown').value = ''; $('expected').value = ''; $('routing').value = '';
@@ -783,6 +792,283 @@ $('assignment').onsubmit = async e => {
   submitting = false;
 };
 
+/* ---------- flow ---------- */
+// The project flow (docs/FlowChartAgent_Progetto.md, section 9): layered graph, node panel, approval and answers.
+const FLOW_STATES = {
+  pending:['○', 'In attesa', '--ink-3'], in_corso:['▶', 'In corso', '--accent'],
+  open:['▶', 'Aperto: riprende con il prossimo task', '--accent'], closed:['✓', 'Chiuso', '--good'],
+  retry:['↻', 'Da ritentare', '--serious'], blocked:['⛔', 'Bloccato: il flusso va rivisto', '--critical'],
+  waiting_user:['✋', 'Attende la tua risposta', '--warning'], answered:['↪', 'Risposta data: vale con il prossimo task', '--accent']
+};
+const FLOW_TYPES = {lavoro:'Lavoro', per_ogni:'Per ogni', revisione:'Revisione', fine:'Fine'};
+function flowState(data, id) {
+  const s = data.states?.[id] || {};
+  let key = s.state || 'pending';
+  if (key === 'in_corso') key = data.task_running ? 'in_corso' : 'open';
+  if (key === 'pending' && s.attempts > 0) key = 'retry';
+  if (key === 'waiting_user' && data.questions?.[id] && data.questions[id].answer != null) key = 'answered';
+  return {key, attempts: s.attempts || 0, summary: s.summary || '', written: s.written || [], utc: s.utc || '', task: s.task_id || ''};
+}
+function flowExecutor(node) {
+  if (node.type === 'revisione') return node.reviewer === 'utente' ? 'Utente' : agentName(node.reviewer || 'AgentInspector');
+  if (node.type === 'fine') return 'Manager';
+  return agentName(node.executor || 'AgentMaster');
+}
+function flowSwatch(node) {
+  if (node.type === 'revisione') return node.reviewer === 'utente' ? 'var(--warning)' : colorOf('inspector');
+  if (node.type === 'fine') return colorOf('manager');
+  return colorOf(role(node.executor || 'AgentMaster'));
+}
+function clauseText(clause) {
+  const [name, v] = Object.entries(clause)[0] || ['', ''];
+  const range = r => r.min != null && r.max != null ? `${int(r.min)}–${int(r.max)}` : r.min != null ? `almeno ${int(r.min)}` : `al massimo ${int(r.max)}`;
+  switch (name) {
+    case 'exists': return `${v} esiste`;
+    case 'chars': return `${v.file}: ${range(v)} caratteri${v.exclude_title ? ' senza titolo' : ''}`;
+    case 'contains': return `${v.file} contiene «${v.text}»`;
+    case 'not_contains': return `${v.file} non contiene «${v.text}»`;
+    case 'count': return `file ${v.glob}: ${v.equals != null ? 'esattamente ' + int(v.equals) : range(v)}`;
+    case 'tool_exit': return `${v.tool} termina con codice ${v.code}`;
+    case 'output_contains': return `${v.tool} stampa «${v.text}»`;
+    case 'summary_equals': return `risposta finale esattamente «${v}»`;
+    case 'review': return `revisione dell'Inspector: ${v.criteria}${v.min_score != null ? ` (almeno ${v.min_score})` : ''}`;
+    case 'approval': return `approvazione dell'utente: ${v}`;
+    default: return name;
+  }
+}
+
+function flowWaiting(data) {
+  const questions = Object.entries(data.questions || {}).filter(([id, q]) => q.answer == null && data.states?.[id]?.state === 'waiting_user');
+  return {approval: data.record?.approval === 'pending', questions};
+}
+
+function renderFlow(data) {
+  S.flow = data;
+  const waiting = data.exists ? flowWaiting(data) : {approval: false, questions: []};
+  const count = (waiting.approval ? 1 : 0) + waiting.questions.length;
+  $('flowBadge').hidden = !count; $('flowBadge').textContent = count ? '✋ ' + count : '';
+  if (S.tab !== 'flusso') return;
+  const signature = JSON.stringify([data, S.flowNode]);
+  if (signature === S.flowSignature) return;
+  S.flowSignature = signature;
+  $('flowEmpty').hidden = !!data.exists; $('flowBody').hidden = !data.exists;
+  if (!data.exists) {
+    $('flowEmptyText').textContent = data.flow_mode
+      ? 'Il primo task in modalità Flusso chiede a FlowChartAgent di scrivere il flusso dall\'incarico.'
+      : 'Attiva la modalità Flusso nelle Impostazioni: il primo task chiederà a FlowChartAgent di scrivere il flusso.';
+    return;
+  }
+  const flow = data.flow || {}, record = data.record || {};
+  const nodes = data.nodes || [], byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const work = nodes.filter(n => n.type !== 'per_ogni');
+  const closed = work.filter(n => data.states?.[n.id]?.state === 'closed').length;
+  const author = record.author === 'utente' ? 'scritta da te' : record.author ? 'scritta da ' + agentName(record.author) : 'già presente nel progetto';
+  $('flowRevision').textContent = `Revisione ${data.revision} · ${author}${record.utc ? ' · ' + when(record.utc) : ''}`;
+  $('flowName').textContent = flow.title || 'Flusso del progetto';
+  $('flowGoal').textContent = flow.goal || '';
+  $('flowClosed').textContent = `${closed} di ${work.length}`;
+  $('flowBar').style.width = (work.length ? 100 * closed / work.length : 0) + '%';
+  $('flowTokens').textContent = compact(data.usage?.tokens || 0);
+  $('flowTasks').textContent = data.usage?.tasks ? `${int(data.usage.tasks)} task` : '';
+
+  const complete = work.length > 0 && closed === work.length;
+  const status = $('flowStatus');
+  let text = '', cls = 'flow-status';
+  if (!data.valid) { text = 'Il flusso non è valido: ' + (data.issues?.[0] || '').replace(/^- /, '') + '. Correggilo con Modifica JSON o chiedi una revisione.'; cls += ' bad'; }
+  else if (waiting.approval) { text = 'Il flusso attende la tua approvazione: controlla i nodi, poi approvalo o chiedi una revisione. Dopo l\'approvazione, continua il flusso.'; cls += ' wait'; }
+  else if (waiting.questions.length) { const [id, q] = waiting.questions[0]; text = `Il nodo «${byId[id]?.title || id}» attende la tua risposta: ${q.question}`; cls += ' wait'; }
+  else if (!data.task_running && Object.entries(data.questions || {}).some(([id, q]) => q.answer != null && data.states?.[id]?.state === 'waiting_user'))
+    text = 'Risposta registrata: il flusso la usa con il prossimo task. Avvialo con «Continua il flusso».';
+  else if (!data.task_running && record.approval === 'approved') text = 'Flusso approvato: parte con il prossimo task. Avvialo con «Continua il flusso».';
+  else if (data.revision_requested) text = `Revisione chiesta: «${data.revision_requested.reason}». FlowChartAgent la scrive all'avvio del prossimo task.`;
+  else if (data.task_running) text = 'Un task sta eseguendo il progetto.';
+  else if (complete) text = 'Flusso completato.';
+  else if (nodes.some(n => data.states?.[n.id]?.state === 'blocked')) { text = 'Un nodo è bloccato: il prossimo task chiede a FlowChartAgent di rivedere il flusso.'; cls += ' bad'; }
+  else text = 'Il flusso è fermo: riprende dal primo nodo aperto con il prossimo task.';
+  status.textContent = text; status.className = cls;
+  $('flowApprove').hidden = !waiting.approval;
+  $('flowContinue').hidden = data.task_running || complete || waiting.approval || waiting.questions.length > 0 || !data.valid;
+  $('flowEdit').disabled = data.task_running;
+
+  // Default selection: what needs the user, then the open node, then the first node not closed.
+  if (!byId[S.flowNode]) {
+    const pick = waiting.questions[0]?.[0] || nodes.find(n => n.type !== 'per_ogni' && ['in_corso', 'blocked'].includes(data.states?.[n.id]?.state))?.id
+      || work.find(n => data.states?.[n.id]?.state !== 'closed')?.id || work[0]?.id;
+    S.flowNode = pick || '';
+  }
+  drawFlow(data, byId);
+  fillTable('flowTable', work.map(n => { const s = flowState(data, n.id); return [n.title || n.id, FLOW_STATES[s.key][1], int(s.attempts), flowExecutor(n)]; }));
+  renderFlowPanel(data, byId[S.flowNode]);
+  $('flowLegend').replaceChildren(...Object.values(FLOW_STATES).filter((s, i, all) => all.findIndex(o => o[0] === s[0]) === i).map(([icon, label, color]) => {
+    const span = make('span', '', label.split(':')[0]); span.dataset.icon = icon; span.style.setProperty('--swatch', `var(${color})`); return span;
+  }), make('span', '', '▌ colore della barra: esecutore'), make('span', '', '⤺ tratteggio: si torna indietro se la revisione non passa'));
+}
+
+function drawFlow(data, byId) {
+  const W = 200, H = 64, CW = 160, GAP = 18, LAYER = 104, PAD = 20, PER_ROW = 6, SIDE = 80;
+  const top = (data.flow?.nodes || []).map(n => ({...n, children: (data.nodes || []).filter(c => c.parent === n.id)}));
+  const layer = {};
+  for (const n of top) layer[n.id] = Math.max(0, ...(n.after || []).map(a => (layer[a] ?? -1) + 1));
+  const rows = [];
+  for (const n of top) (rows[layer[n.id]] ??= []).push(n);
+  const groupRows = n => Math.ceil(n.children.length / PER_ROW);
+  const widthOf = n => n.type === 'per_ogni' ? Math.min(n.children.length, PER_ROW) * (CW + GAP) - GAP + 32 : W;
+  const heightOf = n => n.type === 'per_ogni' ? 40 + groupRows(n) * (H + GAP) : H;
+  const rowWidth = r => r.reduce((s, n) => s + widthOf(n), 0) + (r.length - 1) * 40;
+  const width = Math.max(320, ...rows.map(rowWidth)) + 2 * PAD + SIDE;
+  const pos = {};
+  let y = PAD;
+  for (const r of rows) {
+    if (!r) continue;
+    let x = PAD + (width - 2 * PAD - SIDE - rowWidth(r)) / 2;
+    const tallest = Math.max(...r.map(heightOf));
+    for (const n of r) { pos[n.id] = {x, y: y + (tallest - heightOf(n)) / 2, w: widthOf(n), h: heightOf(n)}; x += widthOf(n) + 40; }
+    y += tallest + LAYER - H;
+  }
+  const height = y - (LAYER - H) + PAD;
+  const root = svg('svg', {width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'Grafo del flusso'});
+  const defs = svg('defs', {}, root);
+  for (const [id, color] of [['flowArrow', 'var(--line-strong)'], ['flowArrowFail', 'var(--serious)']]) {
+    const marker = svg('marker', {id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto'}, defs);
+    svg('path', {d: 'M0 0L10 5L0 10z', fill: color}, marker);
+  }
+  const edges = svg('g', {}, root), layerNodes = svg('g', {}, root);
+  for (const n of top) for (const a of n.after || []) {
+    const s = pos[a], t = pos[n.id];
+    if (!s || !t) continue;
+    const x1 = s.x + s.w / 2, y1 = s.y + s.h, x2 = t.x + t.w / 2, y2 = t.y - 2, m = (y1 + y2) / 2;
+    svg('path', {class: 'edge', d: `M${x1} ${y1}C${x1} ${m} ${x2} ${m} ${x2} ${y2}`, 'marker-end': 'url(#flowArrow)'}, edges);
+  }
+  for (const n of top) if (n.on_fail && pos[n.on_fail]) {
+    const s = pos[n.id], t = pos[n.on_fail], x1 = s.x + s.w, y1 = s.y + s.h / 2, x2 = t.x + t.w, y2 = t.y + t.h / 2;
+    const bx = Math.max(x1, x2) + SIDE - 16;
+    svg('path', {class: 'fail', d: `M${x1} ${y1}C${bx} ${y1} ${bx} ${y2} ${x2 + 2} ${y2}`, 'marker-end': 'url(#flowArrowFail)'}, edges);
+  }
+  const drawNode = (n, x, y, w) => {
+    const s = flowState(data, n.id), [icon, label, color] = FLOW_STATES[s.key];
+    const g = svg('g', {class: `node ${s.key}${n.id === S.flowNode ? ' sel' : ''}`, tabindex: 0, role: 'button',
+      'aria-label': `${n.title || n.id}: ${label}`, 'aria-pressed': String(n.id === S.flowNode)}, layerNodes);
+    svg('rect', {class: 'box', x, y, width: w, height: H, rx: 8}, g);
+    svg('rect', {x: x + 1.5, y: y + 1.5, width: 5, height: H - 3, rx: 2.5, fill: flowSwatch(n)}, g);
+    const title = svg('text', {x: x + 16, y: y + 25}, g);
+    const room = Math.floor((w - 52) / 7.2);
+    title.textContent = (n.title || n.id).length > room ? (n.title || n.id).slice(0, room - 1) + '…' : (n.title || n.id);
+    const sub = svg('text', {x: x + 16, y: y + 45, class: 'sub'}, g);
+    sub.textContent = `${FLOW_TYPES[n.type] || n.type} · ${flowExecutor(n)}`;
+    const badge = svg('text', {x: x + w - 10, y: y + 25, 'text-anchor': 'end', class: 'badge-text', fill: `var(${color})`}, g);
+    badge.textContent = icon + (s.attempts > 1 || s.key === 'retry' ? ' ' + s.attempts : '');
+    const choose = () => { S.flowNode = n.id; S.flowSignature = ''; renderFlow(S.flow); document.querySelector(`.flow-graph [data-node="${CSS.escape(n.id)}"]`)?.focus(); };
+    g.dataset.node = n.id;
+    g.addEventListener('click', choose);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+  };
+  for (const n of top) {
+    const p = pos[n.id];
+    if (n.type !== 'per_ogni') { drawNode(byId[n.id] || n, p.x, p.y, p.w); continue; }
+    svg('rect', {class: 'grp', x: p.x, y: p.y, width: p.w, height: p.h, rx: 10}, layerNodes);
+    const label = svg('text', {x: p.x + 14, y: p.y + 24, class: 'grplabel'}, layerNodes);
+    label.textContent = `${n.title || n.id} · ${n.children.length} ripetizioni${n.sequential ? ' in sequenza' : ''}`;
+    n.children.forEach((c, i) => {
+      const x = p.x + 16 + (i % PER_ROW) * (CW + GAP), cy = p.y + 36 + Math.floor(i / PER_ROW) * (H + GAP);
+      drawNode(c, x, cy, CW);
+      if (n.sequential && i % PER_ROW) svg('path', {class: 'edge', d: `M${x - GAP} ${cy + H / 2}L${x - 2} ${cy + H / 2}`, 'marker-end': 'url(#flowArrow)'}, edges);
+    });
+  }
+  $('flowGraph').replaceChildren(root);
+}
+
+function renderFlowPanel(data, node) {
+  const panel = $('flowPanel');
+  if (!node) { panel.replaceChildren(make('p', 'empty', 'Scegli un nodo nel grafo.')); return; }
+  const s = flowState(data, node.id), [icon, label, color] = FLOW_STATES[s.key];
+  const head = make('h2', '', node.title || node.id);
+  const state = make('p', 'node-state', label + (s.attempts ? ` · tentativi ${s.attempts} di ${node.max_attempts || 3}` : ''));
+  state.dataset.icon = icon; state.style.setProperty('--swatch', `var(${color})`);
+  const parts = [head, state];
+  const q = data.questions?.[node.id];
+  if (q && (s.key === 'waiting_user' || s.key === 'answered')) {
+    const box = make('div', 'question');
+    box.append(make('p', '', q.kind === 'review' ? 'Revisione affidata a te' : 'Approvazione richiesta'), make('div', 'small', q.question));
+    if (q.answer == null) {
+      const area = make('textarea'); area.rows = 3; area.maxLength = 2000; area.placeholder = 'Commento (obbligatorio se non approvi)';
+      area.setAttribute('aria-label', 'Commento per il nodo ' + (node.title || node.id));
+      const yes = make('button', 'primary', 'Approva'), no = make('button', 'danger', 'Non approvare');
+      yes.type = no.type = 'button';
+      const answer = approved => e => act(e.currentTarget, async () => {
+        if (!approved && !area.value.trim()) throw Error('Scrivi che cosa va corretto.');
+        renderFlow(await request('/web/flow/nodes/' + encodeURIComponent(node.id) + '/answer', 'POST', {project: S.project, approved, comment: area.value}));
+      });
+      yes.onclick = answer(true); no.onclick = answer(false);
+      const row = make('div', 'row'); row.append(yes, no);
+      box.append(area, row);
+    } else {
+      box.append(make('div', 'small', `Risposta registrata: ${q.answer === 'approved' ? 'approvato' : 'non approvato'}${q.comment ? ' · ' + q.comment : ''}. Vale con il prossimo task del flusso.`));
+    }
+    parts.push(box);
+  }
+  const dl = make('dl');
+  const item = (term, value) => { if (value == null || value === '' || (Array.isArray(value) && !value.length)) return; dl.append(make('dt', '', term));
+    const dd = make('dd');
+    if (Array.isArray(value)) { const ul = make('ul'); ul.append(...value.map(v => typeof v === 'string' ? make('li', '', v) : v)); dd.append(ul); } else dd.textContent = value;
+    dl.append(dd); };
+  item('Tipo', (FLOW_TYPES[node.type] || node.type) + (node.parent ? ` · ripetizione ${String(node.id).split('.').pop()} di ${data.nodes.filter(n => n.parent === node.parent).length}` : ''));
+  item('Esecutore', flowExecutor(node));
+  item(node.type === 'revisione' ? 'Criteri' : 'Obiettivo', node.type === 'revisione' ? node.criteria : node.goal);
+  item('Note', node.notes);
+  item('Ingressi', node.inputs || (node.type === 'revisione' ? node.files : null));
+  item('Uscite', node.outputs);
+  item('Clausole di fine', (node.done || []).map(clauseText));
+  if (node.on_fail) item('Se non passa', `si torna a ${node.on_fail}`);
+  item('Riassunto', s.summary);
+  item('File scritti', s.written);
+  if (s.utc) item('Ultimo aggiornamento', `${when(s.utc)}${s.task ? ' · task ' + s.task.slice(0, 8) : ''}`);
+  parts.push(dl);
+  panel.replaceChildren(...parts);
+}
+
+async function loadFlow() { renderFlow(await request('/web/flow')); }
+$('flowApprove').onclick = e => act(e.currentTarget, async () => {
+  if (!confirm(`Approvare la revisione ${S.flow.revision} del flusso? Il prossimo task la esegue.`)) return;
+  renderFlow(await request('/web/flow/approve', 'POST', {project: S.project, revision: S.flow.revision}));
+});
+$('flowContinue').onclick = e => act(e.currentTarget, async () => {
+  const markdown = S.flow?.record?.assignment || '';
+  if (!markdown) throw Error('Il flusso non ha un incarico registrato: avvia un task dalla scheda Task con l\'incarico del progetto.');
+  if (!confirm('Avviare un nuovo task con l\'incarico del flusso? Riprende dal primo nodo aperto.')) return;
+  const result = await request('/tasks', 'POST', {project: S.project, markdown, request_id: crypto.randomUUID(), save_assignment: false});
+  S.selected = result.id;
+  notice('');
+  await refresh();
+});
+$('flowRevise').onclick = () => { $('flowReviseForm').hidden = false; $('flowEditForm').hidden = true; $('flowReason').focus(); };
+$('flowReviseCancel').onclick = () => { $('flowReviseForm').hidden = true; };
+$('flowReviseForm').onsubmit = e => { e.preventDefault(); act(e.submitter, async () => {
+  renderFlow(await request('/web/flow/revise', 'POST', {project: S.project, reason: $('flowReason').value}));
+  $('flowReviseForm').hidden = true; $('flowReason').value = '';
+}); };
+$('flowEdit').onclick = () => {
+  $('flowJson').value = JSON.stringify(S.flow?.flow || {}, null, 2);
+  $('flowIssues').hidden = true; $('flowEditForm').hidden = false; $('flowReviseForm').hidden = true; $('flowJson').focus();
+};
+$('flowEditCancel').onclick = () => { $('flowEditForm').hidden = true; };
+$('flowEditForm').onsubmit = e => { e.preventDefault(); act(e.submitter, async () => {
+  let flow;
+  try { flow = JSON.parse($('flowJson').value); } catch (error) { throw Error('JSON non valido: ' + error.message); }
+  $('flowIssues').hidden = true;
+  try {
+    const saved = await request('/web/flow', 'PUT', {project: S.project, flow});
+    $('flowEditForm').hidden = true;
+    S.flowSignature = '';
+    await loadFlow();
+    $('flowStatus').textContent = `Revisione ${saved.revision} salvata${saved.kept?.length ? ', nodi chiusi mantenuti: ' + saved.kept.join(', ') : ''}. Il prossimo task la esegue.`;
+  } catch (error) {
+    const issues = error.data?.issues || [];
+    $('flowIssues').replaceChildren(...issues.map(i => make('li', '', i.replace(/^- /, ''))));
+    $('flowIssues').hidden = !issues.length;
+    throw error;
+  }
+}); };
+
 /* ---------- progress ---------- */
 function renderProgress(data) {
   $('pState').textContent = data.state.trim() || 'Nessuno stato registrato.';
@@ -817,7 +1103,7 @@ $('historySearch').oninput = showHistory;
 
 /* ---------- settings ---------- */
 let agentData, keys = {}, settingsLoaded = '';
-const OPTION_BOXES = {coder:'oCoder', inspector:'oInspector', pause_requests:'oPause', local_only:'oLocal', condenser:'oCondenser', markdown_memory:'oMemory', flow:'oFlow', step_mode:'oStep'};
+const OPTION_BOXES = {coder:'oCoder', inspector:'oInspector', pause_requests:'oPause', local_only:'oLocal', condenser:'oCondenser', markdown_memory:'oMemory', flow:'oFlow', flow_approval:'oFlowApproval', step_mode:'oStep'};
 const OPTION_NUMBERS = {task_budget:'oBudget', slots:'oSlots', master_limit:'oMaster', review_limit:'oReviews', review_threshold:'oThreshold'};
 function showOptions(o) {
   for (const [k, id] of Object.entries(OPTION_BOXES)) $(id).checked = !!o[k];
