@@ -122,7 +122,8 @@
         }
       ],
       "expect_prompt": [
-        "read_file failed"
+        "read_file failed",
+        "The Manager checked the end clauses now and they all pass (nota.md has"
       ]
     },
     {

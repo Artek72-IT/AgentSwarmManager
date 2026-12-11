@@ -111,6 +111,24 @@ EDITED_NOTE["title"] = "Nota del giorno, corretta"
 SOURCE_OUTPUT = copy.deepcopy(NOTE)
 SOURCE_OUTPUT["nodes"][0]["outputs"] = ["nota.md", "conta.py"]
 SOURCE_OUTPUT["nodes"][0]["done"].append({"exists": "conta.py"})
+CODER_FLOW = {
+    "schema": 1, "title": "Conteggio del tema", "goal": "esito.txt con il numero di caratteri di tema.txt.", "revision": 1,
+    "nodes": [
+        {"id": "conta", "type": "lavoro", "title": "Tool di conteggio", "executor": "AgentCoder",
+         "goal": "Scrivi conta_tema.py, che legge tema.txt e scrive esito.txt; poi eseguilo.", "inputs": ["tema.txt"],
+         "outputs": ["esito.txt"],
+         "done": [{"contains": {"file": "esito.txt", "text": "CARATTERI="}}, {"tool_exit": {"tool": "conta_tema.py", "code": 0}}]},
+        {"id": "fine", "type": "fine", "title": "Esito consegnato", "after": ["conta"], "done": [{"exists": "esito.txt"}]},
+    ],
+}
+CODER_TOOL = {"name": "conta_tema.py",
+              "source": "import json, sys\nnames = json.load(sys.stdin)[\"names\"]\n"
+                        "with open(names[\"t\"], encoding=\"utf-8\") as f:\n    text = f.read()\n"
+                        "with open(\"esito.txt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(f\"CARATTERI={len(text)}\\n\")\n"
+                        "print(f\"CARATTERI={len(text)}\")\n",
+              "usage_md": "## Purpose\nCounts the characters of a text file.\n\n**Input.** files: t, the text file.\n\n"
+                          "**Output.** Writes esito.txt and prints `CARATTERI=<n>`.\n\n"
+                          "**Example.** run_tool name=conta_tema.py files={\"t\":\"tema.txt\"} prints `CARATTERI=25`."}
 NOTE_TEXT_2 = "La custode di Capo Bianco accende il faro ogni sera. La luce guida le navi. Nessuna notte resta al buio."
 
 
@@ -472,7 +490,8 @@ cases = {
                 reject_prompt=["You review source code"]),
             master("node_done", {"summary": "Capitolo 1 invariato."}, expect_prompt=[
                 "The review of node coerenza did not pass: review 40/100 (minimum 70)", "Reopened: capitoli.1, capitoli.2, capitoli",
-                "Current node: capitoli.1", "This node was reopened. Review coerenza did not pass", "Elena è chiamata Anna"]),
+                "Current node: capitoli.1", "This node was reopened. Review coerenza did not pass", "Elena è chiamata Anna"],
+                reject_prompt=["they all pass"]),
             master("write_file", {"name": "capitolo_02.md", "text": CAP_TWO.replace("Anna", "Elena")}),
             master("node_done", {"summary": "Capitolo 2 corretto: Elena."}),
             inspector(85, "Coerente con la scheda."),
@@ -494,7 +513,7 @@ cases = {
                 "Your last answer was not accepted: no review_source call."]),
             master("write_file", {"name": "nota.md", "text": NOTE_TEXT + " La custode è Elena."}, expect_prompt=[
                 "node_done failed | Node nota is not done: review 60/100 (minimum 80): Manca il riferimento alla custode.",
-                "Passed: nota.md has", "Failed checks for this node: 1 of 3"]),
+                "Passed: nota.md has", "Failed checks for this node: 1 of 3"], reject_prompt=["they all pass"]),
             master("node_done", {"summary": "nota.md con la custode."}),
             inspector(90, "Completa."),
         ],
@@ -551,7 +570,8 @@ cases = {
             master("read_file", {"name": "assente.md"}, expect_prompt=[
                 f"Measured by the Manager: nota.md has {len(NOTE_TEXT)} characters; the node requires 40-600 characters: "
                 "within the range."]),
-            master("node_done", {"summary": "nota.md scritta."}, expect_prompt=["read_file failed"]),
+            master("node_done", {"summary": "nota.md scritta."}, expect_prompt=[
+                "read_file failed", "The Manager checked the end clauses now and they all pass (nota.md has"]),
             master("write_file", {"name": "nota2.md", "text": NOTE_TEXT_2}, expect_prompt=[
                 "Node nota closed", "Current node: nota2", "#### Input nota.md (complete, as in TaskFiles now)",
                 "La custode non lo lascia mai spento."]),
@@ -570,6 +590,27 @@ cases = {
                       submit(NOTE, expect_prompt=["## Your previous flow was refused", "V11", "conta.py is the source of a tool",
                                                   "A corrected flow keeps its revision number: it must be revision 1."])] + NOTE_WORK,
         "expect": {"state": "completed", "events": ["flow.invalid", "flow.created", "flow.completed"]},
+    },
+    # Fixes from the second real T8 run (project 16g).
+    "flow_coder_node_ready": {
+        "title": "Flow mode, 16g fix: a node given to the Coder tells the Master that it runs the approved tool itself; once "
+                 "the tool has written the outputs, the node context says every clause passes and asks for node_done",
+        "settings": dict(SETTINGS, coder=True, inspector=False), "task_files": TASK, "markdown": MARKDOWN,
+        "project_files": {"Flusso/flusso.json": CODER_FLOW}, "timeout_s": 240,
+        "responses": [
+            master("delegate_task", {"agent": "AgentCoder", "task": "Crea conta_tema.py: legge tema.txt e scrive esito.txt."},
+                   expect_prompt=["This node is assigned to AgentCoder", "it cannot run tools",
+                                  "run it yourself with run_tool"],
+                   reject_prompt=["they all pass"]),
+            {"actor": "AgentCoder", "calls": [{"op": "submit_python", "args": CODER_TOOL}]},
+            master("run_tool", {"name": "conta_tema.py", "files": {"t": "tema.txt"}}, reject_prompt=["they all pass"]),
+            master("node_done", {"summary": "conta_tema.py eseguito: esito.txt scritto."}, expect_prompt=[
+                "CARATTERI=", "The Manager checked the end clauses now and they all pass",
+                "without further work or delegations"]),
+        ],
+        "expect": {"state": "completed", "events": ["node.closed", "flow.completed"],
+                   "absent_events": ["task.blocked", "node.check_failed"],
+                   "files": [{"path": "TaskFiles/esito.txt", "contains": ["CARATTERI="]}]},
     },
 }
 for name, body in cases.items():

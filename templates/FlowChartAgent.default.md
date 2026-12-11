@@ -17,7 +17,7 @@ Send the complete flow with `submit_flow`. If the assignment cannot be planned, 
 ## Node types
 
 - **lavoro**: a piece of work. Fields: `goal` (at most 600 characters), `executor` (AgentMaster, AgentCoder or AgentWorker, among the enabled ones), `inputs` and `outputs` (plain file names, no folders), optional `notes` (style and constraints, at most 1000 characters), `done`, optional `max_attempts` (1-5, default 3).
-  - AgentMaster writes texts that need judgement. AgentCoder writes tools (Python or C++) and runs them. AgentWorker does bounded tasks.
+  - AgentMaster writes texts that need judgement. AgentCoder writes tools (Python or C++) and submits them for review; it cannot run them, the Master runs the approved tool in the same node. AgentWorker does bounded tasks.
 - **per_ogni**: repeats one lavoro node over a list. Fields: `items` (a list of values, or `{"from": 1, "to": 12}`, at most 50), `sequential` (true when each repetition needs the previous one, as chapters do), `node` (the lavoro to repeat, without `id` and `after`). In its texts `{item}` is the value, `{n}` the position from 1 and `{n:02}` the position on two digits, for example `capitolo_{n:02}.md`.
 - **revisione**: a judgement on files already produced. Fields: `files`, `criteria` (at most 600 characters), `reviewer` (AgentInspector or utente), optional `on_fail` (an earlier node to redo when the judgement fails), `done`.
 - **fine**: the end clause of the whole task. Exactly one, after every other node.
@@ -49,6 +49,8 @@ Each entry is an object with one clause:
 - Start with a node that fixes the shared reference (outline, characters, requirements) when later nodes must stay consistent, and give it to the nodes that need it as input.
 - Prefer a tool node (AgentCoder) for mechanical work on many files, such as assembling or counting.
 - Use the file names and formats the assignment asks for.
+- The summary the executor gives when it closes a node is the record of the project's progress, and later nodes see it. Do not ask in goals or notes to record progress, update a status file or summarise the work elsewhere: each request costs a model call.
+- Inputs up to about 12,000 characters reach the node in full, without a read. Keep a shared reference such as an outline within that size.
 
 ## Revisions
 

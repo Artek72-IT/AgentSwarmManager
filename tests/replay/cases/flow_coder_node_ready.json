@@ -1,0 +1,152 @@
+{
+  "title": "Flow mode, 16g fix: a node given to the Coder tells the Master that it runs the approved tool itself; once the tool has written the outputs, the node context says every clause passes and asks for node_done",
+  "settings": {
+    "flow": true,
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+  "project_files": {
+    "Flusso/flusso.json": {
+      "schema": 1,
+      "title": "Conteggio del tema",
+      "goal": "esito.txt con il numero di caratteri di tema.txt.",
+      "revision": 1,
+      "nodes": [
+        {
+          "id": "conta",
+          "type": "lavoro",
+          "title": "Tool di conteggio",
+          "executor": "AgentCoder",
+          "goal": "Scrivi conta_tema.py, che legge tema.txt e scrive esito.txt; poi eseguilo.",
+          "inputs": [
+            "tema.txt"
+          ],
+          "outputs": [
+            "esito.txt"
+          ],
+          "done": [
+            {
+              "contains": {
+                "file": "esito.txt",
+                "text": "CARATTERI="
+              }
+            },
+            {
+              "tool_exit": {
+                "tool": "conta_tema.py",
+                "code": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "fine",
+          "type": "fine",
+          "title": "Esito consegnato",
+          "after": [
+            "conta"
+          ],
+          "done": [
+            {
+              "exists": "esito.txt"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "timeout_s": 240,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "Crea conta_tema.py: legge tema.txt e scrive esito.txt."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "This node is assigned to AgentCoder",
+        "it cannot run tools",
+        "run it yourself with run_tool"
+      ],
+      "reject_prompt": [
+        "they all pass"
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "conta_tema.py",
+            "source": "import json, sys\nnames = json.load(sys.stdin)[\"names\"]\nwith open(names[\"t\"], encoding=\"utf-8\") as f:\n    text = f.read()\nwith open(\"esito.txt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(f\"CARATTERI={len(text)}\\n\")\nprint(f\"CARATTERI={len(text)}\")\n",
+            "usage_md": "## Purpose\nCounts the characters of a text file.\n\n**Input.** files: t, the text file.\n\n**Output.** Writes esito.txt and prints `CARATTERI=<n>`.\n\n**Example.** run_tool name=conta_tema.py files={\"t\":\"tema.txt\"} prints `CARATTERI=25`."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "run_tool",
+          "args": {
+            "name": "conta_tema.py",
+            "files": {
+              "t": "tema.txt"
+            }
+          }
+        }
+      ],
+      "reject_prompt": [
+        "they all pass"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "conta_tema.py eseguito: esito.txt scritto."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "CARATTERI=",
+        "The Manager checked the end clauses now and they all pass",
+        "without further work or delegations"
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "node.closed",
+      "flow.completed"
+    ],
+    "absent_events": [
+      "task.blocked",
+      "node.check_failed"
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/esito.txt",
+        "contains": [
+          "CARATTERI="
+        ]
+      }
+    ]
+  }
+}

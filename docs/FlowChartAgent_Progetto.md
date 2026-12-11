@@ -407,11 +407,11 @@ Stesso incarico e stessa configurazione della 16f, con le correzioni del commit 
 - Ogni capitolo costa ancora da 60.000 a 114.000 token. Il Master rilegge la scheda, a volte il capitolo precedente, e chiama `record_progress` perché le note dei nodi chiedono di «annotare lo stato del progetto».
 - Il Master riscrive il capitolo da 2 a 3 volte per stare nell'intervallo di lunghezza.
 
-**Correzioni proposte.**
-- **Clausole verificate dopo ogni azione.** Dopo `run_tool`, `write_file` e `apply_patch` il Manager valuta le clausole deterministiche del nodo aperto. Se passano tutte, la risposta lo dice e chiede `node_done`. Se è aperto un nodo con esecutore diverso dal Master, il testo del contesto lo dice: non va delegato di nuovo.
-- **Esecuzione dei tool.** Il contesto di un nodo affidato al Coder dice che il Coder scrive e invia il tool, mentre il Master lo esegue con `run_tool`.
+**Correzioni applicate** (verificate con i replay, non ancora con una nuova run reale).
+- **Clausole verificate a ogni turno.** Il contesto del nodo `lavoro` riporta le clausole che il Manager può controllare subito (tutte tranne `review`, `approval` e i nodi con `summary_equals`). Se passano tutte, chiede `node_done` senza altro lavoro né deleghe. Non lo fa per un nodo riaperto con un motivo, né per un nodo con revisione già fallita.
+- **Esecuzione dei tool.** Il contesto di un nodo affidato al Coder dice che il Coder scrive e invia il tool ma non lo esegue: il tool approvato lo esegue il Master con `run_tool`, senza nuove deleghe. Il prompt di FlowChartAgent diceva che il Coder «scrive ed esegue» i tool: corretto.
 - **Ingressi allegati.** Il limite sale a 12.000 caratteri per file e 16.000 in tutto, così la scheda è allegata.
-- **Riassunto del nodo.** Il prompt di FlowChartAgent dice che il riassunto di `node_done` è già lo stato del progetto: le note dei nodi non chiedono `record_progress`.
+- **Riassunto del nodo.** Il prompt di FlowChartAgent dice che il riassunto di `node_done` è già lo stato del progetto: obiettivi e note dei nodi non chiedono di registrare l'avanzamento. Dice anche che gli ingressi fino a circa 12.000 caratteri arrivano interi al nodo.
 
 ## 13. Rischi e punti aperti
 

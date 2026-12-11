@@ -126,6 +126,9 @@
         "node_done failed | Node nota is not done: review 60/100 (minimum 80): Manca il riferimento alla custode.",
         "Passed: nota.md has",
         "Failed checks for this node: 1 of 3"
+      ],
+      "reject_prompt": [
+        "they all pass"
       ]
     },
     {

@@ -239,6 +239,9 @@
         "Current node: capitoli.1",
         "This node was reopened. Review coerenza did not pass",
         "Elena è chiamata Anna"
+      ],
+      "reject_prompt": [
+        "they all pass"
       ]
     },
     {

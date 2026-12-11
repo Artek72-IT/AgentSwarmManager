@@ -15,8 +15,8 @@ constexpr int maxNodeRevisions=3;   // revisions of the flow caused by the same 
 constexpr qsizetype maxListedFiles=200;
 constexpr qint64 maxCheckedBytes=16*1024*1024;
 constexpr int maxSummary=400;
-constexpr qsizetype maxInlineInput=6000;       // characters of one input attached to the node context
-constexpr qsizetype maxInlineInputs=12000;     // characters of all the inputs attached to one node
+constexpr qsizetype maxInlineInput=12000;      // characters of one input attached to the node context (the 16g outline had 10k)
+constexpr qsizetype maxInlineInputs=16000;     // characters of all the inputs attached to one node
 constexpr qsizetype maxReviewChars=80000;      // file text sent to the Inspector for one flow review
 constexpr qsizetype maxReviewFileChars=24000;
 
@@ -760,9 +760,15 @@ QString ProjectPanel::flowNodeContext(const QHash<QString,QString> &commands) co
     if(!attached.isEmpty())text+="\n### Inputs attached to this node\nThese files are complete here: do not read them again."+
         attached+"\n";
     const QString executor=node.value("executor").toString("AgentMaster");
-    if(executor!="AgentMaster")
+    if(executor!="AgentMaster"){
         text+="This node is assigned to "+executor+": delegate the work with "+operation("delegate_task")+
-            ", check the result, then call "+operation("node_done")+".\n";
+            ", check the result, then call "+operation("node_done")+".";
+        // In the 16g run the Master ran the approved tool itself, then delegated "running it" to the Coder twice.
+        if(executor.startsWith("AgentCoder"))
+            text+=" The Coder writes the tool and submits it for review; it cannot run tools. Once the tool is approved, "
+                  "run it yourself with "+operation("run_tool")+" and do not delegate again.";
+        text+="\n";
+    }
     QStringList clauses;
     bool lengths=false;
     for(const auto &entry:node.value("done").toArray()){
@@ -772,6 +778,29 @@ QString ProjectPanel::flowNodeContext(const QHash<QString,QString> &commands) co
     text+="End clauses checked by the Manager at node_done: "+clauses.join("; ")+".\n";
     if(lengths)text+="The Manager counts the characters itself and a failed check reports the count; "+
         operation("verify_file")+" also reports them. Do not write a tool to count them.\n";
+    // The Manager checks the clauses it can check now, so the executor knows when the node is done. In the 16g run every
+    // clause of the assembly node passed after the first tool run, yet the Master went on delegating until it was blocked.
+    // Not for a node reopened with a reason, or whose review already failed: its outputs pass but must still change.
+    const bool reworked=!feedback.isEmpty() || states.value(current).toObject().value("attempts").toInt()>0;
+    if(type=="lavoro"){
+        QJsonArray checkable;
+        bool deferred=false;
+        for(const auto &entry:node.value("done").toArray()){
+            const QString name=clauseName(entry.toObject());
+            if(name=="review" || name=="approval")deferred=true;
+            else if(name=="summary_equals"){checkable={};break;}
+            else checkable.append(entry);
+        }
+        if(!checkable.isEmpty() && !(reworked && deferred) && feedback.isEmpty()){
+            QJsonObject probe=node;
+            probe["done"]=checkable;
+            QStringList passed;
+            if(flowCheckClauses(probe,{},passed).isEmpty())
+                text+="The Manager checked the end clauses now and they all pass ("+passed.join("; ")+"). The node is done: "
+                      "call "+operation("node_done")+" with a summary, without further work or delegations"+
+                      (deferred?QString(" (the review follows node_done).\n"):QString(".\n"));
+        }
+    }
     const auto state=states.value(current).toObject();
     const int attempts=state.value("attempts").toInt();
     if(attempts)text+=QString("Failed checks for this node: %1 of %2.\n").arg(attempts).arg(node.value("max_attempts").toInt(3));
