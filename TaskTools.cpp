@@ -1111,6 +1111,12 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
     if(!GetFileInformationByHandle(h,&info) || GetFileType(h)!=FILE_TYPE_DISK || info.nNumberOfLinks!=1 ||
        (info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)))return false;
     if(replaced && !SetEndOfFile(h))return false;
+    // From here the file belongs to this task, also after a stop before the next checkpoint (roadmap P1).
+    if(ownedFile && !sql("INSERT OR REPLACE INTO task_files(task_id,requested,actual) VALUES(?,?,?)",{taskId,ownedKey,candidate})){
+        if(!replaced){FILE_DISPOSITION_INFO dispose{TRUE};SetFileInformationByHandle(h,FileDispositionInfo,&dispose,sizeof(dispose));}
+        error="Could not record the file for this task";
+        return false;
+    }
     DWORD count=0;
     if(expected){
         error="File missing, non-text or over 64 KiB";
@@ -1746,11 +1752,27 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             }
             const QString before=args["before"].toString();
             QString after=args["after"].toString();
-            const bool ok=taskFile(target,after,true,error,false,nullptr,true,&before,nullptr,source);
-            if(ok){
-                if(!source && target==name && flowOwnsOutput(name))flowClaimOutput(name);
-                captureApiOutput(target,target==name?QString():name);
-                timeline("file.modified",actor,id,{{"file",target},{"requested",name}});
+            // The patch is recorded before it is applied. A call resumed after a stop finds the record: when the file
+            // already holds the new text, the patch is reported as done instead of refused (roadmap P1).
+            const QString effect="apply_patch "+id+" "+name;
+            QJsonObject patch;
+            const bool resumedPatch=taskEffect(effect,patch);
+            bool ok=resumedPatch && patch.value("done").toBool();
+            if(!ok){
+                QString current,readError;
+                if(resumedPatch && !after.isEmpty() &&
+                   taskFile(target,current,false,readError,false,nullptr,false,nullptr,nullptr,source) && current.contains(after))ok=true;
+                else{
+                    if(!resumedPatch && !recordTaskEffect(effect,{{"target",target}})){finish(false,"Could not record the patch");return;}
+                    ok=taskFile(target,after,true,error,false,nullptr,true,&before,nullptr,source);
+                    if(ok)testCrashPoint("patch.saved");
+                }
+                if(ok){
+                    if(!source && target==name && flowOwnsOutput(name))flowClaimOutput(name);
+                    captureApiOutput(target,target==name?QString():name);
+                    timeline("file.modified",actor,id,{{"file",target},{"requested",name}});
+                    if(!recordTaskEffect(effect,{{"target",target},{"done",true}})){finish(false,"Could not record the patch");return;}
+                }
             }
             if(ok && requestHtmlReview(actor,id,target,context))return;
             finish(ok,ok?"File updated: "+target+(target==name?QString():" (this task's version of "+name+
@@ -1892,6 +1914,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         bool ok=resumedWrite || taskFile(projectPath.isEmpty()?name:projectPath,value,write,error,!projectPath.isEmpty(),
                                          write?&actual:nullptr,write,nullptr,registerRead?&bytes:nullptr,draft);
         const bool replaced=resumedWrite?written.value("replaced").toBool():ok && write && lastTaskFileReplaced;
+        if(ok && write && !resumedWrite)testCrashPoint("file.saved");
         if(resumedWrite){
             actual=written.value("actual").toString();
             auto owned=snapshot.value("ownedTaskFiles").toObject();
@@ -2065,10 +2088,13 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     if(!QDir().mkpath(taskDirectory())){finish(false,"Task folder unavailable");return;}
     if(manifest)timeline("tool.inputs",actor,id,{{"file",name},{"files",resolved},{"bytes",input.size()}});
     std::shared_ptr<QTemporaryDir> staging;
+    // A tool runs in a folder of the task's build area: a resume after a stop removes what an interrupted run left there.
+    const QString stagingRoot=QFileInfo(db.databaseName()).absolutePath()+"/asm-build/"+taskId;
+    if(run && !QDir().mkpath(stagingRoot)){finish(false,"Temporary folder unavailable");return;}
     QStringList command{"-I","-X","utf8"};
     // Copy the binary into its working directory and check the staged bytes against the approved build digest.
     if(native){
-        staging=std::make_shared<QTemporaryDir>();
+        staging=std::make_shared<QTemporaryDir>(stagingRoot+"/run-XXXXXX");
         interpreter=staging->filePath("tool.exe");
         QFile candidate(QDir(taskDirectory()).filePath(name));
         if(!staging->isValid() || !candidate.copy(interpreter)){finish(false,"Could not prepare the executable");return;}
@@ -2088,7 +2114,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     } else if(!run){
         command<<"-c"<<"import sys,importlib.metadata as m\ntry: print(m.version(sys.argv[1]))\nexcept m.PackageNotFoundError: print('not installed')"<<package;
     } else {
-        staging=std::make_shared<QTemporaryDir>();
+        staging=std::make_shared<QTemporaryDir>(stagingRoot+"/run-XXXXXX");
         if(!staging->isValid() || !safeDirectory(staging->path())){finish(false,"Temporary folder unavailable");return;}
         const QString stdinText=manifest?QString::fromUtf8(input):args["input"].toString();
         QJsonObject texts;
@@ -2243,6 +2269,7 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
                 captureApiOutput(actual,outputName);
                 timeline(outputReplaced?"file.replaced":"file.created",actor,id,{{"requested",outputName},{"actual",actual}});
             }
+            testCrashPoint("tool.outputs_saved");
             const QString evidence=!actual.isEmpty()?actual:created.isEmpty()?QString():QString(created.first()).section(' ',0,0);
             if(!evidence.isEmpty() &&
                !recordProjectProgress("Manager","execution","Esecuzione di "+name+" completata (codice 0)."+

@@ -1,0 +1,30 @@
+{
+  "title": "P1: the Manager stops after apply_patch changed the file, before recording that the patch is done; the resumed call reports the patch as applied instead of refusing it, and the file is patched once",
+  "settings": {"coder": false, "inspector": false, "master_limit": 3},
+  "markdown": "Scrivi report.md con una frase, poi correggi la parola sbagliata con apply_patch. Rispondi FATTO.",
+  "timeout_s": 120,
+  "crash": {"at": "patch.saved"},
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "write_file", "args": {"name": "report.md", "text": "Il report contiene un erore da correggere."}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["[Manager result] write_file report.md"],
+      "calls": [{"op": "apply_patch", "args": {"name": "report.md", "before": "un erore", "after": "un errore corretto"}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["File updated: report.md"],
+      "reject_prompt": ["apply_patch failed"],
+      "calls": [{"op": "finish_task", "args": {"summary": "FATTO"}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "files": [{"path": "TaskFiles/report.md", "contains": ["un errore corretto da correggere"]}],
+    "absent_files": ["TaskFiles/report_1.md"],
+    "absent_events": ["file.patch_refused"]
+  }
+}

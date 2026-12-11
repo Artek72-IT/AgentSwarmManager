@@ -18,4 +18,7 @@ inline QUrl testDeepSeekUrl(){
 //   build.published      a C++ build compiled and published its executable, before the Manager reports it
 //   tool.started         a tool process started, before it finishes
 //   file.written         write_file saved and recorded a file, before the next checkpoint
+//   file.saved           write_file saved a file, before recording the call's effect
+//   patch.saved          apply_patch changed a file, before recording that the patch is done
+//   tool.outputs_saved   a tool finished and its files were saved in TaskFiles, before the Manager reports it
 void testCrashPoint(const char *point);

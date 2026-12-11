@@ -255,9 +255,10 @@ def check(expect, task, database, replay, final=True):
         for wanted in rule.get("contains", []):
             if wanted not in text:
                 failures.append(f"{rule['path']} does not contain {wanted!r}")
-    for name in expect.get("absent_files", []):
-        if (project / name).exists():
-            failures.append(f"unexpected file {name}")
+    for name in expect.get("absent_files", []):  # a name with * is a pattern
+        found = list(project.glob(name)) if "*" in name else [project / name] if (project / name).exists() else []
+        if found:
+            failures.append(f"unexpected file {found[0].relative_to(project).as_posix()}")
     return failures, types
 
 

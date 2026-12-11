@@ -315,6 +315,25 @@ void ProjectPanel::pump(){
         }
         worker->taskClock.start();
         worker->timeline("task.resumed",role);
+        {
+            // The files the task wrote before the stop are its own, even those written after the last checkpoint.
+            QSqlQuery owned(db);
+            if(sql("SELECT requested,actual FROM task_files WHERE task_id=?",{id},&owned)){
+                auto files=worker->snapshot.value("ownedTaskFiles").toObject();
+                auto names=worker->snapshot.value("taskFileNames").toObject();
+                while(owned.next()){
+                    const QString actual=owned.value(1).toString();
+                    files[actual.toCaseFolded()]=actual;
+                    names[owned.value(0).toString()]=actual;
+                }
+                worker->snapshot["ownedTaskFiles"]=files;
+                worker->snapshot["taskFileNames"]=names;
+            }
+            // Working folders of tool runs interrupted by the stop.
+            const QDir build(QFileInfo(db.databaseName()).absolutePath()+"/asm-build/"+id);
+            for(const auto &folder:build.entryInfoList({"run-*"},QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden))
+                if(!folder.isSymLink())QDir(folder.absoluteFilePath()).removeRecursively();
+        }
         worker->attachment=s.value("attachment").toString();
         worker->delegated=s.value("delegated").toBool();
         worker->assignment=s.value("assignment").toString();

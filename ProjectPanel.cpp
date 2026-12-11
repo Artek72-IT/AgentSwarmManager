@@ -455,6 +455,8 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         && sql("CREATE TABLE IF NOT EXISTS publication_journal(name TEXT PRIMARY KEY COLLATE NOCASE,revision TEXT NOT NULL)")
         // Effects on disk of a call, so a resumed call does not repeat them.
         && sql("CREATE TABLE IF NOT EXISTS task_effects(task_id TEXT NOT NULL,effect TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(task_id,effect))")
+        // Files a task wrote in TaskFiles, recorded when each is created: after a stop the task still owns them.
+        && sql("CREATE TABLE IF NOT EXISTS task_files(task_id TEXT NOT NULL,requested TEXT NOT NULL,actual TEXT NOT NULL,PRIMARY KEY(task_id,requested))")
         && sql("CREATE TABLE IF NOT EXISTS project_documents(path_key TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, path TEXT NOT NULL, visibility TEXT NOT NULL)")
         && sql("CREATE TABLE IF NOT EXISTS document_revisions(document_id TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, observed_utc TEXT NOT NULL, PRIMARY KEY(document_id,sha256))")
         && sql("CREATE TABLE IF NOT EXISTS project_document_index(document_id TEXT PRIMARY KEY, sha256 TEXT NOT NULL)")
