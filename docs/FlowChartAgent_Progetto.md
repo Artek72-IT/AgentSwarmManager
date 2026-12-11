@@ -330,7 +330,7 @@ Ogni tappa termina con la suite di replay verde e un commit; le run reali solo d
 | T5 ✓ | Revisione del flusso, ripresa tra task diversi, output del flusso con nome canonico | Replay su più task consecutivi: `flow_resume_two_tasks`, `flow_new_assignment`; revisioni: `flow_node_blocked`, `flow_revision_limit`, `flow_review_blocked` |
 | T6 ✓ | Vista Flusso nella dashboard e API, approvazione del flusso (D5), clausola `approval` e revisione con `reviewer: utente` | Replay `flow_approval`, `flow_user_approval`, `flow_user_review`, `flow_user_edit`; prova nel browser integrato con un flusso di replay: approvazione, risposta a un nodo, modifica JSON, richiesta di revisione, tema scuro |
 | T7 ✓ | Rimozione della modalità Step e del codice ToolAgent rimasto; manuale | Suite completa: i casi `step_mode_*` e `master_rejected_call_retry` diventano `flow_master_call_retry`, `flow_title_and_script` e `numbered_output_rewrite` |
-| T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token |
+| T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token. Prima run (16f): romanzo valido ma task bloccato sull'assemblaggio, 1,0 M token; vedi sotto |
 
 Stato provvisorio dopo T7:
 - **modalità Step rimossa**: `StepMode.cpp`, l'opzione del pannello e della dashboard, i comandi `submit_plan`, `complete_step` e `revise_plan` e `snapshot["stepPlan"]` non esistono più. All'apertura del progetto la tabella `step_mode_options` viene eliminata; un `TOOL_AGENTI.json` che elenca ancora quei comandi non li fa offrire, e l'API web rifiuta `step_mode` come impostazione sconosciuta. La dashboard conserva solo le etichette degli eventi `step.*`, per la cronologia dei task già eseguiti;
@@ -354,6 +354,32 @@ Stato provvisorio dopo T7:
 - un task successivo salta i nodi chiusi (`flow_state`); un nodo rimasto aperto riparte con i tentativi già contati. `flow_revisions.assignment` registra l'incarico di ogni revisione: un task con un incarico diverso chiede una revisione invece di riprendere;
 - FlowChartAgent non ha memoria tra le richieste: ogni richiesta porta incarico, file, esecutori, tool approvati e, nei tentativi, gli errori e il flusso precedente;
 - i suoi soli comandi sono `submit_flow` e `report_blocked`, indipendenti da `TOOL_AGENTI.json`.
+
+### Prima run reale di T8 (progetto 16f, 11/12/2026)
+
+Progetto pulito `16f-RomanzoFlusso`, DeepSeek `deepseek-v4-flash` per tutti gli agenti, Coder e Inspector attivi, approvazione del flusso spenta.
+
+**Esito.** Il romanzo è valido per `check_romanzo.py`: cinque capitoli da 3.728 a 3.946 caratteri, 19.284 in totale, più `romanzo.md` e `romanzo.html`. Il task però si è **bloccato** con 1.006.647 token, contro un obiettivo di 500.000.
+
+| Fase | Token | Note |
+|---|---|---|
+| Flusso (FlowChartAgent) | 26.439 | 3 tentativi: V5 (`assembla` senza `after`), poi R3 perché la correzione portava la revisione a 2 |
+| Scheda | 64.563 | 6 chiamate del Master |
+| Capitoli 1–5 | 480.041 | tutti chiusi al primo tentativo; da 5 a 10 chiamate del Master per capitolo, circa 10.000 token di ingresso ciascuna |
+| Assemblaggio | 435.604 | il tool era approvato e i file prodotti già al primo tentativo |
+
+**Cause del blocco.**
+1. **Sorgente come output di un nodo.** FlowChartAgent ha messo `assembla.py` tra gli output del nodo, con la clausola `exists`. Un tool approvato non è un file scritto nel task, e neppure `write_file` su un sorgente lo è: il nodo non poteva passare. La revisione 2 ha ripetuto l'errore.
+2. **Tentativi del Master per task.** Ogni nuova delega del nodo bloccato ha consumato un tentativo del Master (*Maximum Master attempts* = 3). Al terzo, un incarico fallito del Coder ha chiuso il task mentre il flusso era appena stato rivisto. Nel flusso i tentativi sono già contati per nodo con `max_attempts`.
+3. **Coder senza scopo.** Alla terza delega il Coder ha letto per 13 turni `INCARICO.md`, la guida e i capitoli, senza scrivere niente.
+
+**Correzioni proposte.**
+- **Validatore.** Un file sorgente (`.py`, `.cpp`…) non può essere un output né il file di `exists`, `chars` o `contains`: il tool si verifica con `tool_exit` e `output_contains`. Il prompt di FlowChartAgent riceve la stessa regola.
+- **Tentativi del Master.** Con il flusso in corso il contatore dei tentativi del Master riparte a ogni nodo. Il limite del nodo resta `max_attempts`.
+- **Riscrittura del flusso.** Il messaggio di rifiuto ricorda che un flusso corretto mantiene il suo numero di revisione.
+- **Costo dei capitoli.** Il Master rilegge la scheda a ogni capitolo, poi ripete `verify_file` e `read_file` per controllare la lunghezza. Due misure ridurrebbero le chiamate:
+  - la risposta di `write_file` e `apply_patch` riporta già le misure delle clausole `chars` del nodo aperto;
+  - gli ingressi brevi (fino a qualche KB) vanno direttamente nel contesto del nodo.
 
 ## 13. Rischi e punti aperti
 
