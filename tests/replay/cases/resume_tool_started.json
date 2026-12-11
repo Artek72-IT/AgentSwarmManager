@@ -1,0 +1,26 @@
+{
+  "title": "P1: the Manager stops while a tool runs; the resume runs the interrupted tool again, saves its output once and reports it without asking the model again",
+  "pending": "roadmap P1, robust resume",
+  "settings": {"coder": false, "inspector": false, "master_limit": 3},
+  "markdown": "Crea conta.py che conti le parole ricevute in input, eseguilo con input 'a b c' salvando l'output in risultato.txt e rispondi PEZZI=<numero>.",
+  "timeout_s": 240,
+  "crash": {"at": "tool.started"},
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "invia_script", "args": {"name": "conta.py", "source": "import sys\nwords = sys.stdin.read().split()\nprint(f'PEZZI={len(words)}')\n", "usage_md": "## Purpose\nCounts the words received on stdin.\n\n**Input.** Text on stdin.\n\n**Output.** One line `PEZZI=<n>`.", "input": "a b c", "output": "risultato.txt"}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["PEZZI=3", "risultato.txt"],
+      "reject_prompt": ["risultato_1.txt"],
+      "calls": [{"op": "finish_task", "args": {"summary": "PEZZI=3"}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "files": [{"path": "TaskFiles/risultato.txt", "contains": ["PEZZI=3"]}],
+    "absent_files": ["TaskFiles/risultato_1.txt", "TaskFiles/Revisions/conta_1.py"],
+    "event_counts": [{"type": "tool.revision_used", "count": 2}]
+  }
+}

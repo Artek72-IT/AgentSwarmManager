@@ -10,3 +10,12 @@ inline QUrl testDeepSeekUrl(){
         return {};
     return url;
 }
+
+// Regression-test hook for interrupted tasks. When ASM_TEST_CRASH_AT names one of the points below and the replay
+// server above is set, the Manager ends at once the first time it reaches that point, as on a power loss: no clean
+// shutdown, no state saved after that moment. The replay suite then starts the Manager again and resumes the task.
+//   publish.tool_saved   publishTool saved the tool file, not yet its guide nor the published_tools row
+//   build.published      a C++ build compiled and published its executable, before the Manager reports it
+//   tool.started         a tool process started, before it finishes
+//   file.written         write_file saved and recorded a file, before the next checkpoint
+void testCrashPoint(const char *point);

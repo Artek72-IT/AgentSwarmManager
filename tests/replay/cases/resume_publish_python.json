@@ -1,0 +1,28 @@
+{
+  "title": "P1: the Manager stops while publishing a Python tool (tool saved, guide not yet); the resume completes the publication without an archived half revision and without asking the model again",
+  "pending": "roadmap P1, robust resume",
+  "settings": {"coder": false, "inspector": false, "master_limit": 3},
+  "markdown": "Crea conta.py che conti le parole ricevute in input, eseguilo con input 'a b c' e rispondi PEZZI=<numero>.",
+  "timeout_s": 240,
+  "crash": {"at": "publish.tool_saved"},
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "invia_script", "args": {"name": "conta.py", "source": "import sys\nwords = sys.stdin.read().split()\nprint(f'PEZZI={len(words)}')\n", "usage_md": "## Purpose\nCounts the words received on stdin.\n\n**Input.** Text on stdin.\n\n**Output.** One line `PEZZI=<n>`.", "input": "a b c"}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["PEZZI=3"],
+      "calls": [{"op": "finish_task", "args": {"summary": "PEZZI=3"}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "files": [
+      {"path": "TaskFiles/conta.py", "contains": ["PEZZI="]},
+      {"path": "GuideTool/conta.py.md", "contains": ["Counts the words"]}
+    ],
+    "absent_files": ["TaskFiles/Revisions/conta_1.py", "GuideTool/Revisions/conta_1.py.md"],
+    "event_counts": [{"type": "tool.revision_used", "count": 1}]
+  }
+}

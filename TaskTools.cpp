@@ -1,5 +1,6 @@
 #include "ProjectPanel.h"
 #include "ReadTools.h"
+#include "TestHooks.h"
 #include "AgentContents.h"
 #include "ExperimentChecks.h"
 #include "ToolIndex.h"
@@ -1237,6 +1238,7 @@ bool ProjectPanel::publishTool(const QString &name,const QString &revision,const
     error="Could not save the current version";
     const QByteArray digest=QCryptographicHash::hash(tool,QCryptographicHash::Sha256).toHex();
     if(!saveArtifact(toolPath,tool))return false;
+    testCrashPoint("publish.tool_saved");
     if(saveArtifact(guidePath,guide) && sql("INSERT OR REPLACE INTO published_tools(name,revision,job,digest) VALUES(?,?,?,?)",
                                            {name,revision,job,QString::fromLatin1(digest)}))return true;
     const bool restoredTool=previousTool?saveArtifact(toolPath,*previousTool):QFile::remove(toolPath);
@@ -1873,6 +1875,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         if(ok && write){
             if(!draft)captureApiOutput(actual,name);
             timeline(replaced?"file.replaced":"file.created",actor,id,{{"requested",name},{"actual",actual}});
+            testCrashPoint("file.written");
         }
         if(ok && write){
             if(requestHtmlReview(actor,id,actual,context))return;
@@ -2167,6 +2170,7 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
         });
     }
     connect(proc,&QProcess::started,proc,[proc,input]{proc->write(input);proc->closeWriteChannel();});
+    if(run)connect(proc,&QProcess::started,proc,[]{testCrashPoint("tool.started");});
     QTimer::singleShot(120000,proc,[proc]{if(proc->state()!=QProcess::NotRunning)proc->kill();});
     connect(proc,&QProcess::errorOccurred,this,[=](QProcess::ProcessError e){
         if(e==QProcess::FailedToStart){proc->deleteLater();finish(false,"Could not start | "+proc->errorString());}

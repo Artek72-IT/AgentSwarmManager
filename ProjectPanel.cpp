@@ -2824,6 +2824,7 @@ void ProjectPanel::compileSource(QString run, QString source){
                             ("# Tool C++17\n\n"+body+"\n").toUtf8(),publicationError)){
                 finish(false,"Publication failed | "+publicationError);return;
             }
+            testCrashPoint("build.published");
         }
         const QString detail=snapshot.contains("launchSubmittedScript")?QString("Executable ready for execution"):
             QString("Use list_tools and run_tool with the executable name");

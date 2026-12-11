@@ -9,6 +9,10 @@ Each fixture in tests/replay/cases/*.json describes a task, the project settings
 3. submits the task through the HTTP API and waits for a terminal state;
 4. checks the task state, the events in the project database and the prompts the Manager sent.
 
+A case with "crash": {"at": "<point>"} starts the Manager with ASM_TEST_CRASH_AT=<point> (see TestHooks.h): the Manager
+ends abruptly there, as on a power loss. The script then starts it again, checks that the task is interrupted, resumes
+it as the dashboard does and waits for the outcome, so the expectations describe the task after the resume.
+
 Usage (from the repository root):
     py -I tests/replay/run_replay.py                 run every case
     py -I tests/replay/run_replay.py nonzero_exit    run the cases whose file name contains the text
@@ -73,8 +77,13 @@ class ReplayServer:
                 self.end_headers()
                 self.wfile.write(data)
 
+        class Server(ThreadingHTTPServer):
+            def handle_error(self, request, client_address):
+                if not isinstance(sys.exc_info()[1], ConnectionError):  # a Manager stopped at a crash point
+                    super().handle_error(request, client_address)
+
         self.port = free_port()
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        self.httpd = Server(("127.0.0.1", self.port), Handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
     def start(self):
@@ -140,11 +149,18 @@ class Manager:
         self.port = free_port()
         self.token = env["ASM_API_TOKEN"]
         self.process = None
+        self.starts = 0
 
-    def start(self):
-        log = open(self.logs / f"manager-{self.port}.log", "wb")
+    def start(self, crash_at=None):
+        """Start the Manager; with crash_at it ends abruptly at that test point (TestHooks.h)."""
+        self.starts += 1
+        env = dict(self.env)
+        env.pop("ASM_TEST_CRASH_AT", None)
+        if crash_at:
+            env["ASM_TEST_CRASH_AT"] = crash_at
+        log = open(self.logs / f"manager-{self.port}-{self.starts}.log", "wb")
         self.process = subprocess.Popen([str(self.exe), "--api-only", "--project", str(self.project),
-                                         "--api-port", str(self.port)], env=self.env, stdout=log, stderr=log)
+                                         "--api-port", str(self.port)], env=env, stdout=log, stderr=log)
         deadline = time.time() + 30
         while time.time() < deadline:
             if self.process.poll() is not None:
@@ -216,6 +232,11 @@ def check(expect, task, database, replay, final=True):
         details = [d or "" for t, d in events if t == rule["type"]]
         if not any(rule["contains"] in d for d in details):
             failures.append(f"no {rule['type']} event containing {rule['contains']!r}")
+    for rule in expect.get("event_counts", []):  # {"type", optional "contains", "count"}: how often it happened
+        count = sum(1 for t, d in events if t == rule["type"] and rule.get("contains", "") in (d or ""))
+        if count != rule["count"]:
+            what = rule["type"] + (f" with {rule['contains']!r}" if "contains" in rule else "")
+            failures.append(f"{count} {what} events, expected {rule['count']}")
     if "terminated_child_pattern" in expect:
         # A tool reported the pid of a child it left running: the Manager's job must have terminated it.
         found = [m for r in replay.requests for m in re.findall(expect["terminated_child_pattern"], r["prompt"])]
@@ -305,7 +326,8 @@ def run_case(path, exe, keep, record=None):
                                              encoding="utf-8", newline="\n")
         manager.start()
         # Consecutive tasks in the same project share one list of scripted responses; each has its own expectations.
-        tasks = case.get("tasks") or [{"markdown": case["markdown"], "expect": case.get("expect", {})}]
+        tasks = case.get("tasks") or [{"markdown": case["markdown"], "expect": case.get("expect", {}),
+                                       "crash": case.get("crash")}]
         for number, step in enumerate(tasks, 1):
             label = f"task {number}: " if len(tasks) > 1 else ""
             # Dashboard calls made before the task, as the user would in the Flow view: {"method", "path", "body",
@@ -319,16 +341,46 @@ def run_case(path, exe, keep, record=None):
                 except RuntimeError as error:
                     if action.get("expect_error", "\0") not in str(error):
                         failures.append(f"{label}{error}")
+            crash = step.get("crash")
+            if crash:  # this task runs with the crash point armed
+                manager.stop()
+                manager.start(crash_at=crash["at"])
             task = manager.call("POST", "/tasks", {"project": name, "markdown": step["markdown"], "routing_mode": "off",
                                                    "request_id": f"replay-{name}" + (f"-{number}" if number > 1 else "")})
+            task_id = task["id"]
+            crashed = False
             deadline = time.time() + case.get("timeout_s", 120)
             while time.time() < deadline:
-                task = manager.call("GET", f"/tasks/{task['id']}")
-                if task.get("terminal"):
+                if crash and not crashed and manager.process.poll() is not None:
+                    if manager.process.returncode != 97:
+                        failures.append(f"{label}Manager exited with code {manager.process.returncode}, "
+                                        f"not at the crash point {crash['at']}")
+                        break
+                    crashed = True
+                    manager.start()  # the crash point is no longer armed
+                    task = manager.call("GET", f"/tasks/{task_id}")
+                    if task.get("state") != "interrupted":
+                        failures.append(f"{label}after the crash the task is {task.get('state')!r}, expected 'interrupted'")
+                        break
+                    manager.call("POST", f"/web/tasks/{task_id}/resume")
+                    continue
+                try:
+                    task = manager.call("GET", f"/tasks/{task_id}")
+                except OSError:
+                    if crash and not crashed:
+                        try:  # the Manager stopped at the crash point while answering
+                            manager.process.wait(10)
+                            continue
+                        except subprocess.TimeoutExpired:
+                            pass
+                    raise
+                if task.get("terminal") and not (crash and not crashed and task.get("state") == "interrupted"):
                     break
                 time.sleep(0.5)
             else:
                 failures.append(f"{label}task not finished within {case.get('timeout_s', 120)} s (state {task.get('state')})")
+            if crash and not crashed:
+                failures.append(f"{label}the Manager never reached the crash point {crash['at']}")
             last = number == len(tasks)
             if last:
                 manager.stop()
@@ -342,18 +394,24 @@ def run_case(path, exe, keep, record=None):
     if record:
         record_requests(replay.requests, folder, record / f"{name}.json")
     passed = not failures
-    print(f"{'PASS' if passed else 'FAIL'}  {name}  ({case.get('title', '')})")
+    # A case marked "pending" describes behaviour not implemented yet: its failures are shown but expected. Once it
+    # passes it is reported as a failure, so the mark is removed and the case guards the new behaviour.
+    pending = case.get("pending")
+    label = ("PEND" if failures else "FIXED?") if pending else ("PASS" if passed else "FAIL")
+    print(f"{label}  {name}  ({case.get('title', '')})")
+    if pending and not failures:
+        print(f"      - marked pending ({pending}) but it passes: remove \"pending\" from the case")
     for failure in failures:
         print(f"      - {failure}")
     if not passed:
         print(f"      events: {', '.join(types) or 'none'}")
         for number, request in enumerate(replay.requests, 1):
             print(f"      request {number}: {request['actor']}")
-    if passed and not keep:
+    if (passed or pending) and not keep:
         shutil.rmtree(folder, ignore_errors=True)
-    else:
+    elif keep or not passed:
         print(f"      project kept in {folder}")
-    return passed
+    return ("pending" if failures else "fixed") if pending else passed
 
 
 def main():
@@ -374,8 +432,11 @@ def main():
     if record:
         record.mkdir(parents=True, exist_ok=True)
     results = [run_case(path, exe, args.keep, record) for path in cases]
-    print(f"\n{sum(results)}/{len(results)} cases passed")
-    sys.exit(0 if all(results) else 1)
+    pending = results.count("pending")
+    checked = [r for r in results if r != "pending"]
+    passed = sum(1 for r in checked if r is True)
+    print(f"\n{passed}/{len(checked)} cases passed" + (f", {pending} pending" if pending else ""))
+    sys.exit(0 if passed == len(checked) else 1)
 
 
 if __name__ == "__main__":

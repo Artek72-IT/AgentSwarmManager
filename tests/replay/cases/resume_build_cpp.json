@@ -1,0 +1,28 @@
+{
+  "title": "P1: the Manager stops after compiling and publishing a C++ tool, before reporting it; the resume does not compile or publish it again and runs it once",
+  "pending": "roadmap P1, robust resume",
+  "settings": {"coder": false, "inspector": false, "master_limit": 3},
+  "markdown": "Crea somma.cpp che sommi gli interi ricevuti in input, eseguilo con input '2 3' e rispondi SOMMA=<numero>.",
+  "timeout_s": 240,
+  "crash": {"at": "build.published"},
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "invia_script", "args": {"name": "somma.cpp", "source": "#include <iostream>\nint main(){\n    long long value=0,sum=0;\n    while(std::cin>>value)sum+=value;\n    std::cout<<\"SOMMA=\"<<sum<<\"\\n\";\n    return 0;\n}\n", "usage_md": "## Purpose\nSums the integers received on stdin.\n\n**Input.** Integers separated by spaces.\n\n**Output.** One line `SOMMA=<n>`.", "input": "2 3"}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["SOMMA=5"],
+      "calls": [{"op": "finish_task", "args": {"summary": "SOMMA=5"}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "files": [{"path": "GuideTool/somma.exe.md", "contains": ["Sums the integers"]}],
+    "absent_files": ["TaskFiles/Revisions/somma_1.exe", "GuideTool/Revisions/somma_1.exe.md"],
+    "event_counts": [
+      {"type": "build.started", "count": 1},
+      {"type": "tool.revision_used", "count": 1}
+    ]
+  }
+}
