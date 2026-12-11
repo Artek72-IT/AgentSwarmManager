@@ -3,6 +3,7 @@
 #include "OperationCatalog.h"
 #include "PromptContext.h"
 #include "PromptHistory.h"
+#include "CallValidation.h"
 #include "AgentChatSummary.h"
 #include "ui_ProjectPanel.h"
 #include "AgentContents.h"
@@ -1807,12 +1808,10 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 message["content"]=answer;
             }
         }
-        const int footerStart=answer.trimmed().lastIndexOf('\n')+1;
-        answer=answer.trimmed();
-        const auto footer=QJsonDocument::fromJson(answer.mid(footerStart).toUtf8()).object();
-        const bool hasFooter=footer.contains("da") || footer.contains("destinatario_proposto");
-        const bool senderValid=!footer.contains("da") || footer.value("da").toString()==runActor;
-        if(hasFooter && senderValid) answer=answer.left(footerStart).trimmed();
+        const auto signature=Calls::readFooter(answer,runActor);
+        const QJsonObject &footer=signature.fields;
+        const bool hasFooter=signature.present;
+        const bool senderValid=signature.senderValid;
         const QString chatText=answer;
         if(!local && live && !chatText.isEmpty())
             live(runActor,runActor+" | "+taskId+" | "+id,"Chat",chatText);
@@ -1885,61 +1884,22 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         log("Chat output | "+actor+" | "+id+" | "+QString::fromUtf8(QJsonDocument(chatOutput).toJson(QJsonDocument::Compact)));
         auto calls = message["tool_calls"].toArray();
         const QString chatHeader="AGENTS | "+actor+" -> Manager | task "+taskId;
-        static const QSet<QString> readOnlyCommands{
-            "read_file","read_progress","read_wiki","search_wiki","list_files","search_text","list_tools","tool_guide","recall",
-            "verify_file","verify_html"};
-        const bool readOnlyBatch=!local && !isolatedReview && calls.size()>1 &&
-            std::all_of(calls.cbegin(),calls.cend(),[&](const QJsonValue &entry){
-                const auto function=entry.toObject().value("function").toObject();
-                return readOnlyCommands.contains(commands.value(function.value("name").toString()));
-            });
-        QStringList deferredReads;
-        if(actor=="AgentMaster" && !local && calls.size()>1 && !readOnlyBatch){
-            QJsonValue runCall;
-            for(const auto &entry:calls){
-                const auto fn=entry.toObject().value("function").toObject();
-                const QString operation=commands.value(fn.value("name").toString());
-                if(operation=="run_tool" && runCall.isNull())runCall=entry;
-                else if(readOnlyCommands.contains(operation))deferredReads.append(operation);
-                else {runCall=QJsonValue();break;}
-            }
-            if(!runCall.isNull()){
-                calls=QJsonArray{runCall};
-            }else deferredReads.clear();
-        }
+        const auto selection=Calls::select(calls,commands,actor,local,isolatedReview);
+        calls=selection.calls;
+        const bool readOnlyBatch=selection.readOnlyBatch;
+        const QStringList deferredReads=selection.deferredReads;
         // Several operations in one response: run the first operational call and report the others as not executed,
         // so the agent does not have to regenerate a valid submission. Terminal calls keep the strict rejection.
-        QStringList deferredOperations;
-        if(!local && !isolatedReview && calls.size()>1 && !readOnlyBatch){
-            static const QSet<QString> terminalCommands{"finish_task","report_blocked","return_result"};
-            qsizetype chosen=-1;
-            for(qsizetype i=0;i<calls.size();++i){
-                const QString operation=commands.value(calls.at(i).toObject().value("function").toObject().value("name").toString());
-                if(!readOnlyCommands.contains(operation)){chosen=i;break;}
-            }
-            const QString chosenOperation=chosen<0?QString():
-                commands.value(calls.at(chosen).toObject().value("function").toObject().value("name").toString());
-            if(!chosenOperation.isEmpty() && !terminalCommands.contains(chosenOperation)){
-                for(qsizetype i=0;i<calls.size();++i)
-                    if(i!=chosen)deferredOperations.append(
-                        commands.value(calls.at(i).toObject().value("function").toObject().value("name").toString(),"unknown"));
-                calls=QJsonArray{calls.at(chosen)};
-                log(chatHeader+" | Several operations in one response: running only "+chosenOperation+
-                    " | not executed: "+deferredOperations.join(", "));
-            }
-        }
+        const QStringList deferredOperations=selection.deferredOperations;
+        if(!selection.chosen.isEmpty())
+            log(chatHeader+" | Several operations in one response: running only "+selection.chosen+
+                " | not executed: "+deferredOperations.join(", "));
         if(local && !thought.isEmpty())log(chatHeader+" | Thinking\n"+thought);
         if(http==200 && message["content"].toString().isEmpty() && calls.isEmpty())
             log(chatHeader+" | No text or tool call received | "+choice["finish_reason"].toString()+
                 (reply->error()==QNetworkReply::NoError?QString():" | "+reply->errorString()));
         if(!message["content"].toString().isEmpty())log(chatHeader+"\n"+message["content"].toString());
-        auto toolArguments=[local](const QJsonObject &fn){
-            const auto raw=fn.value("arguments");
-            auto fields=local && raw.isObject()?raw.toObject():QJsonDocument::fromJson(raw.toString().toUtf8()).object();
-            if(local && !fields.contains("messaggio") && fields.value("message").isString())
-                fields.insert("messaggio",fields.take("message"));
-            return fields;
-        };
+        auto toolArguments=[local](const QJsonObject &fn){return Calls::arguments(fn,local);};
         QStringList renderedCalls;
         for(const auto &entry:calls){
             const auto fn=entry.toObject()["function"].toObject();
@@ -1986,127 +1946,24 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             args=toolArguments(fn);
             const bool declaresSender=args.contains("da");
             args.remove("messaggio");
-            actionNote=args.take("resoconto").toString().trimmed();
-            if(actionNote.size()>160 && !actionNote.contains('\n') && !actionNote.contains('\r')){
-                qsizetype end=159;
-                if(actionNote.at(end-1).isHighSurrogate())--end;
-                actionNote=actionNote.left(end)+QChar(0x2026);
-            }
+            actionNote=Calls::takeActionNote(args);
             if(local && actor=="AgentMaster")handoffNote=args.take("promemoria").toString().trimmed();
             const bool senderMatches=!declaresSender || args.take("da").toString()==actor;
             toolSenderValid=senderMatches && senderValid;
             bool offered=false; for(const auto &tool : tools) if(tool.toObject().value("function").toObject().value("name")==fn.value("name")) offered=true;
             if(call.value("type")=="function" && !call.value("id").toString().isEmpty() && offered){
-                QString name=commands.value(fn.value("name").toString());
-            const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool",
-                "submit_flow","node_done"};
-                if(localActions.contains(name)){
-                    auto properties=QJsonObject{};
-                    for(auto descriptor:tools){
-                        auto f=descriptor.toObject()["function"].toObject();
-                        if(f["name"]==fn["name"]) properties=f["parameters"].toObject()["properties"].toObject();
-                    }
-                    properties.remove("da");
-                    properties.remove("resoconto");
-                    properties.remove("promemoria");
-                    if(name=="recall"){
-                        if(!args.contains("offset"))args["offset"]="0";
-                        if(!args.contains("length"))args["length"]="2048";
-                    }
-                    if(name=="read_progress" && !args.contains("offset"))args["offset"]="0";
-                    if((name=="read_wiki" || name=="search_wiki") && !args.contains("offset"))args["offset"]="0";
-                    if(name=="read_wiki" && !args.contains("path"))args["path"]="Wiki/Index.md";
-                    if(name=="read_wiki_source"){
-                        args.remove("offset"); // Older agent prompts may still send it.
-                        if(!args.contains("observations"))args["observations"]="";
-                    }
-                    if(name=="record_progress"){
-                        for(const QString &field:QStringList{"evidence","state","state_revision"})
-                            if(properties.contains(field) && !args.contains(field))args[field]="";
-                    }
-                    if(name=="list_files" || name=="search_text"){
-                        if(!args.contains("scope"))args["scope"]="all";
-                        if(!args.contains("filter"))args["filter"]="";
-                    }
-                    if(name=="search_text" && !args.contains("mode"))args["mode"]="literal";
-                    if(name=="run_tool" || name=="run_python" || name=="run_cpp" || name=="invia_script"){
-                        if(!args.contains("input"))args["input"]="";
-                        if(!args.contains("output"))args["output"]="";
-                    }
-                    if(name=="run_tool" && !args.contains("files"))properties.remove("files");
-                    // A flow sent as JSON text is accepted as the object it encodes.
-                    if(name=="submit_flow" && args.value("flow").isString()){
-                        const auto parsed=QJsonDocument::fromJson(args.value("flow").toString().toUtf8());
-                        if(parsed.isObject())args["flow"]=parsed.object();
-                    }
-                    // run_tool.files and submit_flow.flow are objects; every other field is text.
-                    const auto fieldType=[&name](const QString &key,const QJsonValue &value){
-                        if(name=="run_tool" && key=="files")return value.isObject();
-                        if(name=="submit_flow" && key=="flow")return value.isObject();
-                        return value.isString();
-                    };
-                    bool valid=args.keys()==properties.keys();
-                    for(auto field=args.cbegin();field!=args.cend();++field)
-                        valid=valid && fieldType(field.key(),field.value());
-                    if(valid)action=name;
-                    else{
-                        QStringList missing,unexpected,wrongType;
-                        for(const QString &key:properties.keys())if(!args.contains(key))missing.append(key);
-                        for(auto field=args.cbegin();field!=args.cend();++field){
-                            if(!properties.contains(field.key())){unexpected.append(field.key());continue;}
-                            if(!fieldType(field.key(),field.value()))wrongType.append(field.key());
-                        }
-                        QStringList parts;
-                        if(!unexpected.isEmpty())parts.append("unexpected fields: "+unexpected.join(", "));
-                        if(!missing.isEmpty())parts.append("missing fields: "+missing.join(", "));
-                        if(!wrongType.isEmpty())parts.append("fields with wrong type: "+wrongType.join(", "));
-                        rejectionDetail=name+": "+parts.join("; ")+". Accepted fields: "+properties.keys().join(", ")+".";
-                        if((name=="submit_cpp_file" || name=="submit_script") && unexpected.contains("source")){
-                            const QString inlineCommand=name=="submit_cpp_file"?"compile_cpp":"submit_python";
-                            const QString inlineAlias=commands.key(inlineCommand);
-                            rejectionDetail+=" "+name+" submits a file already saved in the project. To pass the source inline, use "+
-                                (inlineAlias.isEmpty()?inlineCommand:inlineAlias+" ("+inlineCommand+")")+
-                                (inlineCommand=="compile_cpp"?" with name ending in .exe.":".");
-                        }
-                    }
-                }
-                if(name=="return_result" && args.size()==1 && !args.value("result").toString().trimmed().isEmpty())action=name;
-                if(name=="report_blocked" && args.size()==1 && !args.value("reason").toString().trimmed().isEmpty()) action=name;
-                if(name=="finish_task" && (actor=="AgentMaster") && args.size()==1 && !args.value("summary").toString().trimmed().isEmpty()) action=name;
-                if(name=="build_revision" && actor=="AgentMaster" && !approvedRevision.isEmpty() && approvedRevision==reviewRun &&
-                   args.size()==1 && args.value("revision").toString()==approvedRevision) action=name;
-                if(name=="read_page" && args.size()==1){
-                    QUrl url(args.value("url").toString(),QUrl::StrictMode);
-                    if(url.isValid() && url.scheme()=="https" && url.port(443)==443 && url.userInfo().isEmpty() &&
-                       url.host().compare(allowedSite->text().trimmed(),Qt::CaseInsensitive)==0) action=name;
-                }
-                if(name=="compile_cpp"){
-                    const bool exeName=QRegularExpression(R"(\A[A-Za-z0-9_-][A-Za-z0-9_.-]*\.exe\z)",QRegularExpression::CaseInsensitiveOption).match(args["name"].toString()).hasMatch();
-                    const bool guide=!args.value("usage_md").toString().trimmed().isEmpty();
-                    const bool source=!args.value("source").toString().trimmed().isEmpty() && !args.value("source").toString().contains(QChar::Null);
-                    if(args.size()==3 && exeName && guide && source) action=name;
-                    else{
-                        QStringList problems;
-                        if(args.size()!=3)problems.append("expected exactly the fields name, source, usage_md");
-                        if(!exeName)problems.append("name must be an executable name ending in .exe");
-                        if(!source)problems.append("source is empty or invalid");
-                        if(!guide)problems.append("usage_md is empty");
-                        rejectionDetail="compile_cpp: "+problems.join("; ")+".";
-                    }
-                }
-                if(name=="review_source" && args.size()==3 && args.value("score").toInteger(-1)>=0 && args.value("score").toInteger(-1)<=100 &&
-                   args.value("violation").isBool() && !args.value("reason").toString().trimmed().isEmpty()) action=name;
-                const bool validDocuments=!args.contains("documents") ||
-                    (args.value("documents").isArray() && args.value("documents").toArray().size()<=16);
-                if(name=="delegate_task" && validDocuments && args.size()==2+int(args.contains("documents")) &&
-                   !args.value("task").toString().trimmed().isEmpty()){
-                    QString target=args.value("agent").toString();
-                    if(recipients.contains(target) || eligibleCoders.contains(target)) action=name;
-                }
+                Calls::Context context;
+                context.actor=actor; context.commands=commands; context.tools=tools;
+                context.approvedRevision=approvedRevision; context.reviewRun=reviewRun;
+                context.allowedSite=allowedSite->text().trimmed();
+                context.recipients=recipients; context.eligibleCoders=eligibleCoders;
+                const auto verdict=Calls::validate(fn.value("name").toString(),args,context);
+                action=verdict.action;
+                if(!verdict.rejection.isEmpty())rejectionDetail=verdict.rejection;
             }
             if(readOnlyBatch){
                 if(!toolSenderValid || action.isEmpty() ||
-                   (memory && (actionNote.isEmpty() || actionNote.size()>160 || actionNote.contains('\n') || actionNote.contains('\r')))){
+                   (memory && !Calls::validActionNote(actionNote))){
                     action.clear();
                     queuedCalls.clear();
                     break;
@@ -2132,11 +1989,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             ok=false;
             answer=stream->problem.isEmpty()?"Response stream interrupted":stream->problem;
         }
-        const bool hasRecipient=footer.contains("destinatario_proposto");
-        const bool validFooter=!hasFooter || (senderValid &&
-            footer.size()==int(footer.contains("da"))+int(hasRecipient) &&
-            (!hasRecipient || (action=="delegate_task" &&
-                footer.value("destinatario_proposto").toString()==args.value("agent").toString())));
+        const bool validFooter=Calls::footerValid(signature,action,args);
         if(http==200 && ((requested && !toolSenderValid) || !validFooter)){
             ok=false;
             answer=requested && !toolSenderValid ? "Tool sender mismatch or invalid call" : "Invalid text signature or proposed recipient";
@@ -2153,7 +2006,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             ok=false;
             answer="Invalid response role";
         }
-        if(ok && actionDiaryEnabled && requested && (actionNote.isEmpty() || actionNote.size()>160 || actionNote.contains('\n') || actionNote.contains('\r'))){
+        if(ok && actionDiaryEnabled && requested && !Calls::validActionNote(actionNote)){
             ok=false;
             answer="resoconto field: "+actionNoteInstruction;
         }
@@ -2171,17 +2024,9 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             if(requested)managerChatEvent(runActor,true,"rejected");
         }
         if(http==429){
-            const auto error=data.value("error").toObject();
-            const QString code=error.value("code").toString();
-            const QString type=error.value("type").toString();
-            QString detail="HTTP 429 | no reason provided";
-            if(code=="insufficient_quota" || type=="insufficient_quota")
-                detail="HTTP 429 | insufficient API quota";
-            else if(code=="rate_limit_exceeded" || type=="rate_limit_exceeded")
-                detail="HTTP 429 | temporary request or token limit";
             bool validDelay=false;
             const int seconds=reply->rawHeader("Retry-After").toInt(&validDelay);
-            if(validDelay && seconds>=0) detail+=QString(" | retry after %1 s").arg(seconds);
+            const QString detail=Calls::rateLimitDetail(data.value("error").toObject(),validDelay,seconds);
             answer=detail;
             log(detail);
         }
@@ -2335,8 +2180,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                     // recalled chapter pages for a million tokens): past the limit the assignment goes back to the Master.
                     if(delegated && actor!="AgentMaster" && actor!="AgentInspector"){
                         constexpr int maxConsultationTurns=12;
-                        bool consulting=readOnlyCommands.contains(action);
-                        for(const auto &queued:queuedCalls)consulting=consulting && readOnlyCommands.contains(queued.action);
+                        bool consulting=Calls::readOnly(action);
+                        for(const auto &queued:queuedCalls)consulting=consulting && Calls::readOnly(queued.action);
                         auto streaks=snapshot.value("consultationStreak").toObject();
                         const int streak=consulting?streaks.value(actor).toInt()+1:0;
                         streaks[actor]=streak;

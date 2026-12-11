@@ -1,0 +1,217 @@
+#include "CallValidation.h"
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <QSet>
+#include <QUrl>
+#include <algorithm>
+
+namespace Calls{
+
+bool readOnly(const QString &operation){
+    static const QSet<QString> operations{
+        "read_file","read_progress","read_wiki","search_wiki","list_files","search_text","list_tools","tool_guide","recall",
+        "verify_file","verify_html"};
+    return operations.contains(operation);
+}
+
+QJsonObject arguments(const QJsonObject &function,bool local){
+    const auto raw=function.value("arguments");
+    auto fields=local && raw.isObject()?raw.toObject():QJsonDocument::fromJson(raw.toString().toUtf8()).object();
+    if(local && !fields.contains("messaggio") && fields.value("message").isString())
+        fields.insert("messaggio",fields.take("message"));
+    return fields;
+}
+
+QString takeActionNote(QJsonObject &args){
+    QString note=args.take("resoconto").toString().trimmed();
+    if(note.size()>160 && !note.contains('\n') && !note.contains('\r')){
+        qsizetype end=159;
+        if(note.at(end-1).isHighSurrogate())--end;
+        note=note.left(end)+QChar(0x2026);
+    }
+    return note;
+}
+
+bool validActionNote(const QString &note){
+    return !note.isEmpty() && note.size()<=160 && !note.contains('\n') && !note.contains('\r');
+}
+
+static QString operationOf(const QJsonValue &call,const QHash<QString,QString> &commands,const QString &fallback=QString()){
+    return commands.value(call.toObject().value("function").toObject().value("name").toString(),fallback);
+}
+
+Selection select(const QJsonArray &calls,const QHash<QString,QString> &commands,const QString &actor,bool local,bool isolatedReview){
+    Selection out;
+    out.calls=calls;
+    out.readOnlyBatch=!local && !isolatedReview && calls.size()>1 &&
+        std::all_of(calls.cbegin(),calls.cend(),[&](const QJsonValue &entry){return readOnly(operationOf(entry,commands));});
+    if(actor=="AgentMaster" && !local && calls.size()>1 && !out.readOnlyBatch){
+        QJsonValue runCall;
+        for(const auto &entry:calls){
+            const QString operation=operationOf(entry,commands);
+            if(operation=="run_tool" && runCall.isNull())runCall=entry;
+            else if(readOnly(operation))out.deferredReads.append(operation);
+            else {runCall=QJsonValue();break;}
+        }
+        if(!runCall.isNull())out.calls=QJsonArray{runCall};
+        else out.deferredReads.clear();
+    }
+    if(!local && !isolatedReview && out.calls.size()>1 && !out.readOnlyBatch){
+        static const QSet<QString> terminal{"finish_task","report_blocked","return_result"};
+        qsizetype chosen=-1;
+        for(qsizetype i=0;i<out.calls.size();++i)
+            if(!readOnly(operationOf(out.calls.at(i),commands))){chosen=i;break;}
+        const QString chosenOperation=chosen<0?QString():operationOf(out.calls.at(chosen),commands);
+        if(!chosenOperation.isEmpty() && !terminal.contains(chosenOperation)){
+            for(qsizetype i=0;i<out.calls.size();++i)
+                if(i!=chosen)out.deferredOperations.append(operationOf(out.calls.at(i),commands,"unknown"));
+            out.calls=QJsonArray{out.calls.at(chosen)};
+            out.chosen=chosenOperation;
+        }
+    }
+    return out;
+}
+
+Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
+    Verdict out;
+    const QString name=context.commands.value(alias);
+    static const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool",
+        "submit_flow","node_done"};
+    if(localActions.contains(name)){
+        auto properties=QJsonObject{};
+        for(const auto &descriptor:context.tools){
+            auto f=descriptor.toObject()["function"].toObject();
+            if(f["name"]==alias) properties=f["parameters"].toObject()["properties"].toObject();
+        }
+        properties.remove("da");
+        properties.remove("resoconto");
+        properties.remove("promemoria");
+        if(name=="recall"){
+            if(!args.contains("offset"))args["offset"]="0";
+            if(!args.contains("length"))args["length"]="2048";
+        }
+        if(name=="read_progress" && !args.contains("offset"))args["offset"]="0";
+        if((name=="read_wiki" || name=="search_wiki") && !args.contains("offset"))args["offset"]="0";
+        if(name=="read_wiki" && !args.contains("path"))args["path"]="Wiki/Index.md";
+        if(name=="read_wiki_source"){
+            args.remove("offset"); // Older agent prompts may still send it.
+            if(!args.contains("observations"))args["observations"]="";
+        }
+        if(name=="record_progress"){
+            for(const QString &field:QStringList{"evidence","state","state_revision"})
+                if(properties.contains(field) && !args.contains(field))args[field]="";
+        }
+        if(name=="list_files" || name=="search_text"){
+            if(!args.contains("scope"))args["scope"]="all";
+            if(!args.contains("filter"))args["filter"]="";
+        }
+        if(name=="search_text" && !args.contains("mode"))args["mode"]="literal";
+        if(name=="run_tool" || name=="run_python" || name=="run_cpp" || name=="invia_script"){
+            if(!args.contains("input"))args["input"]="";
+            if(!args.contains("output"))args["output"]="";
+        }
+        if(name=="run_tool" && !args.contains("files"))properties.remove("files");
+        // A flow sent as JSON text is accepted as the object it encodes.
+        if(name=="submit_flow" && args.value("flow").isString()){
+            const auto parsed=QJsonDocument::fromJson(args.value("flow").toString().toUtf8());
+            if(parsed.isObject())args["flow"]=parsed.object();
+        }
+        // run_tool.files and submit_flow.flow are objects; every other field is text.
+        const auto fieldType=[&name](const QString &key,const QJsonValue &value){
+            if(name=="run_tool" && key=="files")return value.isObject();
+            if(name=="submit_flow" && key=="flow")return value.isObject();
+            return value.isString();
+        };
+        bool valid=args.keys()==properties.keys();
+        for(auto field=args.cbegin();field!=args.cend();++field)
+            valid=valid && fieldType(field.key(),field.value());
+        if(valid)out.action=name;
+        else{
+            QStringList missing,unexpected,wrongType;
+            for(const QString &key:properties.keys())if(!args.contains(key))missing.append(key);
+            for(auto field=args.cbegin();field!=args.cend();++field){
+                if(!properties.contains(field.key())){unexpected.append(field.key());continue;}
+                if(!fieldType(field.key(),field.value()))wrongType.append(field.key());
+            }
+            QStringList parts;
+            if(!unexpected.isEmpty())parts.append("unexpected fields: "+unexpected.join(", "));
+            if(!missing.isEmpty())parts.append("missing fields: "+missing.join(", "));
+            if(!wrongType.isEmpty())parts.append("fields with wrong type: "+wrongType.join(", "));
+            out.rejection=name+": "+parts.join("; ")+". Accepted fields: "+properties.keys().join(", ")+".";
+            if((name=="submit_cpp_file" || name=="submit_script") && unexpected.contains("source")){
+                const QString inlineCommand=name=="submit_cpp_file"?"compile_cpp":"submit_python";
+                const QString inlineAlias=context.commands.key(inlineCommand);
+                out.rejection+=" "+name+" submits a file already saved in the project. To pass the source inline, use "+
+                    (inlineAlias.isEmpty()?inlineCommand:inlineAlias+" ("+inlineCommand+")")+
+                    (inlineCommand=="compile_cpp"?" with name ending in .exe.":".");
+            }
+        }
+    }
+    if(name=="return_result" && args.size()==1 && !args.value("result").toString().trimmed().isEmpty())out.action=name;
+    if(name=="report_blocked" && args.size()==1 && !args.value("reason").toString().trimmed().isEmpty())out.action=name;
+    if(name=="finish_task" && context.actor=="AgentMaster" && args.size()==1 && !args.value("summary").toString().trimmed().isEmpty())out.action=name;
+    if(name=="build_revision" && context.actor=="AgentMaster" && !context.approvedRevision.isEmpty() && context.approvedRevision==context.reviewRun &&
+       args.size()==1 && args.value("revision").toString()==context.approvedRevision)out.action=name;
+    if(name=="read_page" && args.size()==1){
+        QUrl url(args.value("url").toString(),QUrl::StrictMode);
+        if(url.isValid() && url.scheme()=="https" && url.port(443)==443 && url.userInfo().isEmpty() &&
+           url.host().compare(context.allowedSite,Qt::CaseInsensitive)==0)out.action=name;
+    }
+    if(name=="compile_cpp"){
+        const bool exeName=QRegularExpression(R"(\A[A-Za-z0-9_-][A-Za-z0-9_.-]*\.exe\z)",QRegularExpression::CaseInsensitiveOption).match(args["name"].toString()).hasMatch();
+        const bool guide=!args.value("usage_md").toString().trimmed().isEmpty();
+        const bool source=!args.value("source").toString().trimmed().isEmpty() && !args.value("source").toString().contains(QChar::Null);
+        if(args.size()==3 && exeName && guide && source)out.action=name;
+        else{
+            QStringList problems;
+            if(args.size()!=3)problems.append("expected exactly the fields name, source, usage_md");
+            if(!exeName)problems.append("name must be an executable name ending in .exe");
+            if(!source)problems.append("source is empty or invalid");
+            if(!guide)problems.append("usage_md is empty");
+            out.rejection="compile_cpp: "+problems.join("; ")+".";
+        }
+    }
+    if(name=="review_source" && args.size()==3 && args.value("score").toInteger(-1)>=0 && args.value("score").toInteger(-1)<=100 &&
+       args.value("violation").isBool() && !args.value("reason").toString().trimmed().isEmpty())out.action=name;
+    const bool validDocuments=!args.contains("documents") ||
+        (args.value("documents").isArray() && args.value("documents").toArray().size()<=16);
+    if(name=="delegate_task" && validDocuments && args.size()==2+int(args.contains("documents")) &&
+       !args.value("task").toString().trimmed().isEmpty()){
+        const QString target=args.value("agent").toString();
+        if(context.recipients.contains(target) || context.eligibleCoders.contains(target))out.action=name;
+    }
+    return out;
+}
+
+Footer readFooter(QString &answer,const QString &runActor){
+    Footer out;
+    const int footerStart=answer.trimmed().lastIndexOf('\n')+1;
+    answer=answer.trimmed();
+    out.fields=QJsonDocument::fromJson(answer.mid(footerStart).toUtf8()).object();
+    out.present=out.fields.contains("da") || out.fields.contains("destinatario_proposto");
+    out.senderValid=!out.fields.contains("da") || out.fields.value("da").toString()==runActor;
+    if(out.present && out.senderValid)answer=answer.left(footerStart).trimmed();
+    return out;
+}
+
+bool footerValid(const Footer &footer,const QString &action,const QJsonObject &args){
+    const bool hasRecipient=footer.fields.contains("destinatario_proposto");
+    return !footer.present || (footer.senderValid &&
+        footer.fields.size()==int(footer.fields.contains("da"))+int(hasRecipient) &&
+        (!hasRecipient || (action=="delegate_task" &&
+            footer.fields.value("destinatario_proposto").toString()==args.value("agent").toString())));
+}
+
+QString rateLimitDetail(const QJsonObject &error,bool validDelay,int seconds){
+    const QString code=error.value("code").toString();
+    const QString type=error.value("type").toString();
+    QString detail="HTTP 429 | no reason provided";
+    if(code=="insufficient_quota" || type=="insufficient_quota")
+        detail="HTTP 429 | insufficient API quota";
+    else if(code=="rate_limit_exceeded" || type=="rate_limit_exceeded")
+        detail="HTTP 429 | temporary request or token limit";
+    if(validDelay && seconds>=0)detail+=QString(" | retry after %1 s").arg(seconds);
+    return detail;
+}
+
+}
