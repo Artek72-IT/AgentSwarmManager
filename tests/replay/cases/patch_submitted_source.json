@@ -1,0 +1,126 @@
+{
+  "title": "apply_patch on a source already submitted for review goes back to the Coder with how to resubmit it, instead of failing the assignment (project 16d failure)",
+  "settings": {
+    "coder": true,
+    "inspector": true,
+    "master_limit": 3
+  },
+  "markdown": "Crea conta.py che conta le righe di stdin. Rispondi FATTO.",
+  "timeout_s": 180,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "Write conta.py: print LINES=<n> for stdin."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "conta.py",
+            "source": "import sys\nprint(f'LINES={len(sys.stdin.read().split())}')\n",
+            "usage_md": "## Purpose\nCounts the lines on stdin.\n\n**Input.** Text on stdin.\n\n**Output.** `LINES=<n>`.\n\n**Example.** Three lines print `LINES=3`."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 100,
+            "violation": false,
+            "reason": "Fine."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "conta.py counts words, not lines: fix it."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "apply_patch",
+          "args": {
+            "name": "conta.py",
+            "before": "split()",
+            "after": "splitlines()"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_prompt": [
+        "conta.py was already submitted for review, so it is not patched in place",
+        "submit_python under the same name"
+      ],
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "conta.py",
+            "source": "import sys\nprint(f'LINES={len(sys.stdin.read().splitlines())}')\n",
+            "usage_md": "## Purpose\nCounts the lines on stdin.\n\n**Input.** Text on stdin.\n\n**Output.** `LINES=<n>`.\n\n**Example.** Three lines print `LINES=3`."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 100,
+            "violation": false,
+            "reason": "Fine."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "file.patch_refused"
+    ],
+    "absent_events": [
+      "assignment.failed",
+      "task.blocked"
+    ]
+  }
+}

@@ -1730,6 +1730,16 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         const bool source=AgentContents::isSourceFile(name);
         const QString projectPath=action=="verify_file"?projectReadPath(name):QString();
         if(action=="apply_patch"){
+            // A refused patch is a correctable request, not a failed attempt or assignment: the agent is told what
+            // to do instead. After three refusals in a task the refusal fails as before, so it cannot loop.
+            auto refusePatch=[&](const QString &reason){
+                const int refusals=snapshot.value("patchRefusals").toInt()+1;
+                snapshot["patchRefusals"]=refusals;
+                if(refusals>3){finish(false,reason);return;}
+                timeline("file.patch_refused",actor,id,{{"file",name}});
+                timeline("tool.finished",actor,id,{{"action",action},{"ok",false},{"file",name},{"source_run",reviewRun}});
+                dispatch(actor,context+"\n[Manager result] apply_patch failed | "+reason);
+            };
             if(source && actor=="AgentMaster"){finish(false,"Source is reserved for Coder and review.");return;}
             if(generatedDocument(extension) || (!source && !taskDocumentExtensions().contains("."+extension))){
                 finish(false,"Edits are allowed for source drafts and enabled text formats.");return;
@@ -1740,7 +1750,13 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                         "AND json_extract(details_json,'$.file')=? COLLATE NOCASE LIMIT 1",{taskId,name},&row)){
                     finish(false,"Review status unavailable.");return;
                 }
-                if(row.next()){finish(false,"Source already submitted for review. Submit a new version.");return;}
+                if(row.next()){
+                    refusePatch(name+" was already submitted for review, so it is not patched in place. Read it with "
+                        "read_file if needed, then send the corrected complete source with "+
+                        QString(name.endsWith(".cpp",Qt::CaseInsensitive)?"compile_cpp":"submit_python")+
+                        " under the same name: it is reviewed again and replaces the earlier version.");
+                    return;
+                }
                 const QString drafts=QFileInfo(db.databaseName()).absolutePath()+"/asm-build/"+taskId+"/drafts/";
                 if(!QFileInfo::exists(drafts+name)){
                     finish(false,name+" is not a private draft of this task, so it cannot be patched. "
@@ -1759,10 +1775,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                 target=snapshot.value("taskFileNames").toObject().value(key).toString();
                 if(target.isEmpty() || !owned.contains(target.toCaseFolded()))target=owned.value(key).toString();
                 if(target.isEmpty()){
-                    // A correctable request, not a failed attempt or assignment: the agent is told what to do instead.
-                    timeline("file.patch_refused",actor,id,{{"file",name}});
-                    timeline("tool.finished",actor,id,{{"action",action},{"ok",false},{"file",name},{"source_run",reviewRun}});
-                    dispatch(actor,context+"\n[Manager result] apply_patch failed | "+name+" was not written in this task, "
+                    refusePatch(name+" was not written in this task, "
                         "and files of earlier tasks are not edited in place. Read it with read_file and save the corrected "
                         "text with write_file: this task's version is kept under its own name and the earlier file stays unchanged.");
                     return;

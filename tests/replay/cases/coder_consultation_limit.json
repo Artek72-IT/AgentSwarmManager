@@ -1,0 +1,213 @@
+{
+  "title": "A delegated Coder that only reads, turn after turn, returns the assignment to the Master with the reason instead of spending the budget (project 16d failure)",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "task_files": {
+    "capitolo_01.md": "# Capitolo 1\n\nTesto del capitolo 1.\n",
+    "capitolo_02.md": "# Capitolo 2\n\nTesto del capitolo 2.\n",
+    "capitolo_03.md": "# Capitolo 3\n\nTesto del capitolo 3.\n",
+    "capitolo_04.md": "# Capitolo 4\n\nTesto del capitolo 4.\n",
+    "capitolo_05.md": "# Capitolo 5\n\nTesto del capitolo 5.\n",
+    "capitolo_06.md": "# Capitolo 6\n\nTesto del capitolo 6.\n",
+    "capitolo_07.md": "# Capitolo 7\n\nTesto del capitolo 7.\n",
+    "capitolo_08.md": "# Capitolo 8\n\nTesto del capitolo 8.\n",
+    "capitolo_09.md": "# Capitolo 9\n\nTesto del capitolo 9.\n",
+    "capitolo_10.md": "# Capitolo 10\n\nTesto del capitolo 10.\n",
+    "capitolo_11.md": "# Capitolo 11\n\nTesto del capitolo 11.\n",
+    "capitolo_12.md": "# Capitolo 12\n\nTesto del capitolo 12.\n",
+    "capitolo_13.md": "# Capitolo 13\n\nTesto del capitolo 13.\n"
+  },
+  "markdown": "Crea un tool che conta le righe dei capitoli. Rispondi FATTO.",
+  "timeout_s": 180,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "Write conta.py.",
+            "documents": [
+              "capitolo_01.md"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_01.md"
+          }
+        }
+      ],
+      "expect_prompt": [
+        "learning their format from the start of one file is enough"
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_02.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_03.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_04.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_05.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_06.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_07.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_08.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_09.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_10.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_11.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_12.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "capitolo_13.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "13 turns in a row only read or recalled files",
+        "Narrow the assignment"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "assignment.consultation_limit",
+      "assignment.failed"
+    ],
+    "absent_events": [
+      "task.blocked"
+    ]
+  }
+}

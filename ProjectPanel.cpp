@@ -1390,7 +1390,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if(!recipients.isEmpty()){
             tools.append(functionTool("delegate_task","Delegate an assignment through the Manager",{{"agent",QJsonObject{{"type","string"},{"enum",recipients},{"description",eligibleCoders.isEmpty()?"Choose an available recipient.":"Use AgentCoder for coding work. The Manager selects the individual Coder."}}},{"task",QJsonObject{{"type","string"},{"description","Briefly give inputs, the expected result, and acceptance criteria."}}},
                 {"documents",QJsonObject{{"type","array"},{"maxItems",16},{"items",stringType},
-                    {"description","Optional input text filenames or project aliases. The Manager verifies access and pins the exact revisions for this delegation. Include documents the recipient must read or score."}}}}));
+                    {"description","Optional input text filenames or project aliases. The Manager verifies access and pins the exact revisions for this delegation. Include only documents the recipient must read or score. For a tool that processes files, do not pin them: describe their names and format in task, and the tool reads them when it runs."}}}}));
         }
     } else if(coder){
         tools.append(functionTool("compile_cpp","Request review and compilation of C++17 code. Pass the full source in source, the guide in usage_md and the executable name in name.",{{"name",stringType},{"source",stringType},{"usage_md",usageGuide}}));
@@ -1722,7 +1722,9 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if(delegated && snapshot.value("delegatedAgent").toString()==actor){
             const auto documents=snapshot.value("delegatedDocuments").toArray();
             if(!documents.isEmpty())messages.append(QJsonObject{{"role","user"},{"content",
-                    "## Documents pinned for this assignment\nUse read_file with the path in the first column to read the exact revision.\n\n"+documentReferences(documents)}});
+                    "## Documents pinned for this assignment\nUse read_file with the path in the first column to read the exact revision. "
+                    "Read only what the assignment needs: to write a tool that processes these files, learning their format "
+                    "from the start of one file is enough.\n\n"+documentReferences(documents)}});
         }
         const bool canRecall=commands.values().contains("recall");
         const qsizetype exchangeIndex=messages.size();
@@ -2789,6 +2791,25 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                             {"chat",memory?QString():chatText}};
                     }
                     if(actor=="AgentMaster")snapshot.remove("missingFinalCommand");
+                    // A delegated agent that only consults, turn after turn, makes no progress (project 16d: a Coder
+                    // recalled chapter pages for a million tokens): past the limit the assignment goes back to the Master.
+                    if(delegated && actor!="AgentMaster" && actor!="AgentInspector"){
+                        constexpr int maxConsultationTurns=12;
+                        bool consulting=readOnlyCommands.contains(action);
+                        for(const auto &queued:queuedCalls)consulting=consulting && readOnlyCommands.contains(queued.action);
+                        auto streaks=snapshot.value("consultationStreak").toObject();
+                        const int streak=consulting?streaks.value(actor).toInt()+1:0;
+                        streaks[actor]=streak;
+                        if(streak>maxConsultationTurns)streaks.remove(actor);
+                        snapshot["consultationStreak"]=streaks;
+                        if(streak>maxConsultationTurns){
+                            timeline("assignment.consultation_limit",actor,id,{{"turns",streak}});
+                            assignmentFailed(actor,id,QString("%1 turns in a row only read or recalled files, without writing or "
+                                "submitting anything. Narrow the assignment: state what the recipient needs from the files "
+                                "(for a tool, their format) instead of having it read all of them.").arg(streak));
+                            return;
+                        }
+                    }
                     if(actor=="AgentMaster" && action!="report_blocked" &&
                        (!snapshot["masterAttempts"].toInt() || (action!="finish_task" &&
                            (snapshot["restartGoal"].toBool() || (action=="delegate_task" && snapshot["attemptDelegated"].toBool()))))){
@@ -2977,6 +2998,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                         }
                         snapshot["attemptDelegated"]=true;
                         snapshot["reviewRefusals"]=0;
+                        snapshot.remove("consultationStreak");
                         snapshot["buildFailures"]=0;
                         approvedRevision.clear();
                         reviewRun.clear();
