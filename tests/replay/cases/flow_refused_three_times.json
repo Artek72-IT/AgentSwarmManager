@@ -10,7 +10,7 @@
   "task_files": {
     "tema.txt": "Il faro di Capo Bianco.\n"
   },
-  "markdown": "Scrivi una nota breve sul tema in tema.txt, poi falla controllare.",
+  "markdown": "Scrivi una nota breve sul tema in tema.txt.",
   "responses": [
     {
       "actor": "FlowChartAgent",
@@ -21,11 +21,11 @@
             "flow": {
               "schema": 1,
               "title": "Nota del giorno",
-              "goal": "Una nota breve in nota.md e la sua revisione.",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
               "revision": 1,
               "nodes": [
                 {
-                  "id": "scrivi",
+                  "id": "nota",
                   "type": "lavoro",
                   "title": "Scrivi la nota",
                   "executor": "AgentMaster",
@@ -40,30 +40,8 @@
                     {
                       "chars": {
                         "file": "nota.md",
-                        "min": 100,
+                        "min": 40,
                         "max": 600
-                      }
-                    }
-                  ]
-                },
-                {
-                  "id": "controlla",
-                  "type": "revisione",
-                  "title": "Controllo",
-                  "after": [
-                    "scrivi"
-                  ],
-                  "files": [
-                    "nota.md"
-                  ],
-                  "criteria": "Tre frasi chiare sul tema.",
-                  "reviewer": "AgentInspector",
-                  "on_fail": "scrivi",
-                  "done": [
-                    {
-                      "review": {
-                        "criteria": "Chiarezza",
-                        "min_score": 70
                       }
                     }
                   ]
@@ -83,11 +61,11 @@
             "flow": {
               "schema": 1,
               "title": "Nota del giorno",
-              "goal": "Una nota breve in nota.md e la sua revisione.",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
               "revision": 1,
               "nodes": [
                 {
-                  "id": "scrivi",
+                  "id": "nota",
                   "type": "lavoro",
                   "title": "Scrivi la nota",
                   "executor": "AgentMaster",
@@ -102,30 +80,8 @@
                     {
                       "chars": {
                         "file": "nota.md",
-                        "min": 100,
+                        "min": 40,
                         "max": 600
-                      }
-                    }
-                  ]
-                },
-                {
-                  "id": "controlla",
-                  "type": "revisione",
-                  "title": "Controllo",
-                  "after": [
-                    "scrivi"
-                  ],
-                  "files": [
-                    "nota.md"
-                  ],
-                  "criteria": "Tre frasi chiare sul tema.",
-                  "reviewer": "AgentInspector",
-                  "on_fail": "scrivi",
-                  "done": [
-                    {
-                      "review": {
-                        "criteria": "Chiarezza",
-                        "min_score": 70
                       }
                     }
                   ]
@@ -148,11 +104,11 @@
             "flow": {
               "schema": 1,
               "title": "Nota del giorno",
-              "goal": "Una nota breve in nota.md e la sua revisione.",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
               "revision": 1,
               "nodes": [
                 {
-                  "id": "scrivi",
+                  "id": "nota",
                   "type": "lavoro",
                   "title": "Scrivi la nota",
                   "executor": "AgentMaster",
@@ -167,30 +123,8 @@
                     {
                       "chars": {
                         "file": "nota.md",
-                        "min": 100,
+                        "min": 40,
                         "max": 600
-                      }
-                    }
-                  ]
-                },
-                {
-                  "id": "controlla",
-                  "type": "revisione",
-                  "title": "Controllo",
-                  "after": [
-                    "scrivi"
-                  ],
-                  "files": [
-                    "nota.md"
-                  ],
-                  "criteria": "Tre frasi chiare sul tema.",
-                  "reviewer": "AgentInspector",
-                  "on_fail": "scrivi",
-                  "done": [
-                    {
-                      "review": {
-                        "criteria": "Chiarezza",
-                        "min_score": 70
                       }
                     }
                   ]

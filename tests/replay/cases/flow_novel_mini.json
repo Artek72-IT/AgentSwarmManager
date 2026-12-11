@@ -1,0 +1,265 @@
+{
+  "title": "Flow mode, stage T3: the mini novel (scheda, capitolo, fine) runs one node at a time; a short chapter fails its length clause and is retried, the fine node needs the exact answer",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "markdown": "Scrivi un racconto di un capitolo. Alla fine rispondi CAPITOLI=1.",
+  "responses": [
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Il faro in miniatura",
+              "goal": "Un racconto di un capitolo, preceduto da una scheda.",
+              "revision": 1,
+              "nodes": [
+                {
+                  "id": "scheda",
+                  "type": "lavoro",
+                  "title": "Scheda della storia",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi scheda.md: protagonista, luogo, conflitto e piano del capitolo.",
+                  "outputs": [
+                    "scheda.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "scheda.md",
+                        "min": 100,
+                        "max": 600
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "capitolo",
+                  "type": "lavoro",
+                  "title": "Capitolo 1",
+                  "executor": "AgentMaster",
+                  "after": [
+                    "scheda"
+                  ],
+                  "goal": "Scrivi capitolo_01.md seguendo la scheda.",
+                  "inputs": [
+                    "scheda.md"
+                  ],
+                  "outputs": [
+                    "capitolo_01.md"
+                  ],
+                  "notes": "Titolo '# Capitolo 1 — ...', terza persona, passato remoto.",
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "capitolo_01.md",
+                        "min": 200,
+                        "max": 800,
+                        "exclude_title": true
+                      }
+                    },
+                    {
+                      "contains": {
+                        "file": "capitolo_01.md",
+                        "text": "# Capitolo 1"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Racconto consegnato",
+                  "after": [
+                    "capitolo"
+                  ],
+                  "done": [
+                    {
+                      "count": {
+                        "glob": "capitolo_*.md",
+                        "equals": 1
+                      }
+                    },
+                    {
+                      "summary_equals": "CAPITOLI=1"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "scheda.md",
+            "text": "Protagonista: Elena, custode del faro di Capo Bianco. Luogo: un promontorio battuto dal vento. Conflitto: una nave in difficoltà nella notte di tempesta. Capitolo 1: la tempesta e la scelta di Elena."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Project flow: Il faro in miniatura",
+        "0 of 3 nodes are closed",
+        "Current node: scheda | Scheda della storia",
+        "Outputs to write in this task: scheda.md",
+        "scheda.md has 100-600 characters",
+        "Node scheda is open"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Scheda: Elena, il faro, la nave nella tempesta."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "# Capitolo 1 — La tempesta\n\nElena accese la lanterna."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Node scheda closed. Manager checks passed: scheda.md has",
+        "Node capitolo is open",
+        "### Closed nodes this node builds on",
+        "- scheda (Scheda della storia): Scheda: Elena, il faro, la nave nella tempesta. | Files: scheda.md",
+        "Current node: capitolo | Capitolo 1",
+        "Inputs: scheda.md",
+        "capitolo_01.md has 200-800 characters without the title line"
+      ],
+      "reject_prompt": [
+        "Conflitto: una nave in difficoltà"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Capitolo 1 scritto."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "# Capitolo 1 — La tempesta\n\nIl vento piegava l'erba del promontorio quando Elena salì i gradini del faro, contandoli come ogni sera. Dal mare arrivava un rombo sordo, e tra le onde una luce rossa si accendeva e si spegneva. Elena capì che la nave cercava la costa sbagliata: accese la lanterna grande e la fece ruotare verso nord, dove l'acqua era profonda e il porto vicino."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "node_done failed | Node capitolo is not done: capitolo_01.md has",
+        "required 200-800 characters without the title line",
+        "Passed: capitolo_01.md contains",
+        "Failed checks for this node: 1 of 3"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Capitolo 1: Elena guida la nave verso il porto."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "CAPITOLI=2"
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Node capitolo closed",
+        "Node fine is open",
+        "This is the fine node",
+        "- capitolo (Capitolo 1): Capitolo 1: Elena guida la nave verso il porto. | Files: capitolo_01.md"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "CAPITOLI=1"
+          }
+        }
+      ],
+      "expect_prompt": [
+        "the summary is \"CAPITOLI=2\", required exactly \"CAPITOLI=1\"",
+        "Passed: 1 files match capitolo_*.md"
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "flow.created",
+      "flow.started",
+      "node.started",
+      "node.check_failed",
+      "node.closed",
+      "flow.completed"
+    ],
+    "absent_events": [
+      "task.blocked"
+    ],
+    "event_details": [
+      {
+        "type": "task.completion_requested",
+        "contains": "CAPITOLI=1"
+      },
+      {
+        "type": "node.check_failed",
+        "contains": "\"node\":\"capitolo\""
+      },
+      {
+        "type": "node.closed",
+        "contains": "\"node\":\"fine\""
+      }
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/capitolo_01.md",
+        "contains": [
+          "verso nord"
+        ]
+      }
+    ]
+  }
+}

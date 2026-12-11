@@ -1,0 +1,89 @@
+{
+  "title": "Flow mode: a node whose end clauses fail max_attempts times blocks the task with the measured reason",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+  "project_files": {
+    "Flusso/flusso.json": {
+      "schema": 1,
+      "title": "Nota del giorno",
+      "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+      "revision": 1,
+      "nodes": [
+        {
+          "id": "nota",
+          "type": "lavoro",
+          "title": "Scrivi la nota",
+          "executor": "AgentMaster",
+          "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+          "inputs": [
+            "tema.txt"
+          ],
+          "outputs": [
+            "nota.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "nota.md",
+                "min": 40,
+                "max": 600
+              }
+            }
+          ],
+          "max_attempts": 1
+        },
+        {
+          "id": "fine",
+          "type": "fine",
+          "title": "Nota consegnata",
+          "after": [
+            "nota"
+          ],
+          "done": [
+            {
+              "exists": "nota.md"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Fatto."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "blocked",
+    "events": [
+      "node.check_failed",
+      "node.blocked"
+    ],
+    "absent_events": [
+      "flow.completed"
+    ],
+    "event_details": [
+      {
+        "type": "task.blocked",
+        "contains": "nota.md was not written in this task"
+      }
+    ]
+  }
+}

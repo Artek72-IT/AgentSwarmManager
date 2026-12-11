@@ -1,5 +1,5 @@
 {
-  "title": "Flow mode: FlowChartAgent receives the assignment, project files and executors; the valid flow is saved in Flusso/flusso.json and the task ends (stage T2)",
+  "title": "Flow mode: FlowChartAgent receives the assignment, project files and executors; the valid flow is saved in Flusso/flusso.json and its nodes run",
   "settings": {
     "flow": true,
     "coder": false,
@@ -10,7 +10,7 @@
   "task_files": {
     "tema.txt": "Il faro di Capo Bianco.\n"
   },
-  "markdown": "Scrivi una nota breve sul tema in tema.txt, poi falla controllare.",
+  "markdown": "Scrivi una nota breve sul tema in tema.txt.",
   "responses": [
     {
       "actor": "FlowChartAgent",
@@ -21,11 +21,11 @@
             "flow": {
               "schema": 1,
               "title": "Nota del giorno",
-              "goal": "Una nota breve in nota.md e la sua revisione.",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
               "revision": 1,
               "nodes": [
                 {
-                  "id": "scrivi",
+                  "id": "nota",
                   "type": "lavoro",
                   "title": "Scrivi la nota",
                   "executor": "AgentMaster",
@@ -40,30 +40,8 @@
                     {
                       "chars": {
                         "file": "nota.md",
-                        "min": 100,
+                        "min": 40,
                         "max": 600
-                      }
-                    }
-                  ]
-                },
-                {
-                  "id": "controlla",
-                  "type": "revisione",
-                  "title": "Controllo",
-                  "after": [
-                    "scrivi"
-                  ],
-                  "files": [
-                    "nota.md"
-                  ],
-                  "criteria": "Tre frasi chiare sul tema.",
-                  "reviewer": "AgentInspector",
-                  "on_fail": "scrivi",
-                  "done": [
-                    {
-                      "review": {
-                        "criteria": "Chiarezza",
-                        "min_score": 70
                       }
                     }
                   ]
@@ -73,7 +51,7 @@
                   "type": "fine",
                   "title": "Nota consegnata",
                   "after": [
-                    "controlla"
+                    "nota"
                   ],
                   "done": [
                     {
@@ -98,6 +76,34 @@
       "reject_prompt": [
         "## Your previous flow was refused"
       ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Project flow: Nota del giorno",
+        "Current node: nota",
+        "nota.md has 40-600 characters"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md scritta: tre frasi sul faro."
+          }
+        }
+      ]
     }
   ],
   "expect": {
@@ -105,7 +111,7 @@
     "events": [
       "flow.requested",
       "flow.created",
-      "task.completion_requested"
+      "flow.completed"
     ],
     "absent_events": [
       "flow.invalid"
@@ -114,13 +120,17 @@
       {
         "type": "flow.created",
         "contains": "Flusso/flusso.json"
+      },
+      {
+        "type": "task.completion_requested",
+        "contains": "Flow completed: Nota del giorno"
       }
     ],
     "files": [
       {
         "path": "Flusso/flusso.json",
         "contains": [
-          "\"controlla\"",
+          "\"nota\"",
           "\"revision\": 1"
         ]
       }

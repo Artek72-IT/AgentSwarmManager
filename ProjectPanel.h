@@ -180,6 +180,14 @@ private:
     QString flowRequest(const QString &refusal,const QJsonObject &previous);
     void flowSubmitted(const QString &id,const QJsonObject &args);
     void flowRefused(const QString &id,const QString &reason,const QJsonObject &flow);
+    bool flowRunning() const;
+    qint64 flowHistoryFloor() const;
+    QString flowNodeContext(const QHash<QString,QString> &commands) const;
+    void flowExecute(const QJsonObject &flow,const QJsonArray &nodes,const QStringList &order);
+    void flowAdvance(const QString &actor,const QString &id,const QString &context,const QString &opening);
+    void flowNodeDone(const QString &actor,const QString &id,const QJsonObject &args,const QString &payload);
+    bool flowSaveNode(const QString &node);
+    QStringList flowCheckClauses(const QJsonObject &node,const QString &summary,QStringList &passed) const;
     // Set by the last taskFile write: it replaced a file this task had created under the same name.
     bool lastTaskFileReplaced=false;
     QString taskDirectory() const;

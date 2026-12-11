@@ -584,6 +584,10 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         && sql("CREATE TABLE IF NOT EXISTS flow_options(enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
         && sql("CREATE TABLE IF NOT EXISTS flow_revisions(revision INTEGER PRIMARY KEY, task_id TEXT NOT NULL, author TEXT NOT NULL, "
                "reason TEXT NOT NULL, utc TEXT NOT NULL, sha256 TEXT NOT NULL)")
+        // One row per expanded node of a flow revision: the point a later task resumes from.
+        && sql("CREATE TABLE IF NOT EXISTS flow_state(revision INTEGER NOT NULL, node TEXT NOT NULL, state TEXT NOT NULL, "
+               "attempts INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT '', written TEXT NOT NULL DEFAULT '[]', "
+               "task_id TEXT NOT NULL, utc TEXT NOT NULL, PRIMARY KEY(revision,node))")
         && sql("CREATE TABLE IF NOT EXISTS published_tools(name TEXT PRIMARY KEY COLLATE NOCASE,revision TEXT NOT NULL,job TEXT NOT NULL,digest TEXT NOT NULL)")
         && sql("CREATE TABLE IF NOT EXISTS project_documents(path_key TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, path TEXT NOT NULL, visibility TEXT NOT NULL)")
         && sql("CREATE TABLE IF NOT EXISTS document_revisions(document_id TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, observed_utc TEXT NOT NULL, PRIMARY KEY(document_id,sha256))")
@@ -1324,6 +1328,10 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     const bool catalogDone=actor=="AgentMaster" && snapshot["emptyCatalogSeen"].toBool() && testedTools().isEmpty();
     if(actor=="AgentMaster"){
         privateMd.remove(QRegularExpression(R"((?m)^(?:Se vuoi controllare|Controlla) i tool[^\r\n]*`TOOL_DEL_PROGETTO\.md`\.[ \t]*(?:\r?\n)?)"));
+        if(flowRunning())
+            tools.append(functionTool("node_done","Close the current node of the project flow. The Manager checks its end clauses and opens the next node.",
+                {{"summary",QJsonObject{{"type","string"},{"maxLength",400},{"description",
+                    "What the node produced, for the nodes that follow. For the fine node with an exact final answer, the answer alone."}}}}));
         tools.append(functionTool("finish_task","Finish the task and record the final result",
             {{"summary",QJsonObject{{"type","string"},{"description",
                 "Final answer in the exact format requested by the assignment. When only a value or code is requested, "
@@ -1554,7 +1562,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if(operation=="search_wiki")required=QJsonArray{"query"};
         if(operation=="read_wiki_source")required=QJsonArray{};
         if(operation=="record_progress")required=QJsonArray{"kind","note"};
-        if(operation=="complete_step")required=QJsonArray{"summary"};
+        if(operation=="complete_step" || operation=="node_done")required=QJsonArray{"summary"};
         if(operation=="delegate_task")required=QJsonArray{"agent","task"};
         if(localMaster && operation=="delegate_task"){
             properties["promemoria"]=QJsonObject{{"type","string"},{"description","Your private Markdown note for resuming. State completed work and the next step in two sentences."},{"maxLength",1000}};
@@ -1649,7 +1657,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     if(hasSavedPrompt && actor=="AgentMaster"){
         // A saved prompt predates step mode: name the step operations with this turn's aliases.
         const QList<QPair<QString,QString>> stepOperations{{"submit_plan","Send the plan of steps."},
-            {"complete_step","Close the current step for the Manager's checks."},{"revise_plan","Replace the steps not completed."}};
+            {"complete_step","Close the current step for the Manager's checks."},{"revise_plan","Replace the steps not completed."},
+            {"node_done","Close the current flow node for the Manager's checks."}};
         for(const auto &[operation,purpose]:stepOperations){
             const QString alias=commands.key(operation);
             if(!alias.isEmpty() && !promptAliases.contains(operation))taskRolePolicy+="\n"+operation+" = "+alias+" | "+purpose;
@@ -1715,6 +1724,9 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if(actor=="AgentMaster"){
             const QString plan=stepPlanContext(commands);
             if(!plan.isEmpty())addContext(messages,tools,budget,plan,"\n[Plan shortened.]",exchangeIndex);
+            // Flow mode: the current node, its end clauses and the summaries of the closed nodes it depends on.
+            const QString node=flowNodeContext(commands);
+            if(!node.isEmpty())addContext(messages,tools,budget,node,"\n[Flow node shortened.]",exchangeIndex);
         }
         const QString stepLabel=currentStep?QString(" (#%1)").arg(currentStep):QString();
         const QString result=currentResult.isEmpty()?QString():"## Latest Manager result"+stepLabel+"\n"+currentResult;
@@ -1844,7 +1856,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             }
             QSqlQuery rows(db);
             // In step mode the Master's history starts where the current step was opened: earlier steps are in the plan.
-            const qint64 historyFloor=actor=="AgentMaster"?stepHistoryFloor():0;
+            // In flow mode it starts where the current node was opened: closed nodes are summarised in the node context.
+            const qint64 historyFloor=actor=="AgentMaster"?qMax(stepHistoryFloor(),flowHistoryFloor()):0;
             if(!sql("SELECT step,operation,result FROM context_steps WHERE task_id=? AND actor=? AND assignment_id=? AND step>? "
                     "AND step>=? ORDER BY step DESC LIMIT ?",{taskId,actor,contextAssignment,historyThrough,historyFloor,wiki?120:30},&rows)){
                 blockTask(actor,{},"Could not read the step history");return;
@@ -2393,7 +2406,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             if(call.value("type")=="function" && !call.value("id").toString().isEmpty() && offered){
                 QString name=commands.value(fn.value("name").toString());
             const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool",
-                "submit_plan","complete_step","revise_plan","submit_flow"};
+                "submit_plan","complete_step","revise_plan","submit_flow","node_done"};
                 if(localActions.contains(name)){
                     auto properties=QJsonObject{};
                     for(auto descriptor:tools){
@@ -2689,7 +2702,9 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 }
                 snapshot["missingFinalCommand"]=true;
                 const QString lastAnswer=memory && !chatText.isEmpty()?QString():"\nPrevious response: "+answer;
-                dispatch(actor,payload+lastAnswer+"\nCall finish_task if the criteria are met, or choose the next operation.");
+                dispatch(actor,payload+lastAnswer+(flowRunning()
+                    ?QString("\nCall node_done when the outputs of the current node are ready, or choose the next operation.")
+                    :QString("\nCall finish_task if the criteria are met, or choose the next operation.")));
                 return;
             }
             if(ok && !action.isEmpty()){
@@ -2854,6 +2869,16 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                         }
                     }
                     if(action=="submit_flow"){flowSubmitted(id,args);return;}
+                    if(actor=="AgentMaster" && flowRunning()){
+                        if(action=="finish_task"){
+                            timeline("node.refused",actor,id,{{"action",action}});
+                            dispatch(actor,payload.section("\n[Manager result]",0,0)+"\n[Manager result] finish_task not executed | "
+                                "The project flow is running: close the current node with node_done. The Manager ends the task "
+                                "when the fine node passes.");
+                            return;
+                        }
+                        if(action=="node_done"){flowNodeDone(actor,id,args,payload);return;}
+                    }
                     if(actor=="AgentMaster"){
                         const QString refusal=stepModeRefusal(action);
                         if(!refusal.isEmpty()){

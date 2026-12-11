@@ -118,7 +118,8 @@ bool parseSteps(const QJsonValue &value,qsizetype room,QJsonArray &steps,QString
 }
 
 bool ProjectPanel::stepModeActive() const{
-    return snapshot.value("stepMode").toBool();
+    // Flow mode replaces step mode: with both options on, the flow wins.
+    return snapshot.value("stepMode").toBool() && !flowModeActive();
 }
 
 bool ProjectPanel::stepOperation(const QString &action){

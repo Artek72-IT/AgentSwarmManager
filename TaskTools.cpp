@@ -989,6 +989,9 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
     // FlowChartAgent only writes the flow: everything it needs is in its request.
     if(actor=="FlowChartAgent" || command=="submit_flow")
         return actor=="FlowChartAgent" && (command=="submit_flow" || command=="report_blocked");
+    // While the project flow runs, the Master closes nodes with node_done and the Manager ends the task.
+    if(command=="node_done")return actor=="AgentMaster" && flowRunning();
+    if(command=="finish_task" && actor=="AgentMaster" && flowRunning())return false;
     // A project option, not a per-agent command: offered to the Master whenever step mode is on.
     if(stepOperation(command))return actor=="AgentMaster" && stepModeActive();
     if(command=="read_wiki_source" || command=="publish_wiki"){
@@ -2228,6 +2231,13 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
     });
     connect(proc,&QProcess::finished,this,[=](int code,QProcess::ExitStatus status){
         drain();proc->deleteLater();
+        if(run && !cancelled){
+            // The latest run of each tool in this task, for the flow clauses tool_exit and output_contains.
+            auto runs=snapshot.value("toolRuns").toObject();
+            runs[name.toCaseFolded()]=QJsonObject{{"code",status==QProcess::NormalExit?code:-1},
+                                                  {"stdout",QString::fromUtf8(out->left(65536)).replace("\r\n","\n")}};
+            snapshot["toolRuns"]=runs;
+        }
 
         if(cancelled || status!=QProcess::NormalExit || code!=0 || out->size()>limit || err->size()>limit){
             // A tool that runs to completion and returns a non-zero code produced data (e.g. an expected error case),
