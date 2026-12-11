@@ -532,16 +532,6 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="12" column="0" colspan="2">
-                  <widget class="QCheckBox" name="stepMode">
-                   <property name="toolTip">
-                    <string>For new tasks, the Master first sends a plan of steps; the Manager gives it one step at a time with a focused context and checks each step before the next.</string>
-                   </property>
-                   <property name="text">
-                    <string>Step mode for the Master</string>
-                   </property>
-                  </widget>
-                 </item>
                  <item row="13" column="0">
                   <widget class="QLabel" name="taskSettingsLabel12">
                    <property name="text">

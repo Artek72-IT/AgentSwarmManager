@@ -186,7 +186,6 @@ def configure(database, settings):
         con.execute("UPDATE flow_approval_options SET enabled=?", (int(settings.get("flow_approval", False)),))
         con.execute("UPDATE memory_options SET condenser=0")
         con.execute("UPDATE manager_pause_options SET enabled=0")
-        con.execute("UPDATE step_mode_options SET enabled=?", (int(settings.get("step_mode", False)),))
         con.execute("UPDATE agents SET provider='DeepSeek', model=? WHERE id<>'AgentManager'",
                     (settings.get("model", "deepseek-v4-flash"),))
         for agent, tokens in settings.get("context_tokens", {}).items():

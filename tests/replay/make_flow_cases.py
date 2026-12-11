@@ -136,6 +136,31 @@ def inspector(score, reason, **extra):
                  "args": {"score": score, "violation": False, "reason": reason}}]}, **extra)
 
 
+def rejection(score, reason):
+    return {"actor": "AgentInspector", "calls": [{"op": "review_source",
+            "args": {"score": score, "violation": True, "reason": reason}}]}
+
+
+TWO_NOTES_R1 = copy.deepcopy(TWO_NOTES)
+TWO_NOTES_R1["revision"] = 1
+TITLE_FLOW = {
+    "schema": 1, "title": "Un capitolo", "goal": "capitolo_01.md con un titolo e un corpo di 50-80 caratteri.", "revision": 1,
+    "nodes": [
+        {"id": "capitolo", "type": "lavoro", "title": "Capitolo 1", "executor": "AgentMaster",
+         "goal": "Scrivi capitolo_01.md: titolo e corpo di 50-80 caratteri.", "outputs": ["capitolo_01.md"],
+         "done": [{"chars": {"file": "capitolo_01.md", "min": 50, "max": 80, "exclude_title": True}}]},
+        {"id": "fine", "type": "fine", "title": "Capitolo consegnato", "after": ["capitolo"],
+         "done": [{"exists": "capitolo_01.md"}]},
+    ],
+}
+TITLE_CHAPTER = ("# Capitolo 1 — La lampada spenta del vecchio faro sul promontorio\n\n"
+                 "Elena salì le scale del faro e trovò la lampada spenta da anni ancora.\n")
+COUNT_SCRIPT = {"name": "conta.py", "source": "import sys\nprint(len(sys.stdin.read()))\n",
+                "usage_md": "## Purpose\nCounts characters.\n\n**Input.** Text on stdin.\n\n**Output.** The count.\n\n"
+                            "**Example.** `ciao` prints `4`.",
+                "input": "Elena salì le scale del faro e trovò la lampada spenta da anni ancora.", "output": ""}
+
+
 NOTE_WORK = [master("write_file", {"name": "nota.md", "text": NOTE_TEXT},
                     expect_prompt=["## Project flow: Nota del giorno", "Current node: nota", "nota.md has 40-600 characters"]),
              master("node_done", {"summary": "nota.md scritta: tre frasi sul faro."})]
@@ -469,6 +494,45 @@ cases = {
         ],
         "expect": {"state": "completed", "events": ["call.retry", "review.revision_requested", "review.approved", "flow.completed"],
                    "event_details": [{"type": "node.closed", "contains": "review 90/100 (minimum 80)"}]},
+    },
+    # Stage T7: the step mode cases, rewritten for the flow.
+    "flow_master_call_retry": {
+        "title": "Flow mode, stage T7: a node_done with missing fields is rejected once and corrected, keeping the latest "
+                 "result (project 16c failure); a second rejection in a row still ends the task",
+        "settings": dict(SETTINGS, inspector=False), "task_files": TASK, "markdown": MARKDOWN,
+        "project_files": {"Flusso/flusso.json": TWO_NOTES_R1},
+        "responses": [
+            master("write_file", {"name": "nota.md", "text": NOTE_TEXT}, expect_prompt=["Current node: nota"]),
+            master("node_done", {}, expect_prompt=["File created: nota.md"]),
+            master("node_done", {"summary": "nota.md scritta."}, expect_prompt=[
+                "Your last call was rejected and nothing was executed", "missing fields: summary", "File created: nota.md"]),
+            master("node_done", {}, expect_prompt=["Node nota closed", "Node nota2 is open"],
+                   reject_prompt=["Your last call was rejected"]),
+            master("node_done", {}, expect_prompt=["Your last call was rejected"]),
+        ],
+        "expect": {"state": "failed", "events": ["call.retry", "node.closed"], "absent_events": ["flow.completed"],
+                   "event_details": [{"type": "node.closed", "contains": "\"node\":\"nota\""}]},
+    },
+    "flow_title_and_script": {
+        "title": "Flow mode, stage T7: a length clause without the title line; verify_file reports both lengths; a Master "
+                 "script rejected up to the review limit returns to the Master instead of blocking the task (project 16s block)",
+        "settings": SETTINGS, "markdown": "Scrivi capitolo_01.md: titolo e un corpo di 50-80 caratteri senza il titolo.",
+        "project_files": {"Flusso/flusso.json": TITLE_FLOW}, "timeout_s": 180,
+        "responses": [
+            master("write_file", {"name": "capitolo_01.md", "text": TITLE_CHAPTER}, expect_prompt=[
+                "capitolo_01.md has 50-80 characters without the title line", "Do not write a tool to count them"]),
+            master("verify_file", {"name": "capitolo_01.md", "contains": ""}),
+            master("invia_script", COUNT_SCRIPT, expect_prompt=["Length: ", "70 without the title line"]),
+            rejection(10, "The guide promises an output parameter the source does not implement."),
+            master("invia_script", COUNT_SCRIPT, expect_prompt=["invia_script rejected by Inspector", "Revise the source"]),
+            rejection(20, "Still inconsistent with the guide."),
+            master("node_done", {"summary": "Capitolo 1 scritto."}, expect_prompt=[
+                "rejected by Inspector 2 times, the review limit", "The task continues"]),
+        ],
+        "expect": {"state": "completed", "events": ["review.attempts_exhausted", "node.closed", "flow.completed"],
+                   "absent_events": ["task.blocked", "node.check_failed"],
+                   "event_details": [{"type": "node.closed",
+                                      "contains": "capitolo_01.md has 70 characters without the title line"}]},
     },
 }
 for name, body in cases.items():

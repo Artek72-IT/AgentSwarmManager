@@ -89,7 +89,6 @@ private:
     QCheckBox *reviewHtml= nullptr;
     QCheckBox *enableInspector=nullptr, *enableCoder=nullptr;
     QCheckBox *pauseManagerRequests= nullptr;
-    QCheckBox *stepMode= nullptr;
     QCheckBox *useMarkdownMemory= nullptr;
     QSpinBox *reviewLimit= nullptr, *masterLimit= nullptr;
     QString current;
@@ -166,15 +165,8 @@ private:
                   QString *createdName=nullptr,bool allowDocuments=false,
                   const QString *expected=nullptr,QByteArray *raw=nullptr,bool draft=false,int maxTextBytes=0);
     QString pythonSyntaxError(const QString &name,const QString &source);
-    // Step mode (StepMode.cpp): the Master plans first, then the Manager opens and checks one step at a time.
-    bool stepModeActive() const;
-    static bool stepOperation(const QString &action);
-    QString stepModeRefusal(const QString &action) const;
-    qint64 stepHistoryFloor() const;
-    QString stepPlanContext(const QHash<QString,QString> &commands) const;
-    void stepTool(const QString &action,const QString &actor,const QString &id,const QJsonObject &args,const QString &payload);
     // Flow mode (Flow.cpp, docs/FlowChartAgent_Progetto.md): FlowChartAgent writes the project flow, the Manager validates
-    // and saves it. Execution of the nodes comes with stage T3.
+    // and saves it, then runs it one node at a time.
     bool flowModeActive() const;
     QString flowFolder() const;
     QString taskAssignmentText() const;

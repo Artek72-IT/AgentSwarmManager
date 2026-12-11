@@ -159,7 +159,7 @@ bool ProjectPanel::recordApiExperiment(const QString &id,const QJsonObject &data
     QJsonObject settings;
     for(const auto key:{"localOnly","port","reviewThreshold","reviewLimit","masterLimit","useCondenser",
                         "useFlow","flowApproval","condenserTriggerTokens","condenserSummaryTokens","reviewHtml",
-                        "useMarkdownMemory","pauseManagerRequests","stepMode","apiLocalModel","agentToolOptions","decisionConfiguration"})
+                        "useMarkdownMemory","pauseManagerRequests","apiLocalModel","agentToolOptions","decisionConfiguration"})
         if(data.contains(key))settings[key]=data.value(key);
     const auto checks=data.value("apiChecks").toArray();
     const QJsonObject manifest{{"schema_version",1},{"task_id",id},
@@ -992,8 +992,8 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
     // While the project flow runs, the Master closes nodes with node_done and the Manager ends the task.
     if(command=="node_done")return actor=="AgentMaster" && flowRunning();
     if(command=="finish_task" && actor=="AgentMaster" && flowRunning())return false;
-    // A project option, not a per-agent command: offered to the Master whenever step mode is on.
-    if(stepOperation(command))return actor=="AgentMaster" && stepModeActive();
+    // Step mode was removed (stage T7): an older TOOL_AGENTI.json may still list its commands.
+    if(command=="submit_plan" || command=="complete_step" || command=="revise_plan")return false;
     if(command=="read_wiki_source" || command=="publish_wiki"){
         if(actor!="AgentWiki")return false;
         const auto wiki=config.value(actor);

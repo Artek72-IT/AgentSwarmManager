@@ -1,43 +1,60 @@
 {
-  "title": "Step mode lengths without the title line; verify_file reports lengths; a Master script rejected up to the review limit returns to the Master instead of blocking the task (project 16s block)",
+  "title": "Flow mode, stage T7: a length clause without the title line; verify_file reports both lengths; a Master script rejected up to the review limit returns to the Master instead of blocking the task (project 16s block)",
   "settings": {
+    "flow": true,
     "coder": false,
     "inspector": true,
     "master_limit": 3,
-    "review_limit": 2,
-    "step_mode": true
+    "review_limit": 2
   },
-  "markdown": "Scrivi capitolo_01.md: titolo e un corpo di 50-80 caratteri senza il titolo. Rispondi CAPITOLI=1.",
+  "markdown": "Scrivi capitolo_01.md: titolo e un corpo di 50-80 caratteri senza il titolo.",
+  "project_files": {
+    "Flusso/flusso.json": {
+      "schema": 1,
+      "title": "Un capitolo",
+      "goal": "capitolo_01.md con un titolo e un corpo di 50-80 caratteri.",
+      "revision": 1,
+      "nodes": [
+        {
+          "id": "capitolo",
+          "type": "lavoro",
+          "title": "Capitolo 1",
+          "executor": "AgentMaster",
+          "goal": "Scrivi capitolo_01.md: titolo e corpo di 50-80 caratteri.",
+          "outputs": [
+            "capitolo_01.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "capitolo_01.md",
+                "min": 50,
+                "max": 80,
+                "exclude_title": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "fine",
+          "type": "fine",
+          "title": "Capitolo consegnato",
+          "after": [
+            "capitolo"
+          ],
+          "done": [
+            {
+              "exists": "capitolo_01.md"
+            }
+          ]
+        }
+      ]
+    }
+  },
   "timeout_s": 180,
   "responses": [
     {
       "actor": "AgentMaster",
-      "calls": [
-        {
-          "op": "submit_plan",
-          "args": {
-            "steps": [
-              {
-                "goal": "Scrivi il capitolo 1",
-                "outputs": [
-                  "capitolo_01.md"
-                ],
-                "min_chars": 50,
-                "max_chars": 80,
-                "exclude_title": true
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "actor": "AgentMaster",
-      "expect_prompt": [
-        "Plan accepted: 1 steps",
-        "50-80 characters without the title line each",
-        "Do not write a tool to count them"
-      ],
       "calls": [
         {
           "op": "write_file",
@@ -46,6 +63,10 @@
             "text": "# Capitolo 1 — La lampada spenta del vecchio faro sul promontorio\n\nElena salì le scale del faro e trovò la lampada spenta da anni ancora.\n"
           }
         }
+      ],
+      "expect_prompt": [
+        "capitolo_01.md has 50-80 characters without the title line",
+        "Do not write a tool to count them"
       ]
     },
     {
@@ -62,10 +83,6 @@
     },
     {
       "actor": "AgentMaster",
-      "expect_prompt": [
-        "Length: ",
-        "70 without the title line"
-      ],
       "calls": [
         {
           "op": "invia_script",
@@ -77,6 +94,10 @@
             "output": ""
           }
         }
+      ],
+      "expect_prompt": [
+        "Length: ",
+        "70 without the title line"
       ]
     },
     {
@@ -94,10 +115,6 @@
     },
     {
       "actor": "AgentMaster",
-      "expect_prompt": [
-        "invia_script rejected by Inspector",
-        "Revise the source"
-      ],
       "calls": [
         {
           "op": "invia_script",
@@ -109,6 +126,10 @@
             "output": ""
           }
         }
+      ],
+      "expect_prompt": [
+        "invia_script rejected by Inspector",
+        "Revise the source"
       ]
     },
     {
@@ -126,32 +147,17 @@
     },
     {
       "actor": "AgentMaster",
-      "expect_prompt": [
-        "rejected by Inspector 2 times, the review limit",
-        "The task continues"
-      ],
       "calls": [
         {
-          "op": "complete_step",
+          "op": "node_done",
           "args": {
             "summary": "Capitolo 1 scritto."
           }
         }
-      ]
-    },
-    {
-      "actor": "AgentMaster",
-      "expect_prompt": [
-        "capitolo_01.md has 70 characters without the title line",
-        "All steps are completed"
       ],
-      "calls": [
-        {
-          "op": "finish_task",
-          "args": {
-            "summary": "CAPITOLI=1"
-          }
-        }
+      "expect_prompt": [
+        "rejected by Inspector 2 times, the review limit",
+        "The task continues"
       ]
     }
   ],
@@ -159,11 +165,18 @@
     "state": "completed",
     "events": [
       "review.attempts_exhausted",
-      "step.completed"
+      "node.closed",
+      "flow.completed"
     ],
     "absent_events": [
       "task.blocked",
-      "step.check_failed"
+      "node.check_failed"
+    ],
+    "event_details": [
+      {
+        "type": "node.closed",
+        "contains": "capitolo_01.md has 70 characters without the title line"
+      }
     ]
   }
 }

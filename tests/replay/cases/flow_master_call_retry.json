@@ -1,0 +1,173 @@
+{
+  "title": "Flow mode, stage T7: a node_done with missing fields is rejected once and corrected, keeping the latest result (project 16c failure); a second rejection in a row still ends the task",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "task_files": {
+    "tema.txt": "Il faro di Capo Bianco.\n"
+  },
+  "markdown": "Scrivi una nota breve sul tema in tema.txt.",
+  "project_files": {
+    "Flusso/flusso.json": {
+      "schema": 1,
+      "title": "Nota del giorno",
+      "goal": "Due note brevi: nota.md e nota2.md che la continua.",
+      "revision": 1,
+      "nodes": [
+        {
+          "id": "nota",
+          "type": "lavoro",
+          "title": "Scrivi la nota",
+          "executor": "AgentMaster",
+          "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+          "inputs": [
+            "tema.txt"
+          ],
+          "outputs": [
+            "nota.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "nota.md",
+                "min": 40,
+                "max": 600
+              }
+            }
+          ]
+        },
+        {
+          "id": "nota2",
+          "type": "lavoro",
+          "title": "Seconda nota",
+          "executor": "AgentMaster",
+          "after": [
+            "nota"
+          ],
+          "goal": "Scrivi nota2.md che continua nota.md.",
+          "inputs": [
+            "nota.md"
+          ],
+          "outputs": [
+            "nota2.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "nota2.md",
+                "min": 40,
+                "max": 600
+              }
+            }
+          ]
+        },
+        {
+          "id": "fine",
+          "type": "fine",
+          "title": "Note consegnate",
+          "after": [
+            "nota2"
+          ],
+          "done": [
+            {
+              "exists": "nota2.md"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Current node: nota"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {}
+        }
+      ],
+      "expect_prompt": [
+        "File created: nota.md"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md scritta."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Your last call was rejected and nothing was executed",
+        "missing fields: summary",
+        "File created: nota.md"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {}
+        }
+      ],
+      "expect_prompt": [
+        "Node nota closed",
+        "Node nota2 is open"
+      ],
+      "reject_prompt": [
+        "Your last call was rejected"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {}
+        }
+      ],
+      "expect_prompt": [
+        "Your last call was rejected"
+      ]
+    }
+  ],
+  "expect": {
+    "state": "failed",
+    "events": [
+      "call.retry",
+      "node.closed"
+    ],
+    "absent_events": [
+      "flow.completed"
+    ],
+    "event_details": [
+      {
+        "type": "node.closed",
+        "contains": "\"node\":\"nota\""
+      }
+    ]
+  }
+}

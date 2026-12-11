@@ -1103,7 +1103,7 @@ $('historySearch').oninput = showHistory;
 
 /* ---------- settings ---------- */
 let agentData, keys = {}, settingsLoaded = '';
-const OPTION_BOXES = {coder:'oCoder', inspector:'oInspector', pause_requests:'oPause', local_only:'oLocal', condenser:'oCondenser', markdown_memory:'oMemory', flow:'oFlow', flow_approval:'oFlowApproval', step_mode:'oStep'};
+const OPTION_BOXES = {coder:'oCoder', inspector:'oInspector', pause_requests:'oPause', local_only:'oLocal', condenser:'oCondenser', markdown_memory:'oMemory', flow:'oFlow', flow_approval:'oFlowApproval'};
 const OPTION_NUMBERS = {task_budget:'oBudget', slots:'oSlots', master_limit:'oMaster', review_limit:'oReviews', review_threshold:'oThreshold'};
 function showOptions(o) {
   for (const [k, id] of Object.entries(OPTION_BOXES)) $(id).checked = !!o[k];
