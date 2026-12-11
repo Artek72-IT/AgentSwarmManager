@@ -272,6 +272,8 @@ Fatto: Job Object con limiti di memoria, CPU e processi, chiusura dei processi f
 
 Estrarre gradualmente da `ProjectPanel::dispatch` la preparazione del prompt, l'adattamento dei provider e la validazione dei comandi. Separare da `localTool` letture, pubblicazione ed esecuzione in componenti testabili. Conservare alias, contratti HTTP e messaggi dei flussi esistenti durante il refactoring.
 
+Fatto: la forma della richiesta per provider (endpoint, header, streaming, effort, `tool_choice`, campionamento locale, chiave di cache) è in [ProviderRequest.cpp](ProviderRequest.cpp); alias `cmd_…`, campi obbligatori e catalogo delle operazioni sono in [OperationCatalog.cpp](OperationCatalog.cpp). Entrambi hanno un test proprio (`ProviderRequestTest`, `OperationCatalogTest`). Ogni passo è stato verificato con `run_replay.py --record`: le richieste inviate nei casi replay restano identiche byte per byte. Resta da fare: costruzione del prompt e dei messaggi, validazione delle chiamate nella risposta, `localTool`.
+
 Rendere la vista **Progress** leggibile per task e fase. Mostrare scelta effettiva, alternativa proposta, tempo del modello, evidenza usata e motivo di fallback. Evitare di replicare nel log i contenuti completi dei documenti. Dare priorità ai casi di regressione già emersi: riletture ripetute, ricerca senza hit utile, consegna dei documenti a Worker e chiusure prive di verifica.
 
 ## 7. Manutenzione e diagnosi
@@ -280,12 +282,15 @@ Il progetto usa C++17, Qt 6.12.0, CMake, MinGW e Ninja. In Qt Creator apri `CMak
 
 Dopo una modifica al Manager esegui i test di regressione con `py -I tests\replay\run_replay.py`. Rimandano al Manager risposte del modello già scritte tramite un finto server locale, senza chiamare DeepSeek e senza spendere token. Come scrivere un nuovo caso è spiegato in [tests/replay/README.md](tests/replay/README.md). Dopo una modifica a [ProcessJob.cpp](ProcessJob.cpp) compila ed esegui anche il target `ProcessJobTest` (`build\ProcessJobTest.exe`), che controlla uno per uno i limiti del Job Object.
 
+Un refactoring che non deve cambiare ciò che il Manager invia ai modelli si verifica così: prima della modifica `py -I tests\replay\run_replay.py --record <cartella A>`, dopo la modifica lo stesso comando con `<cartella B>`, poi un confronto dei file delle due cartelle. `--record` scrive per ogni caso le richieste inviate, con cartelle temporanee, id, orari e alias sostituiti da segnaposti: due esecuzioni della stessa build producono file identici. Dopo una modifica a [ProviderRequest.cpp](ProviderRequest.cpp) o a [OperationCatalog.cpp](OperationCatalog.cpp) compila ed esegui anche `ProviderRequestTest` e `OperationCatalogTest`.
+
 I template degli agenti stanno in `templates/` nei sorgenti e vengono copiati in `tamplates/` accanto all'eseguibile: il nome con la "a" è quello letto da [PrivateAgents.cpp](PrivateAgents.cpp), non un refuso da correggere da solo. `TOOL_AGENTI.json` va invece in `templates/` accanto all'eseguibile. `templates/` nei sorgenti è l'unica fonte: CMake sovrascrive sempre le copie nella build e, se un template cambia, riconfigura da solo alla compilazione successiva. Non modificare le copie nella build. Un progetto riceve i template solo quando non ha ancora i suoi file (`PrivateAgents/*.md`, `TOOL_AGENTI.json`), quindi i progetti esistenti mantengono la propria versione. I template sono in inglese, mentre la documentazione è in italiano.
 
 | Punto di ingresso | Da leggere per |
 |---|---|
 | [main.cpp](main.cpp), [ProjectPanel.h](ProjectPanel.h) | Avvio GUI/API, interfaccia e stato del pannello. |
 | [ProjectPanel.cpp](ProjectPanel.cpp), [Scheduler.cpp](Scheduler.cpp) | Ciclo del task, prompt, routing, checkpoint, review e compilazione. |
+| [ProviderRequest.cpp](ProviderRequest.cpp), [OperationCatalog.cpp](OperationCatalog.cpp) | Richiesta per ogni provider; alias e catalogo delle operazioni offerte a un agente. |
 | [DecisionModels.cpp](DecisionModels.cpp) | Contratto locale, alternative, osservazione, prefetch e fallback. |
 | [TaskTools.cpp](TaskTools.cpp), [ExperimentChecks.cpp](ExperimentChecks.cpp) | Operazioni autorizzate, artefatti, memoria, verifica e riproducibilità. |
 | [ProjectWiki.cpp](ProjectWiki.cpp), [DocumentImport.cpp](DocumentImport.cpp), [DocumentOcr.cpp](DocumentOcr.cpp), [import_project_documents.py](templates/import_project_documents.py) | Importazione, OCR, indicizzazione, Wiki e note di origine. |

@@ -92,7 +92,9 @@ class ReplayServer:
                 alias, _, operation = pair.partition("=")
                 operations[operation] = alias
             prompt = "\n".join(str(m.get("content", "")) for m in body.get("messages", []))
-            self.requests.append({"actor": actor, "operations": sorted(operations), "prompt": prompt})
+            self.requests.append({"actor": actor, "operations": sorted(operations), "prompt": prompt,
+                                  "aliases": {alias: operation for operation, alias in operations.items()},
+                                  "body": body})
             index = self.position
             if index >= len(self.steps):
                 self.failures.append(f"request {index + 1} from {actor}: no scripted response left")
@@ -250,7 +252,31 @@ def process_alive(pid):
         kernel.CloseHandle(ctypes.c_void_p(handle))
 
 
-def run_case(path, exe, keep):
+def record_requests(requests, folder, out):
+    """Write the requests the Manager sent, with what changes from run to run replaced by placeholders: the case's
+    temporary folder, ids, times and the per-project aliases (named by their operation). Two runs of the same build give
+    the same file, so a refactoring that must not change the requests can be checked with a plain comparison."""
+    aliases = {}
+    for request in requests:
+        aliases.update(request["aliases"])
+    text = json.dumps([{"actor": r["actor"], "body": r["body"]} for r in requests], ensure_ascii=False, indent=1)
+    for variant in {str(folder), str(folder).replace("\\", "/"), json.dumps(str(folder))[1:-1]}:
+        text = text.replace(variant, "<folder>")
+    for alias in sorted(aliases, key=len, reverse=True):
+        text = text.replace(alias, "<" + aliases[alias] + ">")
+    # Aliases quoted in text without being offered in that request: numbered in order of appearance.
+    seen = {}
+    text = re.sub(r"\bcmd_[0-9a-f]+", lambda m: seen.setdefault(m.group(0), f"<alias{len(seen) + 1}>"), text)
+    text = re.sub(r"\b[0-9a-f]{32,}\b", "<hash>", text)
+    text = re.sub(r"\bCHILD=\d+", "CHILD=<pid>", text)
+    text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>", text)
+    text = re.sub(r"\b[0-9a-f]{8}\b(?=[^0-9a-f])", "<id8>", text)
+    text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z?", "<time>", text)
+    text = re.sub(r"\b\d+(\.\d+)? ?(ms|s)\b", "<duration>", text)
+    out.write_text(text, encoding="utf-8", newline="\n")
+
+
+def run_case(path, exe, keep, record=None):
     case = json.loads(path.read_text(encoding="utf-8"))
     name = path.stem
     folder = Path(tempfile.mkdtemp(prefix=f"asm-replay-{name}-"))
@@ -313,6 +339,8 @@ def run_case(path, exe, keep):
     finally:
         manager.stop()
         replay.stop()
+    if record:
+        record_requests(replay.requests, folder, record / f"{name}.json")
     passed = not failures
     print(f"{'PASS' if passed else 'FAIL'}  {name}  ({case.get('title', '')})")
     for failure in failures:
@@ -333,6 +361,7 @@ def main():
     parser.add_argument("filter", nargs="?", default="", help="run only cases whose file name contains this text")
     parser.add_argument("--exe", default=str(DEFAULT_EXE), help="path of AgentSwarmManager.exe")
     parser.add_argument("--keep", action="store_true", help="keep the temporary projects")
+    parser.add_argument("--record", metavar="FOLDER", help="write the normalized requests of each case to FOLDER")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     exe = Path(args.exe)
@@ -341,7 +370,10 @@ def main():
     cases = sorted(p for p in CASES.glob("*.json") if args.filter in p.stem)
     if not cases:
         sys.exit("No replay cases found.")
-    results = [run_case(path, exe, args.keep) for path in cases]
+    record = Path(args.record) if args.record else None
+    if record:
+        record.mkdir(parents=True, exist_ok=True)
+    results = [run_case(path, exe, args.keep, record) for path in cases]
     print(f"\n{sum(results)}/{len(results)} cases passed")
     sys.exit(0 if all(results) else 1)
 

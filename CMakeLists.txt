@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Network Sql)
 find_package(Qt6CorePrivate 6.12.0 EXACT REQUIRED)
 qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp PrivateAgents.cpp TaskTools.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
-target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp)
+target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp ProviderRequest.cpp OperationCatalog.cpp)
 set_target_properties(AgentSwarmManager PROPERTIES AUTOUIC ON
     AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/forms")
 target_sources(AgentSwarmManager PRIVATE
@@ -23,6 +23,14 @@ set_target_properties(ProcessJobTest PROPERTIES EXCLUDE_FROM_ALL ON)
 qt_add_executable(FlowSpecTest tests/flow/FlowSpecTest.cpp FlowSpec.cpp)
 target_link_libraries(FlowSpecTest PRIVATE Qt6::Core)
 set_target_properties(FlowSpecTest PROPERTIES EXCLUDE_FROM_ALL ON)
+# Checks of the provider request rules (ProviderRequest.cpp): build it and run build/ProviderRequestTest.exe.
+qt_add_executable(ProviderRequestTest tests/provider/ProviderRequestTest.cpp ProviderRequest.cpp)
+target_link_libraries(ProviderRequestTest PRIVATE Qt6::Core Qt6::Network)
+set_target_properties(ProviderRequestTest PROPERTIES EXCLUDE_FROM_ALL ON)
+# Checks of the operation aliases and catalog (OperationCatalog.cpp): build it and run build/OperationCatalogTest.exe.
+qt_add_executable(OperationCatalogTest tests/provider/OperationCatalogTest.cpp OperationCatalog.cpp)
+target_link_libraries(OperationCatalogTest PRIVATE Qt6::Core)
+set_target_properties(OperationCatalogTest PROPERTIES EXCLUDE_FROM_ALL ON)
 get_filename_component(asm_qt_sdk "${Qt6Core_DIR}/../../.." ABSOLUTE)
 set_property(SOURCE ProjectPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS ASM_QT_SDK="${asm_qt_sdk}")
 if(WIN32 AND EXISTS "${asm_qt_sdk}/bin/windeployqt.exe")

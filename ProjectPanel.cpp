@@ -1,4 +1,6 @@
 #include "ProjectPanel.h"
+#include "ProviderRequest.h"
+#include "OperationCatalog.h"
 #include "AgentChatSummary.h"
 #include "ui_ProjectPanel.h"
 #include "AgentContents.h"
@@ -1473,9 +1475,6 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if(!protectedFile("protocol",protocolPath,protocolSeed,true)){unlock();return;}
     }
     const int suffixLength=qBound(2,snapshot.value("aliasLength").toInt(5),60);
-    const auto makeAlias=[suffixLength](const QByteArray &candidate){
-        return "cmd_"+QString::fromLatin1(QCryptographicHash::hash(candidate,QCryptographicHash::Sha256).toHex().left(suffixLength));
-    };
     QHash<QString,QString> promptAliases;
     const QString aliasError=readPromptAliases(savedPrompt,promptAliases);
     if(!aliasError.isEmpty()){
@@ -1483,14 +1482,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     }
     QHash<QString,QString> masterAliases;
     readPromptAliases(agentPromptMessages(profiles.value("AgentMaster").toObject().value("md").toString()),masterAliases);
-    QString runToolAlias=masterAliases.value("run_tool",makeAlias((protocolSeed+"run_tool").toUtf8()));
-    const auto &reservedAliases=actor=="AgentMaster"?promptAliases:masterAliases;
-    if(!reservedAliases.contains("run_tool")){
-        const QString seed=protocolSeed+"run_tool";
-        int retry=0;
-        while(reservedAliases.values().contains(runToolAlias))
-            runToolAlias=makeAlias((seed+":"+QString::number(++retry)).toUtf8());
-    }
+    const QString runToolAlias=OperationCatalog::runToolAlias(masterAliases,actor=="AgentMaster"?promptAliases:masterAliases,
+                                                              protocolSeed,suffixLength);
     QString commandCatalog;
     if(coder){
         commandCatalog+="## Tool input and output\n"
@@ -1527,59 +1520,15 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             "- Text length executable: "+example("text_length.exe","input","hello",{})+". Expected stdout: `5`.\n\n";
     }
     // The provider sees the alias. This turn's alias map resolves it back to the operation before execution.
-    QHash<QString,QString> commands;
-    if(!tools.isEmpty())commandCatalog+="## Available operations (name = alias to call | purpose)\n";
-    for(int i=0;i<tools.size();++i){
-        auto descriptor=tools.at(i).toObject();
-        auto function=descriptor.value("function").toObject();
-        QString operation=function.value("name").toString();
-        QString alias=promptAliases.value(operation);
-        if(alias.isEmpty() && actor=="AgentMaster" && operation=="run_tool")alias=runToolAlias;
-        if(alias.isEmpty()){
-            const QByteArray seed=(protocolSeed+operation).toUtf8();
-            alias=makeAlias(seed);
-            int retry=0;
-            while(commands.contains(alias) || promptAliases.values().contains(alias) ||
-                  (actor=="AgentMaster" && alias==runToolAlias))
-                alias=makeAlias(seed+":"+QByteArray::number(++retry));
-        }
-        commands.insert(alias,operation);
-        auto parameters=function["parameters"].toObject();
-        auto properties=parameters["properties"].toObject();
-        properties.insert("da",QJsonObject{{"type","string"},{"enum",QJsonArray{actor}}});
-        auto required=parameters["required"].toArray();
-        if(operation=="run_tool")required=QJsonArray{"name"};
-        if(operation=="invia_script")required=QJsonArray{"name","source","usage_md"};
-        if(operation=="list_files")required=QJsonArray{};
-        if(operation=="search_text")required=QJsonArray{"query"};
-        if(operation=="recall")required=QJsonArray{"step"};
-        if(operation=="read_progress")required=QJsonArray{};
-        if(operation=="read_wiki")required=QJsonArray{};
-        if(operation=="search_wiki")required=QJsonArray{"query"};
-        if(operation=="read_wiki_source")required=QJsonArray{};
-        if(operation=="record_progress")required=QJsonArray{"kind","note"};
-        if(operation=="node_done")required=QJsonArray{"summary"};
-        if(operation=="delegate_task")required=QJsonArray{"agent","task"};
-        if(localMaster && operation=="delegate_task"){
-            properties["promemoria"]=QJsonObject{{"type","string"},{"description","Your private Markdown note for resuming. State completed work and the next step in two sentences."},{"maxLength",1000}};
-            required.append("promemoria");
-        }
-        if(actionDiaryEnabled){
-            properties.insert("resoconto",QJsonObject{{"type","string"},{"description",actionNoteInstruction},{"minLength",1},{"maxLength",160}});
-            required.append("resoconto");
-        }
-        parameters.insert("properties",properties);
-        parameters.insert("required",required);
-        function.insert("parameters",parameters);
-        const QString description=function.value("description").toString().section(". ",0,0);
-        commandCatalog+=operation+" = "+alias+" | "+description+"\n";
-        function.insert("name",alias);
-        descriptor.insert("function",function);
-        tools[i]=descriptor;
-    }
-    const QString guideAlias=commands.key("tool_guide");
-    if(!guideAlias.isEmpty())
-        commandCatalog+="To read the current guide, call `"+guideAlias+"`. Pass the exact tool name from the catalog in name.\n";
+    OperationCatalog::Context operationContext;
+    operationContext.actor=actor; operationContext.protocolSeed=protocolSeed; operationContext.suffixLength=suffixLength;
+    operationContext.promptAliases=promptAliases; operationContext.runToolAlias=runToolAlias;
+    operationContext.handoffNote=localMaster;
+    if(actionDiaryEnabled)operationContext.actionNote=actionNoteInstruction;
+    auto operations=OperationCatalog::build(tools,operationContext);
+    tools=operations.tools;
+    const QHash<QString,QString> commands=operations.commands;
+    commandCatalog+=operations.catalog;
     QString projectCatalog;
     if(catalogDone)
         projectCatalog+="\n\n## Project catalog\nApproved tools: 0.";
@@ -2075,63 +2024,33 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         }
         return;
     }
-    // Ask the local router to load the selected model on demand, even with --no-models-autoload.
-    QNetworkRequest req(QUrl(local?QString("http://127.0.0.1:%1/v1/chat/completions?autoload=true").arg(port->value()):openai?"https://api.openai.com/v1/chat/completions":"https://api.deepseek.com/chat/completions"));
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
-    // A source revision can spend several minutes in inference before any transfer.
-    const int transferTimeoutMs = local ? 600000 : (coder ? 300000 : 120000);
-    req.setTransferTimeout(transferTimeoutMs);
-    if(plus) req.setUrl(QUrl("https://api.openai.com/v1/responses"));
-    const QUrl replayServer=deepseek && !local && !plus?testDeepSeekUrl():QUrl();
-    if(!replayServer.isEmpty()){
-        // Regression tests: the replay server needs the actor and the alias of each operation to answer like a model.
-        QUrl target=replayServer;
-        target.setPath("/chat/completions");
-        req.setUrl(target);
-        QStringList operations;
-        for(auto it=commands.cbegin();it!=commands.cend();++it)operations.append(it.key()+"="+it.value());
-        req.setRawHeader("X-ASM-Test-Actor",runActor.toUtf8());
-        req.setRawHeader("X-ASM-Test-Operations",operations.join(',').toUtf8());
-        log("Test replay server | "+target.toString()+" | "+runActor);
-    }
-    req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
-    if(!local) req.setRawHeader("Authorization","Bearer "+key);
-    QJsonObject body{{"model",modelId},{"messages",messages},{openai?"max_completion_tokens":"max_tokens",maxOutput}};
-    const bool streamChat=local || ((deepseek || openai) && !tools.isEmpty());
-    if(streamChat){
-        body["stream"]=true;
-        body["stream_options"]=QJsonObject{{"include_usage",true}};
-    }
-    QString effortId=profile.value("effort").toString();
+    ProviderRequestSpec spec;
+    spec.service=service; spec.model=modelId; spec.actor=actor; spec.runActor=runActor;
+    spec.local=local; spec.openai=openai; spec.deepseek=deepseek; spec.plus=plus; spec.coder=coder;
+    spec.localPort=port->value(); spec.messages=messages; spec.tools=tools; spec.maxOutput=maxOutput;
+    spec.profileEffort=profile.value("effort").toString();
     if(local){
         QSettings settings("AgentSwarmManager","Locale");
-        if(settings.contains("temp"))body["temperature"]=settings.value("temp").toDouble();
-        if(settings.contains("topK"))body["top_k"]=settings.value("topK").toInt();
-        if(settings.contains("topP"))body["top_p"]=settings.value("topP").toDouble();
-        if(settings.contains("minP"))body["min_p"]=settings.value("minP").toDouble();
-        if(settings.contains("seed"))body["seed"]=settings.value("seed").toInt();
-        if(settings.contains("repeatPenalty"))body["repeat_penalty"]=settings.value("repeatPenalty").toDouble();
-        const QString localEffort=settings.value("reasoningEffort","default").toString();
-        effortId=localEffort=="default"?QString():localEffort;
+        if(settings.contains("temp"))spec.localSampling["temperature"]=settings.value("temp").toDouble();
+        if(settings.contains("topK"))spec.localSampling["top_k"]=settings.value("topK").toInt();
+        if(settings.contains("topP"))spec.localSampling["top_p"]=settings.value("topP").toDouble();
+        if(settings.contains("minP"))spec.localSampling["min_p"]=settings.value("minP").toDouble();
+        if(settings.contains("seed"))spec.localSampling["seed"]=settings.value("seed").toInt();
+        if(settings.contains("repeatPenalty"))spec.localSampling["repeat_penalty"]=settings.value("repeatPenalty").toDouble();
+        spec.localEffort=settings.value("reasoningEffort","default").toString();
     }
-    if(openai && !tools.isEmpty() && (modelId=="gpt-6-sol" || modelId=="gpt-6-luna")) effortId="none";
-    if(!effortId.isEmpty()){
-        if(service!="DeepSeek" || effortId!="none")body.insert("reasoning_effort",effortId);
-        if(service=="DeepSeek")body.insert("thinking",QJsonObject{{"type",effortId=="none"?"disabled":"enabled"}});
-    }
-    if(!tools.isEmpty()) body.insert("tools",tools);
-    if(local && !tools.isEmpty()) body.insert("parallel_tool_calls",false);
-    if((actor=="AgentInspector" || actor=="AgentMaster") && !tools.isEmpty()){
-        // DeepSeek defaults to thinking even when no effort is specified.
-        const bool deepseekThinking=deepseek && effortId!="none";
-        body.insert("tool_choice",deepseekThinking?"auto":"required");
-    }
-    if(plus)body=plusBody(body);
-    const bool useCacheKey=(openai || plus) && runProfile.value("promptCacheAffinity").toBool();
-    if(useCacheKey){
-        const QByteArray seed=(protocolSeed+"\nprompt-cache\n"+runActor+"\n"+service+"\n"+modelId).toUtf8();
-        body["prompt_cache_key"]=QString::fromLatin1(QCryptographicHash::hash(seed,QCryptographicHash::Sha256).toHex());
-    }
+    spec.cacheAffinity=runProfile.value("promptCacheAffinity").toBool(); spec.cacheSeed=protocolSeed;
+    spec.key=key; spec.toResponses=&ProjectPanel::plusBody;
+    spec.replayServer=testDeepSeekUrl();
+    for(auto it=commands.cbegin();it!=commands.cend();++it)spec.operations.append(it.key()+"="+it.value());
+    const ProviderRequest built=buildProviderRequest(spec);
+    const QNetworkRequest &req=built.request;
+    const QJsonObject &body=built.body;
+    const bool streamChat=built.stream;
+    const QString effortId=built.effort;
+    const int transferTimeoutMs=built.transferTimeoutMs;
+    const bool useCacheKey=built.cacheKey;
+    if(built.replay)log("Test replay server | "+req.url().toString()+" | "+runActor);
     busy = true;
     lockInputs(true);
     refresh();

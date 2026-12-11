@@ -6,7 +6,7 @@ Questi test rimandano al Manager risposte del modello già scritte, al posto di 
 py -I tests\replay\run_replay.py
 ```
 
-Opzioni: un testo filtra i casi per nome del file (`run_replay.py nonzero`); `--keep` conserva i progetti temporanei per controllarli; `--exe` indica un altro `AgentSwarmManager.exe`. Prima di lanciarli compila il Manager.
+Opzioni: un testo filtra i casi per nome del file (`run_replay.py nonzero`); `--keep` conserva i progetti temporanei per controllarli; `--exe` indica un altro `AgentSwarmManager.exe`; `--record CARTELLA` scrive in CARTELLA, per ogni caso, le richieste inviate al finto server, normalizzate (cartelle temporanee, id, orari, pid e alias sostituiti da segnaposti) così che due esecuzioni della stessa build diano file identici: serve a verificare che un refactoring non cambi prompt, strumenti e corpo delle richieste. Prima di lanciarli compila il Manager.
 
 ## Come funziona
 
