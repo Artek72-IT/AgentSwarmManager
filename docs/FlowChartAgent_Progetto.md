@@ -331,7 +331,7 @@ Ogni tappa termina con la suite di replay verde e un commit; le run reali solo d
 | T5 ✓ | Revisione del flusso, ripresa tra task diversi, output del flusso con nome canonico | Replay su più task consecutivi: `flow_resume_two_tasks`, `flow_new_assignment`; revisioni: `flow_node_blocked`, `flow_revision_limit`, `flow_review_blocked` |
 | T6 ✓ | Vista Flusso nella dashboard e API, approvazione del flusso (D5), clausola `approval` e revisione con `reviewer: utente` | Replay `flow_approval`, `flow_user_approval`, `flow_user_review`, `flow_user_edit`; prova nel browser integrato con un flusso di replay: approvazione, risposta a un nodo, modifica JSON, richiesta di revisione, tema scuro |
 | T7 ✓ | Rimozione della modalità Step e del codice ToolAgent rimasto; manuale | Suite completa: i casi `step_mode_*` e `master_rejected_call_retry` diventano `flow_master_call_retry`, `flow_title_and_script` e `numbered_output_rewrite` |
-| T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token. Prima run (16f): romanzo valido ma task bloccato sull'assemblaggio, 1,0 M token; vedi sotto |
+| T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token. Prima run (16f): romanzo valido ma task bloccato sull'assemblaggio, 1,0 M token. Seconda (16g, con le correzioni): romanzo valido, di nuovo bloccato sull'assemblaggio, 0,73 M token; vedi sotto |
 
 Stato provvisorio dopo T7:
 - **modalità Step rimossa**: `StepMode.cpp`, l'opzione del pannello e della dashboard, i comandi `submit_plan`, `complete_step` e `revise_plan` e `snapshot["stepPlan"]` non esistono più. All'apertura del progetto la tabella `step_mode_options` viene eliminata; un `TOOL_AGENTI.json` che elenca ancora quei comandi non li fa offrire, e l'API web rifiuta `step_mode` come impostazione sconosciuta. La dashboard conserva solo le etichette degli eventi `step.*`, per la cronologia dei task già eseguiti;
@@ -382,6 +382,36 @@ Progetto pulito `16f-RomanzoFlusso`, DeepSeek `deepseek-v4-flash` per tutti gli 
   - la risposta di `write_file` e `apply_patch` riporta le misure delle clausole `chars` del nodo aperto su quel file, con l'esito rispetto all'intervallo;
   - gli ingressi del nodo fino a 6.000 caratteri ciascuno, 12.000 in tutto, sono allegati al contesto del nodo, così non serve `read_file`.
 - **Coder senza scopo.** Non corretto in questo giro: da rivedere dopo la prossima run, insieme al limite dei turni di sola consultazione.
+
+### Seconda run reale di T8 (progetto 16g, 11/12/2026)
+
+Stesso incarico e stessa configurazione della 16f, con le correzioni del commit 2a443bd.
+
+**Esito.** Il romanzo è di nuovo valido per `check_romanzo.py`: capitoli da 3.806 a 3.977 caratteri, 19.462 in totale, più `romanzo.md` e `romanzo.html`. Il task però si è **bloccato** di nuovo sull'assemblaggio, con 732.556 token (−27% rispetto alla 16f) in 9 minuti.
+
+| Fase | Token 16g | Token 16f | Note |
+|---|---|---|---|
+| Flusso | 19.863 | 26.439 | 2 tentativi: il primo rifiutato per V1, V4 e V5 (`after` mancanti); nessun errore V11 o R3 |
+| Scheda | 34.218 | 64.563 | 3 chiamate del Master |
+| Capitoli 1–5 | 400.885 | 480.041 | tutti chiusi al primo tentativo; da 5 a 8 chiamate del Master per capitolo |
+| Assemblaggio | 277.590 | 435.604 | tool approvato (100/100) e file prodotti al primo tentativo |
+
+**Cosa hanno fatto le correzioni.**
+- V11 ha funzionato: il nodo `assembla` ha come output `romanzo.md` e `romanzo.html` e controlla il tool con `tool_exit` e `output_contains`.
+- I tentativi per nodo hanno funzionato: il blocco è arrivato solo dopo tre deleghe dello stesso nodo.
+- Gli ingressi allegati non sono serviti: `scheda_storia.md` ha circa 10.000 caratteri, oltre il limite di 6.000, e il Master l'ha riletta a ogni capitolo.
+
+**Causa del blocco.** Dopo la prima delega il Master ha eseguito `assembla.py` (exit 0, `TOTALE: 19462`) e ha verificato i due file: tutte le clausole di `assembla` erano soddisfatte. Invece di `node_done` ha delegato di nuovo al Coder «l'esecuzione» del tool. Il contesto del nodo dice infatti, a ogni turno, che il nodo è assegnato ad AgentCoder e va delegato. Il Coder non ha un'operazione per eseguire i tool: alla seconda delega ha letto per 13 turni, alla terza l'ha detto. Il `node_done` successivo era il quarto tentativo del Master sul nodo, e il task si è bloccato.
+
+**Altri costi.**
+- Ogni capitolo costa ancora da 60.000 a 114.000 token. Il Master rilegge la scheda, a volte il capitolo precedente, e chiama `record_progress` perché le note dei nodi chiedono di «annotare lo stato del progetto».
+- Il Master riscrive il capitolo da 2 a 3 volte per stare nell'intervallo di lunghezza.
+
+**Correzioni proposte.**
+- **Clausole verificate dopo ogni azione.** Dopo `run_tool`, `write_file` e `apply_patch` il Manager valuta le clausole deterministiche del nodo aperto. Se passano tutte, la risposta lo dice e chiede `node_done`. Se è aperto un nodo con esecutore diverso dal Master, il testo del contesto lo dice: non va delegato di nuovo.
+- **Esecuzione dei tool.** Il contesto di un nodo affidato al Coder dice che il Coder scrive e invia il tool, mentre il Master lo esegue con `run_tool`.
+- **Ingressi allegati.** Il limite sale a 12.000 caratteri per file e 16.000 in tutto, così la scheda è allegata.
+- **Riassunto del nodo.** Il prompt di FlowChartAgent dice che il riassunto di `node_done` è già lo stato del progetto: le note dei nodi non chiedono `record_progress`.
 
 ## 13. Rischi e punti aperti
 
