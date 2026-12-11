@@ -1,6 +1,5 @@
 {
   "title": "P1: the Manager stops right after write_file saved and recorded a file; the resume reports the write without asking again, and a later rewrite replaces this task's file instead of making report_1.md",
-  "pending": "roadmap P1, robust resume",
   "settings": {"coder": false, "inspector": false, "master_limit": 3},
   "markdown": "Scrivi report.md con una frase, poi rivedila. Rispondi FATTO.",
   "timeout_s": 120,

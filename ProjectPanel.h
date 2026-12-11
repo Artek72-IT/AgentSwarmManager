@@ -139,6 +139,7 @@ private:
     void deliver(const QString &agent, const QString &result);
     void assignmentFailed(QString actor,QString run,QString reason);
     void compileSource(QString run, QString source);
+    void buildFinished(const QString &run,qint64 start,bool success,const QString &detail);
     void runSubmittedTool(const QString &action,const QJsonObject &launch);
     void requestToolReview();
     void acceptToolSubmission(const QString &reviewer,const QString &verdictRun,int score);
@@ -327,6 +328,10 @@ private:
     bool storeJob(QString id,QString &text,bool write);
     bool protectedFile(QString id,QString path,QString &text,bool write);
     bool checkpoint(QString phase,QString actor,QString payload);
+    bool checkpointCall(const QString &actor,const QString &payload,const QString &action,const QString &id,
+                        const QJsonObject &args,const QStringList &prefetchOperations);
+    bool taskEffect(const QString &effect,QJsonObject &result);
+    bool recordTaskEffect(const QString &effect,const QJsonObject &result);
     QString taskId;
     QElapsedTimer taskClock;
     bool buildFailed=false;

@@ -147,8 +147,35 @@ bool ProjectPanel::checkpoint(QString phase,QString actor,QString payload){
     snapshot.insert("reviewSource",reviewSource);
     snapshot.insert("reviewGuide",reviewGuide);
     snapshot.insert("buildFailed",buildFailed);
+    if(phase!="call")
+        for(const auto key:{"callAction","callId","callArgs","callPrefetch"})snapshot.remove(key);
+    if(phase!="built")snapshot.remove("builtRevision");
     QString text=QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact));
     return storeJob(taskId,text,true);
+}
+
+// Keep a call the model has already sent, with the state the Manager reached before running it: a resume runs the
+// call again instead of asking the model for a new response (roadmap P1).
+bool ProjectPanel::checkpointCall(const QString &actor,const QString &payload,const QString &action,const QString &id,
+                                  const QJsonObject &args,const QStringList &prefetchOperations){
+    snapshot["callAction"]=action;
+    snapshot["callId"]=id;
+    snapshot["callArgs"]=args;
+    snapshot["callPrefetch"]=QJsonArray::fromStringList(prefetchOperations);
+    return checkpoint("call",actor,payload);
+}
+
+// Effects on disk that a resumed call must not repeat, keyed by the call that made them.
+bool ProjectPanel::taskEffect(const QString &effect,QJsonObject &result){
+    QSqlQuery row(db);
+    if(!sql("SELECT result FROM task_effects WHERE task_id=? AND effect=?",{taskId,effect},&row) || !row.next())return false;
+    result=QJsonDocument::fromJson(row.value(0).toString().toUtf8()).object();
+    return true;
+}
+
+bool ProjectPanel::recordTaskEffect(const QString &effect,const QJsonObject &result){
+    return sql("INSERT OR REPLACE INTO task_effects(task_id,effect,result) VALUES(?,?,?)",
+               {taskId,effect,QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact))});
 }
 
 void ProjectPanel::updateJobs(){
@@ -301,6 +328,17 @@ void ProjectPanel::pump(){
         if(phase=="api" || phase=="web")
             payload.replace("\n[Esito Manager]","\n[Manager result]");
         if(phase=="api")worker->dispatch(actor,payload);
+        else if(phase=="call"){
+            QStringList prefetch;
+            for(const auto &operation:s.value("callPrefetch").toArray())prefetch.append(operation.toString());
+            worker->localTool(s.value("callAction").toString(),actor,s.value("callId").toString(),
+                              s.value("callArgs").toObject(),payload,nullptr,prefetch);
+        }
+        else if(phase=="built" && !worker->reviewRun.isEmpty() && s.value("builtRevision").toString()==worker->reviewRun &&
+                worker->approvedRevision==worker->reviewRun)
+            // Compiled and published before the stop: continue with the launch or the report, without compiling again.
+            worker->buildFinished(worker->reviewRun,0,true,s.contains("launchSubmittedScript")
+                ?QString("Executable ready for execution"):QString("Use list_tools and run_tool with the executable name"));
         else if(phase=="web")worker->fetchPage(QUrl(s.value("url").toString()),actor,payload,worker->attachment);
         else if(phase=="build" && !worker->approvedRevision.isEmpty() && worker->approvedRevision==worker->reviewRun && payload==worker->reviewSource)
             worker->compileSource(worker->reviewRun,payload);

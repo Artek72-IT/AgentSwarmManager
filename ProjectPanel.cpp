@@ -450,6 +450,11 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
                "attempts INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT '', written TEXT NOT NULL DEFAULT '[]', "
                "task_id TEXT NOT NULL, utc TEXT NOT NULL, PRIMARY KEY(revision,node))")
         && sql("CREATE TABLE IF NOT EXISTS published_tools(name TEXT PRIMARY KEY COLLATE NOCASE,revision TEXT NOT NULL,job TEXT NOT NULL,digest TEXT NOT NULL)")
+        // A publication in progress (roadmap P1): if the Manager stops before it is complete, the next publication of
+        // the name does not archive the half-replaced pair as a revision.
+        && sql("CREATE TABLE IF NOT EXISTS publication_journal(name TEXT PRIMARY KEY COLLATE NOCASE,revision TEXT NOT NULL)")
+        // Effects on disk of a call, so a resumed call does not repeat them.
+        && sql("CREATE TABLE IF NOT EXISTS task_effects(task_id TEXT NOT NULL,effect TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(task_id,effect))")
         && sql("CREATE TABLE IF NOT EXISTS project_documents(path_key TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, path TEXT NOT NULL, visibility TEXT NOT NULL)")
         && sql("CREATE TABLE IF NOT EXISTS document_revisions(document_id TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, observed_utc TEXT NOT NULL, PRIMARY KEY(document_id,sha256))")
         && sql("CREATE TABLE IF NOT EXISTS project_document_index(document_id TEXT PRIMARY KEY, sha256 TEXT NOT NULL)")
@@ -2355,9 +2360,13 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                             args["_deferredReads"]=deferredReads.join(", ");
                             log("Manager deferred read-only calls bundled with run_tool | "+args["_deferredReads"].toString());
                         }
+                        if(!checkpointCall(actor,payload,action,id,args,{})){blockTask(actor,id,"Could not save the resume point");return;}
                         localTool(action,actor,id,args,payload);return;
                     }
                     if(QStringList{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","run_python","run_cpp","submit_python","submit_script","submit_cpp_file","invia_script"}.contains(action)){
+                        if(!checkpointCall(actor,payload,action,id,args,prefetchOperations)){
+                            blockTask(actor,id,"Could not save the resume point");return;
+                        }
                         localTool(action,actor,id,args,payload,nullptr,prefetchOperations);return;
                     }
                     if(action=="report_blocked"){
@@ -2717,50 +2726,54 @@ void ProjectPanel::runSubmittedTool(const QString &action,const QJsonObject &lau
     localTool(action,"AgentMaster",reviewRun,args,launch.value("context").toString());
 }
 
+// After a build: record it, then launch the executable or report to the author. A resume after a published build
+// continues here (phase "built").
+void ProjectPanel::buildFinished(const QString &run,qint64 start,bool success,const QString &detail){
+    buildFailed=!success;
+    const bool reopen=snapshot.take("buildDelegated").toBool();
+    timeline("build.finished",reviewAuthor,run,{{"ok",success},{"duration_ms",taskClock.elapsed()-start},{"digest",snapshot["compiledDigest"].toString()}});
+    if(success)refreshToolIndex();
+    QString status = success ? "compiled" : "compilation failed";
+    QString result = status+" | "+detail;
+    sql("UPDATE runs SET status=?,answer=? WHERE id=?",{status,result,run});
+    log(run+" | "+result);
+    if(cancelled){unlock();return;}
+    if(!success){approvedRevision.clear();snapshot["restartGoal"]=true;}
+    const auto launch=snapshot.take("launchSubmittedScript").toObject();
+    if(!launch.isEmpty()){
+        if(success)runSubmittedTool("run_cpp",launch);
+        else dispatch(reviewAuthor,launch.value("context").toString()+
+            "\n[Manager result] invia_script | "+result);
+        return;
+    }
+    if(reviewAuthor.startsWith("AgentCoder")){
+        // A delegated Coder fixes its own build errors, within the review limit, before the Master hears of it.
+        if(!success && reopen){
+            const int failures=snapshot["buildFailures"].toInt()+1;
+            snapshot["buildFailures"]=failures;
+            if(failures<snapshot["reviewLimit"].toInt(2)){
+                delegated=true;
+                snapshot["restartGoal"]=false;
+                timeline("build.revision_requested",reviewAuthor,run,{{"recipient",reviewAuthor},{"attempt",failures}});
+                dispatch(reviewAuthor,revisionRequest("compile_cpp failed: the source did not compile.\nCompiler diagnostics:\n"+detail));
+                return;
+            }
+        }
+        deliver(reviewAuthor,(snapshot.value("inspectorEnabled").toBool(true)?QString("AgentInspector verdict: approved."):
+            QString("Inspector disabled for this task."))+"\nManager compilation: "+status+
+            " | "+snapshot["candidateName"].toString()+(success?QString():"\nCompiler diagnostics:\n"+detail));
+    }
+    else
+        deliver(reviewAuthor.isEmpty()?QString("Manager"):reviewAuthor,status+" | "+detail);
+}
+
 // Checkpoint the approved source before starting the compiler so the scheduler can resume an interrupted build.
 void ProjectPanel::compileSource(QString run, QString source){
     if(!checkpoint("build",reviewAuthor,source)){unlock();return;}
     const QString folder = QFileInfo(db.databaseName()).absolutePath()+"/asm-build/"+run;
     const auto start=taskClock.elapsed();
     timeline("build.started",reviewAuthor,run);
-    auto finish = [this,run,start](bool success,QString detail){
-        buildFailed=!success;
-        const bool reopen=snapshot.take("buildDelegated").toBool();
-        timeline("build.finished",reviewAuthor,run,{{"ok",success},{"duration_ms",taskClock.elapsed()-start},{"digest",snapshot["compiledDigest"].toString()}});
-        if(success)refreshToolIndex();
-        QString status = success ? "compiled" : "compilation failed";
-        QString result = status+" | "+detail;
-        sql("UPDATE runs SET status=?,answer=? WHERE id=?",{status,result,run});
-        log(run+" | "+result);
-        if(cancelled){unlock();return;}
-        if(!success){approvedRevision.clear();snapshot["restartGoal"]=true;}
-        const auto launch=snapshot.take("launchSubmittedScript").toObject();
-        if(!launch.isEmpty()){
-            if(success)runSubmittedTool("run_cpp",launch);
-            else dispatch(reviewAuthor,launch.value("context").toString()+
-                "\n[Manager result] invia_script | "+result);
-            return;
-        }
-        if(reviewAuthor.startsWith("AgentCoder")){
-            // A delegated Coder fixes its own build errors, within the review limit, before the Master hears of it.
-            if(!success && reopen){
-                const int failures=snapshot["buildFailures"].toInt()+1;
-                snapshot["buildFailures"]=failures;
-                if(failures<snapshot["reviewLimit"].toInt(2)){
-                    delegated=true;
-                    snapshot["restartGoal"]=false;
-                    timeline("build.revision_requested",reviewAuthor,run,{{"recipient",reviewAuthor},{"attempt",failures}});
-                    dispatch(reviewAuthor,revisionRequest("compile_cpp failed: the source did not compile.\nCompiler diagnostics:\n"+detail));
-                    return;
-                }
-            }
-            deliver(reviewAuthor,(snapshot.value("inspectorEnabled").toBool(true)?QString("AgentInspector verdict: approved."):
-                QString("Inspector disabled for this task."))+"\nManager compilation: "+status+
-                " | "+snapshot["candidateName"].toString()+(success?QString():"\nCompiler diagnostics:\n"+detail));
-        }
-        else
-            deliver(reviewAuthor.isEmpty()?QString("Manager"):reviewAuthor,status+" | "+detail);
-    };
+    auto finish = [this,run,start](bool success,QString detail){buildFinished(run,start,success,detail);};
     if(!QDir().mkpath(folder)){finish(false,"Directory unavailable");return;}
     QSaveFile file(folder+"/main.cpp");
     auto bytes = source.toUtf8();
@@ -2824,6 +2837,9 @@ void ProjectPanel::compileSource(QString run, QString source){
                             ("# Tool C++17\n\n"+body+"\n").toUtf8(),publicationError)){
                 finish(false,"Publication failed | "+publicationError);return;
             }
+            // Compiled and published: a resume continues from here instead of compiling again (roadmap P1).
+            snapshot["builtRevision"]=run;
+            if(!checkpoint("built",reviewAuthor,reviewSource)){finish(false,"Could not save the resume point");return;}
             testCrashPoint("build.published");
         }
         const QString detail=snapshot.contains("launchSubmittedScript")?QString("Executable ready for execution"):

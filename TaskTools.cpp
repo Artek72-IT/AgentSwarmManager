@@ -1232,19 +1232,34 @@ bool ProjectPanel::publishTool(const QString &name,const QString &revision,const
     error="Could not read the previous version";
     if(QFileInfo::exists(toolPath) && !artifactBytes(toolPath,previousTool.emplace()))return false;
     if(QFileInfo::exists(guidePath) && !artifactBytes(guidePath,previousGuide.emplace()))return false;
+    // A publication interrupted by a stop left its journal row: the previous pair was archived then, and the files on
+    // disk may mix the new tool with the old guide. The same revision published again is not a new revision either.
+    // In both cases nothing is archived (roadmap P1).
+    QSqlQuery pending(db);
+    error="Could not read the publication journal";
+    if(!sql("SELECT 1 FROM publication_journal WHERE name=? UNION ALL "
+            "SELECT 1 FROM published_tools WHERE name=? AND revision=?",{name,name,revision},&pending))return false;
+    const bool republished=pending.next();
+    pending.finish();
     error="Could not archive the previous revision";
-    if((previousTool!=tool || previousGuide!=guide) &&
+    if(!republished && (previousTool!=tool || previousGuide!=guide) &&
        !archiveArtifacts(task,guides,name,previousTool,previousGuide))return false;
     error="Could not save the current version";
+    if(!sql("INSERT OR REPLACE INTO publication_journal(name,revision) VALUES(?,?)",{name,revision}))return false;
     const QByteArray digest=QCryptographicHash::hash(tool,QCryptographicHash::Sha256).toHex();
     if(!saveArtifact(toolPath,tool))return false;
     testCrashPoint("publish.tool_saved");
-    if(saveArtifact(guidePath,guide) && sql("INSERT OR REPLACE INTO published_tools(name,revision,job,digest) VALUES(?,?,?,?)",
-                                           {name,revision,job,QString::fromLatin1(digest)}))return true;
+    if(saveArtifact(guidePath,guide) && db.transaction()){
+        if(sql("INSERT OR REPLACE INTO published_tools(name,revision,job,digest) VALUES(?,?,?,?)",
+               {name,revision,job,QString::fromLatin1(digest)}) &&
+           sql("DELETE FROM publication_journal WHERE name=?",{name}) && db.commit())return true;
+        db.rollback();
+    }
     const bool restoredTool=previousTool?saveArtifact(toolPath,*previousTool):QFile::remove(toolPath);
     const bool restoredGuide=previousGuide?saveArtifact(guidePath,*previousGuide):
         (!QFileInfo::exists(guidePath) || QFile::remove(guidePath));
     if(!restoredTool || !restoredGuide)error+=". Rollback incomplete. See Revisions.";
+    else sql("DELETE FROM publication_journal WHERE name=?",{name});
     return false;
 }
 
@@ -1869,12 +1884,28 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         QByteArray bytes;
         const bool registerRead=!write && name.compare("TOOL_DEL_PROGETTO.md",Qt::CaseInsensitive)!=0 &&
             !generatedDocument(QFileInfo(name).suffix().toLower()) && !AgentContents::isSourceFile(name);
-        bool ok=taskFile(projectPath.isEmpty()?name:projectPath,value,write,error,!projectPath.isEmpty(),
-                         write?&actual:nullptr,write,nullptr,registerRead?&bytes:nullptr,draft);
-        const bool replaced=ok && write && lastTaskFileReplaced;
-        if(ok && write){
+        // A call resumed after a stop whose file was already written (roadmap P1): the effect record gives the file and
+        // this task owns it again, so the write is not repeated as a numbered copy.
+        const QString effect="write_file "+id+" "+name;
+        QJsonObject written;
+        const bool resumedWrite=write && !draft && taskEffect(effect,written);
+        bool ok=resumedWrite || taskFile(projectPath.isEmpty()?name:projectPath,value,write,error,!projectPath.isEmpty(),
+                                         write?&actual:nullptr,write,nullptr,registerRead?&bytes:nullptr,draft);
+        const bool replaced=resumedWrite?written.value("replaced").toBool():ok && write && lastTaskFileReplaced;
+        if(resumedWrite){
+            actual=written.value("actual").toString();
+            auto owned=snapshot.value("ownedTaskFiles").toObject();
+            owned[actual.toCaseFolded()]=actual;
+            snapshot["ownedTaskFiles"]=owned;
+            auto requested=snapshot.value("taskFileNames").toObject();
+            requested[name.toCaseFolded()]=actual;
+            snapshot["taskFileNames"]=requested;
+        }else if(ok && write){
             if(!draft)captureApiOutput(actual,name);
             timeline(replaced?"file.replaced":"file.created",actor,id,{{"requested",name},{"actual",actual}});
+            if(!draft && !recordTaskEffect(effect,{{"actual",actual},{"replaced",replaced}})){
+                finish(false,"Could not record the written file");return;
+            }
             testCrashPoint("file.written");
         }
         if(ok && write){
