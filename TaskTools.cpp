@@ -1,4 +1,5 @@
 #include "ProjectPanel.h"
+#include "ReadTools.h"
 #include "AgentContents.h"
 #include "ExperimentChecks.h"
 #include "ToolIndex.h"
@@ -1498,13 +1499,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         QString continuation=context+"\n[Manager result] "+((action=="run_python" || action=="run_cpp")?QString("run_tool"):action);
         if(!name.isEmpty())continuation+=" "+name;
         if(action=="read_file" && actor=="AgentWorker"){
-            // A Markdown document can itself contain role headings and tool calls.
-            static const QRegularExpression fences("`{3,}");
-            qsizetype width=3;
-            auto matches=fences.globalMatch(result);
-            while(matches.hasNext())width=qMax(width,matches.next().capturedLength()+1);
-            const QString fence(width,QChar('`'));
-            result="File contents for the assigned task:\n"+fence+"text\n"+result+"\n"+fence+"\nEnd of file contents.";
+            result=Reads::fencedFileContents(result);
         }
         continuation+="\n"+result+readNotice;
         if(queuedResult){
@@ -1563,13 +1558,9 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         return;
     }
     if(action=="recall"){
-        bool validStep=false,validOffset=false,validLength=false;
-        const qint64 step=args["step"].toString().toLongLong(&validStep);
-        const qint64 offset=args["offset"].toString().toLongLong(&validOffset);
-        const int length=args.value("length").toString("2048").toInt(&validLength);
-        if(!validStep || step<1 || !validOffset || offset<0 || !validLength || length<1 || length>8192){
-            finish(true,"Use a positive step number, a nonnegative offset and a length from 1 to 8192.");return;
-        }
+        const auto request=Reads::recallRequest(args);
+        if(!request.valid){finish(true,Reads::recallUsage());return;}
+        const qint64 step=request.step;
         const QString assignmentId=actor.startsWith("AgentCoder")?snapshot["coderAssignmentId"].toString():QStringLiteral("");
         QSqlQuery row(db);
         if(!sql("SELECT command,result FROM context_steps WHERE step=? AND task_id=? AND actor=? AND assignment_id=? AND result<>'' AND command<>''",
@@ -1578,17 +1569,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         }
         if(!row.next()){finish(true,"Step unavailable for this agent and task.");return;}
         const QString details="Command: "+row.value(0).toString()+"\n\n"+row.value(1).toString();
-        if(offset>=details.size()){finish(true,"End of step "+QString::number(step)+".");return;}
-        qsizetype start=offset;
-        if(start>0 && details.at(start).isLowSurrogate())++start;
-        qsizetype end=qMin(start+length,details.size());
-        if(end>start && end<details.size() && details.at(end-1).isHighSurrogate()){
-            if(end==start+1)++end;
-            else --end;
-        }
-        QString text=QString("Step %1, characters %2–%3 of %4.\n").arg(step).arg(start).arg(end).arg(details.size());
-        if(end<details.size())text+=QString("To continue, use recall(step=%1, offset=%2, length=%3).\n").arg(step).arg(end).arg(length);
-        finish(true,text+details.mid(start,end-start));return;
+        finish(true,Reads::recallPage(details,step,request.offset,request.length));return;
     }
     const bool indexRead=actor=="AgentMaster" && (action=="read_file" || action=="tool_guide") &&
         name.compare("TOOL_DEL_PROGETTO.md",Qt::CaseInsensitive)==0;
@@ -1601,25 +1582,15 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     }
     if(action=="list_files" || action=="search_text"){
         const bool search=action=="search_text";
-        QString scope=args["scope"].toString(search?"all":QString());
-        QString filter=args["filter"].toString();
-        if(search)filter=filter.trimmed().replace('\\','/');
-        if(scope=="progetto")scope="project";
-        if(scope=="tutti" || (!search && scope=="task"))scope="all";
-        if(scope!="project" && scope!="task" && scope!="all"){finish(false,"Use scope=project, task or all.");return;}
-        const QString query=args["query"].toString();
-        if(search && (query.trimmed().isEmpty() || query.size()>160 || query.contains('\n') || query.contains('\r'))){
-            finish(false,"query must contain 1 to 160 characters on one line.");return;
-        }
-        const QString mode=args.value("mode").toString("literal");
-        if(search && mode!="literal" && mode!="terms"){finish(false,"Use mode=literal or mode=terms.");return;}
-        static const QRegularExpression termSeparators(R"([\s,]+)");
-        const QStringList terms=mode=="terms"?query.split(termSeparators,Qt::SkipEmptyParts):QStringList{query};
-        if(search && terms.isEmpty()){finish(false,"Include at least one search term.");return;}
+        const auto request=Reads::searchRequest(args,search);
+        if(!request.error.isEmpty()){finish(false,request.error);return;}
+        const QString &scope=request.scope,&filter=request.filter;
         QStringList paths;
-        qsizetype count=0;
-        int scanned=0,searched=0,unreadable=0,eligible=0;
-        bool truncated=false;
+        Reads::SearchCounts counts;
+        qsizetype &count=counts.listed;
+        int scanned=0;
+        int &searched=counts.searched,&unreadable=counts.unreadable,&eligible=counts.eligible;
+        bool &truncated=counts.truncated;
         auto add=[&](const QString &label,const QDir &dir,const QMap<QString,QString> &names,bool project){
             for(auto file=names.cbegin();file!=names.cend();++file){
                 const QString shown=file.key(),relative=file.value();
@@ -1636,20 +1607,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                     QString value,readError;
                     if(!taskFile(relative,value,false,readError,project)){++unreadable;continue;}
                     ++searched;
-                    const auto lines=QStringView(value).split(u'\n');
-                    for(qsizetype line=0;line<lines.size();++line){
-                        qsizetype match=lines[line].size();
-                        for(const auto &term:terms){
-                            const auto found=lines[line].indexOf(term,0,Qt::CaseInsensitive);
-                            if(found<0){match=-1;break;}
-                            match=qMin(match,found);
-                        }
-                        if(match<0)continue;
-                        if(paths.size()>=40){truncated=true;return;}
-                        const qsizetype start=qMax<qsizetype>(0,match-40);
-                        const QString snippet=lines[line].mid(start,200).trimmed().toString();
-                        paths.append(label+" | "+searchPath+":"+QString::number(line+1)+" | "+snippet);
-                    }
+                    if(!Reads::matchLines(value,request.terms,label+" | "+searchPath,paths)){truncated=true;return;}
                     continue;
                 }
                 if(++count>120)continue;
@@ -1666,22 +1624,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             for(const auto &name:names)pathsByName.insert(name,name);
             add("task",task,pathsByName,false);
         }
-        QString report=paths.isEmpty()?QString("No matching files."):paths.join("\n");
-        if(search && paths.isEmpty()){
-            if(!eligible){
-                report=filter.isEmpty()?"No files in scope="+scope+".":
-                    "No files matched filter '"+filter+"' in scope="+scope+".";
-                if(scope=="task")report+=" ProjectDocuments is in scope=project.";
-                else if(scope=="project")report+=" TaskFiles is in scope=task.";
-            }else if(!searched)report="No matching files could be searched.";
-            else{
-                report=QString("No matches in %1 searched files.").arg(searched);
-                if(mode=="literal")report+=" Literal mode requires consecutive text. For separate terms or CSV columns, use mode=terms.";
-            }
-        }
-        if(search && unreadable)report+="\nFiles skipped due to format, size or access: "+QString::number(unreadable)+".";
-        if(truncated)report+="\nPartial search. Narrow the filter.";
-        if(count>paths.size())report+="\n"+QString::number(count-paths.size())+" files omitted. Narrow the filter.";
+        QString report=Reads::searchReport(request,paths,counts);
         if(!search){
             const QJsonObject listing{{"actor",actor},{"scope",scope},{"filter",filter.toCaseFolded()},
                 {"digest",QString::fromLatin1(QCryptographicHash::hash(report.toUtf8(),QCryptographicHash::Sha256).toHex())}};
