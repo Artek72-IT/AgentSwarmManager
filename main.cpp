@@ -4,6 +4,8 @@
 #include "ui_Manager.h"
 #include "ui_ManagerLog.h"
 #include <QCommandLineParser>
+#include <QDesktopServices>
+#include <QMessageBox>
 #include <QStylePainter>
 #include <cstdio>
 
@@ -410,6 +412,16 @@ public:
         connect(ui.managerApi,&QPushButton::clicked,this,[this,button=ui.managerApi]{
             api->showSettings(this);
             button->setToolTip(api->statusText());
+        });
+        connect(ui.webDashboard,&QPushButton::clicked,this,[this]{
+            const QUrl url=api->dashboardUrl();
+            if(!url.isValid()){
+                QMessageBox::information(this,"Web dashboard","The web dashboard is served by the HTTP API. Open Manager API, "
+                    "enable the HTTP API on 127.0.0.1 and save, then press Web dashboard again. Sign in with the API token.");
+                return;
+            }
+            if(!QDesktopServices::openUrl(url))
+                QMessageBox::warning(this,"Web dashboard","Could not open the default browser. Open "+url.toString()+" by hand.");
         });
     }
     bool openFolder(const QString &folder,QString &error){return project->openFolder(folder,true,&error);}

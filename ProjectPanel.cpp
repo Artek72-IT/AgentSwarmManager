@@ -351,7 +351,6 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     connect(open,&QPushButton::clicked,this,&ProjectPanel::choose);
     connect(ui.persist,&QPushButton::clicked,this,[this]{ if(save()) refresh(); });
     connect(ui.run,&QPushButton::clicked,this,[this]{enqueue();});
-    connect(ui.exportMaster,&QPushButton::clicked,this,[this]{enqueue(true);});
     connect(ui.readDocuments,&QPushButton::clicked,this,&ProjectPanel::readProjectDocuments);
     connect(ui.updateWiki,&QPushButton::clicked,this,&ProjectPanel::enqueueWiki);
     connect(ui.browseWiki,&QPushButton::clicked,this,&ProjectPanel::showWikiBrowser);
@@ -654,7 +653,9 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
           && sql("INSERT OR IGNORE INTO job_budgets SELECT jobs.id,settings.budget FROM jobs CROSS JOIN settings")
           && sql("CREATE TABLE IF NOT EXISTS scheduler(capacity INTEGER NOT NULL)")
           && sql("INSERT INTO scheduler SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM scheduler)")
-          && sql("UPDATE jobs SET state='interrotto' WHERE state='attivo'");
+          && sql("UPDATE jobs SET state='interrotto' WHERE state='attivo'")
+          // The Create_Master_md export was removed: a pending export would otherwise resume as a real Master task.
+          && sql("UPDATE jobs SET state='annullato' WHERE actor='Create_Master_md' AND state IN ('in coda','interrotto')");
     if(ok){
         QSqlQuery columns(db);
         ok=sql("PRAGMA table_info(runs)",{},&columns);
@@ -1095,7 +1096,7 @@ QString ProjectPanel::selectCoder(const QStringList &eligibleCoders) const{
 // Build and send one role's turn. The current role, project permissions and tool schemas define the allowed operations.
 void ProjectPanel::dispatch(QString actor, QString payload){
     if(cancelled){unlock();return;}
-    if(actor=="AgentMaster" && !markdownPreview && !snapshot["exportMasterMd"].toBool() &&
+    if(actor=="AgentMaster" && !markdownPreview &&
        !snapshot["decisionStartupChecked"].toBool() && (snapshot["phase"]=="start" || snapshot["phase"]=="web")){
         snapshot["decisionStartupChecked"]=true;
         if(routeMasterDecision("start",payload))return;
@@ -1121,7 +1122,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         snapshot["catalogChecked"]=true;
     }
     // Flow mode: before the Master works, FlowChartAgent writes the project flow (Flow.cpp).
-    if(actor=="AgentMaster" && !markdownPreview && !snapshot["exportMasterMd"].toBool() && flowModeActive() &&
+    if(actor=="AgentMaster" && !markdownPreview && flowModeActive() &&
        !snapshot["flowStarted"].toBool()){
         snapshot["flowStarted"]=true;
         startFlow();
@@ -1149,7 +1150,6 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         ?snapshot["condenserInput"].toString():QString();
     const bool condensing=!segment.isEmpty() || (markdownPreview && actor=="CondenserAgent");
     const QString runActor=condensing?QStringLiteral("CondenserAgent"):actor;
-    const bool exportMasterMd=runActor=="AgentMaster" && snapshot.value("exportMasterMd").toBool();
     const auto runProfile=profiles.value(runActor).toObject();
     auto profile=runProfile;
     if((flowAgent || condensing || wiki) && (runProfile["provider"]=="Come Master" ||
@@ -1246,7 +1246,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     if(!markdownPreview && ((!local && !openai && !plus && !deepseek) || (localOnly->isChecked() && !local))){
         skipAuxiliary("Provider incompatible with the configuration | "+service);return;
     }
-    if(!markdownPreview && !exportMasterMd && local && !modelId.isEmpty() && !localModelIds.contains(modelId)){
+    if(!markdownPreview && local && !modelId.isEmpty() && !localModelIds.contains(modelId)){
         QNetworkRequest list(QUrl(QString("http://127.0.0.1:%1/v1/models").arg(port->value())));
         list.setTransferTimeout(15000);
         list.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
@@ -1283,7 +1283,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         skipAuxiliary("Enter the Markdown instructions for "+actor);return;
     }
     QByteArray key;
-    if(!markdownPreview && !exportMasterMd && !local){
+    if(!markdownPreview && !local){
         QJsonObject record;
         if(!credentials(service,record)){skipAuxiliary("Credentials unavailable");return;}
         if(plus){
@@ -1301,7 +1301,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             }
         }
     }
-    if(!markdownPreview && !exportMasterMd && modelId.trimmed().isEmpty()){
+    if(!markdownPreview && modelId.trimmed().isEmpty()){
         skipAuxiliary("Select a model for "+service);return;
     }
     QString instructions="Use the listed aliases and their schema parameters. The Manager identifies the sender. The da field is optional.";
@@ -2046,15 +2046,6 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     }
     if(promptSize(messages,tools)>budget){
         skipAuxiliary("Instructions, assignment or tool schemas exceed available context");return;
-    }
-    if(exportMasterMd){
-        const QString path=QDir(root).filePath(masterMdFilename);
-        if(QFileInfo(path).isSymLink() || !writeGuide(path,renderSentMarkdown(messages))){
-            blockTask(actor,{},"Could not write "+QDir::toNativeSeparators(path));return;
-        }
-        log(QString(createMasterMdCommand)+" | Saved | "+QDir::toNativeSeparators(path));
-        unlock(true);
-        return;
     }
     const bool exemptFromBudget=local || condensing;
     // Use the same estimate as the context budget, with room for API framing.

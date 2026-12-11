@@ -2,6 +2,7 @@
 
 #include <QTcpServer>
 #include <QJsonObject>
+#include <QUrl>
 #include <functional>
 #include <memory>
 #include <utility>
@@ -18,6 +19,8 @@ public:
     bool startCommandQueue(QString &error);
     void showSettings(QWidget *parent);
     QString statusText() const;
+    // The web dashboard's address, or an invalid URL when the HTTP API is not listening on this computer.
+    QUrl dashboardUrl() const;
 
 private:
     using RequestReply=std::function<void(const std::pair<int,QByteArray> &,const QJsonObject &)>;

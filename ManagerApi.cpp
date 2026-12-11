@@ -133,6 +133,16 @@ bool ManagerApi::startForSession(const QString &address,const QString &port,cons
     return true;
 }
 
+QUrl ManagerApi::dashboardUrl() const{
+    // The dashboard is offered only on this computer: a listener on another address is reached from the network.
+    if(!listener || !listener->isListening() || !listener->serverAddress().isLoopback())return {};
+    QUrl url;
+    url.setScheme("http");
+    url.setHost(listener->serverAddress().toString());
+    url.setPort(listener->serverPort());
+    return url;
+}
+
 QString ManagerApi::statusText() const{
     QString status=startupError.isEmpty()?QString("HTTP API disabled."):startupError;
     if(listener && startupError.isEmpty()){
@@ -196,14 +206,8 @@ void ManagerApi::showSettings(QWidget *parent){
     const QString savedAddress=ui.address->text().trimmed(),savedToken=ui.token->text();
     const int savedPort=ui.port->value();
     ui.status->setText(statusText());
-    ui.openDashboard->setEnabled(listener && listener->serverAddress().isLoopback());
-    connect(ui.openDashboard,&QPushButton::clicked,&dialog,[this]{
-        QUrl url;
-        url.setScheme("http");
-        url.setHost(listener->serverAddress().toString());
-        url.setPort(listener->serverPort());
-        QDesktopServices::openUrl(url);
-    });
+    ui.openDashboard->setEnabled(dashboardUrl().isValid());
+    connect(ui.openDashboard,&QPushButton::clicked,&dialog,[this]{QDesktopServices::openUrl(dashboardUrl());});
     const auto updateNotice=[&]{
         QHostAddress host;
         ui.networkNotice->setVisible(ui.enabled->isChecked() &&
@@ -1093,7 +1097,7 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
         if(project.documentImport)return fail(conflict,"Document conversion or OCR already running.");
         QJsonObject data;
         QString error,id;
-        if(!project.prepareMasterJob(data,false,error))
+        if(!project.prepareMasterJob(data,error))
             return fail({422,"Unprocessable Content"},error.isEmpty()?"Could not load the project configuration.":error);
         if(modelPort)data["port"]=modelPort;
         if(!localModel.isEmpty())data["apiLocalModel"]=localModel;

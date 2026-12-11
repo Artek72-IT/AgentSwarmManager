@@ -19,7 +19,7 @@ Apri `AgentSwarmManager.exe` insieme alle librerie e ai plugin Qt distribuiti co
 
 In **Project**, seleziona l'agente e assegna provider e modello. Le opzioni comprendono inferenza locale, OpenAI, DeepSeek e il percorso di accesso ChatGPT presente nell'app. Configura le credenziali tramite **API credentials** oppure **Continue with ChatGPT**, secondo il provider. Per l'inferenza locale imposta **Local AI settings**, porta e modello. **Decision Models** dispone di un server separato. **Local inference only** limita la scelta ai profili locali per il task e impedisce l'OCR cloud.
 
-Per avviare un task, salva il profilo e modifica `## Project assignment` nel Markdown di AgentMaster. Specifica input, risultato, formato e condizioni di accettazione. Premi **Submit task**. **Create_Master_md** esporta il primo prompt di AgentMaster in `master.md` nella cartella del progetto. Serve a verificare istruzioni, alias e contesto prima di un invio.
+Per avviare un task, salva il profilo e modifica `## Project assignment` nel Markdown di AgentMaster. Specifica input, risultato, formato e condizioni di accettazione. Premi **Submit task**. Il pulsante **Web dashboard**, in alto accanto a **Manager API**, apre la dashboard web nel browser predefinito; serve l'API HTTP attiva su `127.0.0.1`, altrimenti il pulsante spiega come abilitarla.
 
 > Esempio: usa il documento `misure.csv`. Conta le righe dati, escludi l'intestazione e salva il numero in `conteggio.txt`. Per il file campione con tre righe dati, l'output atteso è `3`.
 
@@ -127,7 +127,7 @@ L'API amministrativa gestisce progetti, profili, task, autorizzazione di comandi
 
 ### Dashboard web
 
-Apri nel browser l'indirizzo dell'API, per esempio `http://127.0.0.1:52000/`, e incolla il token copiato da **Manager API**. La pagina è servita dal Manager solo in loopback, sotto una CSP che vieta script e stili inline e risorse esterne. Gli endpoint `/api/v1/web/*` rispondono solo a questa pagina locale e al progetto aperto. La pagina ha cinque schede, con tema chiaro, scuro o di sistema:
+Premi **Web dashboard** nella finestra del Manager, oppure apri nel browser l'indirizzo dell'API, per esempio `http://127.0.0.1:52000/`, e incolla il token copiato da **Manager API**. La pagina è servita dal Manager solo in loopback, sotto una CSP che vieta script e stili inline e risorse esterne. Gli endpoint `/api/v1/web/*` rispondono solo a questa pagina locale e al progetto aperto. La pagina ha cinque schede, con tema chiaro, scuro o di sistema:
 
 | Scheda | Contenuto |
 |---|---|

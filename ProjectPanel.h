@@ -315,10 +315,8 @@ private:
     void handleManagerRequest(const QString &actor,const QString &run,const QString &preview,std::function<void()> execute);
     void continueManagerRequest();
     void continueManagerRequestFor(const QString &id);
-    static constexpr auto createMasterMdCommand="Create_Master_md";
-    static constexpr auto masterMdFilename="master.md";
-    void enqueue(bool exportMasterMd=false);
-    bool prepareMasterJob(QJsonObject &data,bool exportMasterMd,QString &error);
+    void enqueue();
+    bool prepareMasterJob(QJsonObject &data,QString &error);
     bool queueProjectJob(const QString &role,QJsonObject data,int tokenBudget=0,QString *queuedId=nullptr);
     void pump();
     void updateJobs();

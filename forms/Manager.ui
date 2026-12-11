@@ -35,6 +35,7 @@
             <property name="orientation"><enum>Qt::Horizontal</enum></property>
             <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
           </spacer></item>
+          <item><widget class="QPushButton" name="webDashboard"><property name="text"><string>Web dashboard</string></property><property name="toolTip"><string>Open the Manager's web dashboard in the default browser. It needs the HTTP API enabled on 127.0.0.1; sign in with the API token.</string></property></widget></item>
           <item><widget class="QPushButton" name="managerApi"><property name="text"><string>Manager API</string></property></widget></item>
           <item><widget class="QPushButton" name="showLogs"><property name="text"><string>Open log</string></property></widget></item>
         </layout>

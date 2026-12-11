@@ -438,7 +438,6 @@ QMap<QString,QString> ProjectPanel::projectFileAliases() const{
     QSet<QString> reserved,used;
     for(const auto &name:QDir(taskDirectory()).entryList(QDir::Files|QDir::NoSymLinks|QDir::Hidden|QDir::System))
         used.insert(name.toCaseFolded());
-    if(paths.contains(masterMdFilename,Qt::CaseInsensitive))used.remove(masterMdFilename);
     for(const auto &path:paths)
         reserved.insert(QFileInfo(path).fileName().toCaseFolded());
     std::stable_partition(paths.begin(),paths.end(),[](const QString &path){return !path.contains('/');});
@@ -460,9 +459,6 @@ QMap<QString,QString> ProjectPanel::projectFileAliases() const{
 }
 
 QString ProjectPanel::projectReadPath(const QString &name) const{
-    const QFileInfo masterExport(QDir(QFileInfo(db.databaseName()).absolutePath()).filePath(masterMdFilename));
-    if(name.compare(masterMdFilename,Qt::CaseInsensitive)==0 && masterExport.isFile() && !masterExport.isSymLink())
-        return masterMdFilename;
     if(!name.contains('/') && !name.contains('\\') && QFileInfo::exists(QDir(taskDirectory()).filePath(name)))return {};
     if(name.startsWith("TaskFiles/",Qt::CaseInsensitive) && name.count('/')==1){
         const QString file=name.section('/',1);
@@ -1667,12 +1663,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             const QDir task(taskDirectory());
             auto names=task.entryList(QDir::Files|QDir::NoSymLinks);
             QMap<QString,QString> pathsByName;
-            const QFileInfo masterExport(root.filePath(masterMdFilename));
-            for(const auto &name:names){
-                const bool shadowed=name.compare(masterMdFilename,Qt::CaseInsensitive)==0 &&
-                    masterExport.isFile() && !masterExport.isSymLink();
-                pathsByName.insert(shadowed?"TaskFiles/"+name:name,name);
-            }
+            for(const auto &name:names)pathsByName.insert(name,name);
             add("task",task,pathsByName,false);
         }
         QString report=paths.isEmpty()?QString("No matching files."):paths.join("\n");

@@ -55,38 +55,28 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
     return true;
 }
 
-void ProjectPanel::enqueue(bool exportMasterMd){
+void ProjectPanel::enqueue(){
     if(documentImport){
         QMessageBox::information(this,"Project documents","Wait for the current document import to finish.");return;
-    }
-    if(exportMasterMd){
-        QSqlQuery existing(db);
-        if(!sql("SELECT 1 FROM jobs WHERE actor=? AND state IN ('in coda','attivo','interrotto') LIMIT 1",
-                {createMasterMdCommand},&existing))return;
-        if(existing.next()){
-            QMessageBox::information(this,createMasterMdCommand,"An export is already queued, running, or interrupted. Cancel or resume it from the task list.");
-            return;
-        }
     }
     if(!save())return;
     QJsonObject data;
     QString configError;
-    if(!prepareMasterJob(data,exportMasterMd,configError)){
+    if(!prepareMasterJob(data,configError)){
         if(!configError.isEmpty()){
             log(configError);
             QMessageBox::warning(this,"Project configuration",configError);
         }
         return;
     }
-    const QString jobRole=exportMasterMd?QString(createMasterMdCommand):QString("AgentMaster");
-    queueProjectJob(jobRole,data);
+    queueProjectJob("AgentMaster",data);
 }
 
-bool ProjectPanel::prepareMasterJob(QJsonObject &data,bool exportMasterMd,QString &configError){
+bool ProjectPanel::prepareMasterJob(QJsonObject &data,QString &configError){
     if(!taskConfiguration(data,configError))return false;
     const auto master=data.value("profiles").toObject().value("AgentMaster").toObject();
     const QString masterProvider=master.value("provider").toString();
-    if(!exportMasterMd && (masterProvider=="OpenAI" || masterProvider=="DeepSeek") && master.value("model").toString().trimmed().isEmpty()){
+    if((masterProvider=="OpenAI" || masterProvider=="DeepSeek") && master.value("model").toString().trimmed().isEmpty()){
         configError="Select a "+masterProvider+" model on the AgentMaster tab before submitting the task.";
         return false;
     }
@@ -103,7 +93,6 @@ bool ProjectPanel::prepareMasterJob(QJsonObject &data,bool exportMasterMd,QStrin
         return false;
     }
     data["projectDocumentIndex"]=QJsonArray::fromStringList(indexedDocuments);
-    if(exportMasterMd)data["exportMasterMd"]=true;
     return true;
 }
 
@@ -236,7 +225,7 @@ void ProjectPanel::pump(){
         }
         const auto jobSnapshot=QJsonDocument::fromJson(text.toUtf8()).object();
         const QString phase=jobSnapshot.value("phase").toString();
-        if(!jobSnapshot.value("exportMasterMd").toBool() && resetProjectLog && !resetProjectLog()){
+        if(resetProjectLog && !resetProjectLog()){
             sql("UPDATE jobs SET state=? WHERE id=?",{phase=="start"?"fallito":"interrotto",id});
             saveApiTaskResult(id);
             if(updateTaskTimer)updateTaskTimer(id,false);
@@ -250,7 +239,7 @@ void ProjectPanel::pump(){
         worker->coordinator=this;
         worker->db=db;
         worker->taskId=id;
-        worker->current=jobSnapshot.value("exportMasterMd").toBool()?QString("AgentMaster"):role;
+        worker->current=role;
         worker->snapshot=jobSnapshot;
         if(role=="AgentWiki"){
             if(!workflowProgress.contains("wiki"))beginWorkflowProgress("wiki","Wiki","Starting Wiki update");

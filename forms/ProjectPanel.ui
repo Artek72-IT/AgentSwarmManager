@@ -657,16 +657,6 @@
                 </widget>
                </item>
                <item>
-                <widget class="QPushButton" name="exportMaster">
-                 <property name="toolTip">
-                  <string>Save the first AgentMaster prompt to master.md in the project folder.</string>
-                 </property>
-                 <property name="text">
-                  <string>Create_Master_md</string>
-                 </property>
-                </widget>
-               </item>
-               <item>
                 <widget class="QPushButton" name="readDocuments">
                  <property name="toolTip">
                   <string>Index files in ProjectDocuments for the next task.</string>
