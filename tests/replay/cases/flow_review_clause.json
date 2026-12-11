@@ -1,5 +1,5 @@
 {
-  "title": "Flow mode, stage T3: reaching a revisione node stops the task with a clear reason instead of skipping it",
+  "title": "Flow mode, stage T4: a review clause on a work node sends its outputs to the Inspector after the deterministic clauses; an answer without a verdict is asked again, a low score goes back to the Master",
   "settings": {
     "flow": true,
     "coder": false,
@@ -37,26 +37,11 @@
                 "min": 40,
                 "max": 600
               }
-            }
-          ]
-        },
-        {
-          "id": "controlla",
-          "type": "revisione",
-          "title": "Controllo",
-          "after": [
-            "nota"
-          ],
-          "files": [
-            "nota.md"
-          ],
-          "criteria": "Tre frasi chiare.",
-          "reviewer": "AgentInspector",
-          "done": [
+            },
             {
               "review": {
-                "criteria": "Chiarezza",
-                "min_score": 70
+                "criteria": "Cita la custode del faro.",
+                "min_score": 80
               }
             }
           ]
@@ -66,7 +51,7 @@
           "type": "fine",
           "title": "Nota consegnata",
           "after": [
-            "controlla"
+            "nota"
           ],
           "done": [
             {
@@ -105,20 +90,81 @@
           }
         }
       ]
+    },
+    {
+      "actor": "AgentInspector",
+      "content": "La nota mi sembra buona."
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 60,
+            "violation": false,
+            "reason": "Manca il riferimento alla custode."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Your last answer was not accepted: no review_source call."
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento. La custode è Elena."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "node_done failed | Node nota is not done: review 60/100 (minimum 80): Manca il riferimento alla custode.",
+        "Passed: nota.md has",
+        "Failed checks for this node: 1 of 3"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md con la custode."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 90,
+            "violation": false,
+            "reason": "Completa."
+          }
+        }
+      ]
     }
   ],
   "expect": {
-    "state": "blocked",
+    "state": "completed",
     "events": [
-      "node.closed"
-    ],
-    "absent_events": [
+      "call.retry",
+      "review.revision_requested",
+      "review.approved",
       "flow.completed"
     ],
     "event_details": [
       {
-        "type": "task.blocked",
-        "contains": "revisione node"
+        "type": "node.closed",
+        "contains": "review 90/100 (minimum 80)"
       }
     ]
   }

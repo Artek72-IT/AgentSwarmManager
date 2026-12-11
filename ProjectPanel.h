@@ -187,6 +187,15 @@ private:
     void flowAdvance(const QString &actor,const QString &id,const QString &context,const QString &opening);
     void flowNodeDone(const QString &actor,const QString &id,const QJsonObject &args,const QString &payload);
     bool flowSaveNode(const QString &node);
+    QString flowResolveFile(const QString &name) const;
+    void flowEvaluate(const QString &actor,const QString &id,const QString &context,const QString &summary);
+    void flowRequestReview(const QString &actor,const QString &id,const QString &context,const QString &summary,
+                           const QStringList &passed);
+    void flowReviewed(const QString &actor,const QString &id,int score,bool violation,const QString &reason);
+    void flowNodeFailed(const QString &actor,const QString &id,const QString &context,const QStringList &failures,
+                        const QStringList &passed);
+    void flowCloseNode(const QString &actor,const QString &id,const QString &context,const QString &summary,
+                       const QStringList &passed);
     QStringList flowCheckClauses(const QJsonObject &node,const QString &summary,QStringList &passed) const;
     // Set by the last taskFile write: it replaced a file this task had created under the same name.
     bool lastTaskFileReplaced=false;

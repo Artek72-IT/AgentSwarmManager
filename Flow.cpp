@@ -14,6 +14,8 @@ constexpr int maxFlowAttempts=3;    // flows refused in a row before the task is
 constexpr qsizetype maxListedFiles=200;
 constexpr qint64 maxCheckedBytes=16*1024*1024;
 constexpr int maxSummary=400;
+constexpr qsizetype maxReviewChars=80000;      // file text sent to the Inspector for one flow review
+constexpr qsizetype maxReviewFileChars=24000;
 
 QString shortened(const QString &text,qsizetype length){
     return text.size()>length?text.left(length-1)+QChar(0x2026):text;
@@ -331,37 +333,28 @@ void ProjectPanel::flowAdvance(const QString &actor,const QString &id,const QStr
             timeline("node.closed","Manager",id,{{"node",nodeId},{"group",true}});
             continue;
         }
-        if(type=="revisione"){
-            blockTask("Manager",id,"Flow node "+nodeId+" is a revisione node: review nodes are not run yet (stage T4 of the flow).");
+        if(type=="revisione" && node.value("reviewer")=="utente"){
+            blockTask("Manager",id,"Flow node "+nodeId+" is reviewed by the user: user reviews come with the web view (stage T6 of the flow).");
             return;
         }
         bool exactAnswer=false;
         for(const auto &entry:node.value("done").toArray()){
             const QString name=clauseName(entry.toObject());
-            if(!FlowSpec::deterministicClause(name)){
-                blockTask("Manager",id,"Flow node "+nodeId+" uses the clause "+name+", which is not run yet (stages T4 and T6 of the flow).");
+            if(name=="approval"){
+                blockTask("Manager",id,"Flow node "+nodeId+" asks for the user's approval: approvals come with the web view (stage T6 of the flow).");
                 return;
             }
             exactAnswer=exactAnswer || name=="summary_equals";
         }
-        if(type=="fine" && !exactAnswer){
-            QStringList passed;
-            const QStringList failures=flowCheckClauses(node,{},passed);
-            if(!failures.isEmpty()){
-                state["state"]="blocked";
-                state["attempts"]=state.value("attempts").toInt()+1;
-                store(nodeId,state);
-                timeline("node.check_failed","Manager",id,{{"node",nodeId},{"attempt",state.value("attempts").toInt()},
-                    {"failures",failures.join("; ")}});
-                timeline("node.blocked","Manager",id,{{"node",nodeId}});
-                blockTask("Manager",id,"The fine node of the flow did not pass | "+failures.join("; "));
-                return;
-            }
-            state["state"]="closed";
-            state["attempts"]=state.value("attempts").toInt()+1;
+        if(type=="revisione" || (type=="fine" && !exactAnswer)){
+            // The Manager evaluates these nodes itself: clauses first, then the Inspector where a review is asked.
+            state["state"]="in_corso";
             store(nodeId,state);
-            timeline("node.closed","Manager",id,{{"node",nodeId},{"checks",passed.join("; ")}});
-            complete("Flow completed: "+run.value("title").toString()+". End clauses: "+passed.join("; ")+".");
+            run["current"]=nodeId;
+            snapshot["flowRun"]=run;
+            timeline("node.started","Manager",id,{{"node",nodeId},{"attempt",state.value("attempts").toInt()+1},
+                {"executor",type=="revisione"?QString("AgentInspector"):QString("Manager")}});
+            flowEvaluate({},{},{},{});
             return;
         }
         // A work node, or the fine node that needs the exact final answer: the Master works on it.
@@ -466,7 +459,7 @@ QStringList ProjectPanel::flowCheckClauses(const QJsonObject &node,const QString
         }else if(name=="summary_equals"){
             if(summary==value.toString())passed.append("summary is \""+summary+"\"");
             else failures.append("the summary is \""+shortened(summary,80)+"\", required exactly \""+value.toString()+"\"");
-        }else failures.append("the clause "+name+" is not checked by the Manager");
+        }else if(name!="review" && name!="approval")failures.append("the clause "+name+" is not checked by the Manager");
     }
     return failures;
 }
@@ -511,7 +504,17 @@ QString ProjectPanel::flowNodeContext(const QHash<QString,QString> &commands) co
     if(type=="fine")text+="This is the fine node: every other node is closed. Check the final result and call "+
         operation("node_done")+" with the final answer, in the exact format the clauses require, as the summary.\n";
     else text+="Goal: "+node.value("goal").toString()+"\n";
+    if(node.contains("parent")){
+        const QString parent=node.value("parent").toString();
+        int count=0;
+        for(const QString &id:order)if(nodes.value(id).toObject().value("parent")==parent)++count;
+        text+=QString("Repetition %1 of %2 in %3 (item: %4).\n").arg(current.section('.',-1)).arg(count)
+            .arg(parent,node.value("item").toVariant().toString());
+    }
     if(node.contains("notes"))text+="Notes: "+node.value("notes").toString()+"\n";
+    const QString feedback=states.value(current).toObject().value("feedback").toString();
+    if(!feedback.isEmpty())text+="This node was reopened. "+feedback+"\nCorrect the outputs accordingly, then call "+
+        operation("node_done")+".\n";
     const QStringList inputs=stringList(node.value("inputs")),outputs=stringList(node.value("outputs"));
     if(!inputs.isEmpty())text+="Inputs: "+inputs.join(", ")+"\n";
     if(!outputs.isEmpty())text+="Outputs to write in this task: "+outputs.join(", ")+"\n";
@@ -536,78 +539,246 @@ QString ProjectPanel::flowNodeContext(const QHash<QString,QString> &commands) co
 
 void ProjectPanel::flowNodeDone(const QString &actor,const QString &id,const QJsonObject &args,const QString &payload){
     const QString context=payload.section("\n[Manager result]",0,0);
-    const auto reply=[&](const QString &text){
+    const QString current=snapshot.value("flowRun").toObject().value("current").toString();
+    const QString summary=args.value("summary").toString().trimmed();
+    QString problem;
+    if(current.isEmpty())problem="No flow node is open.";
+    else if(summary.isEmpty() || summary.size()>maxSummary)problem=QString("Give a summary of the node in 1-%1 characters.").arg(maxSummary);
+    if(!problem.isEmpty()){
         timeline("tool.finished",actor,id,{{"action","node_done"},{"ok",false}});
-        dispatch(actor,context+"\n[Manager result] node_done failed | "+text);
-    };
+        dispatch(actor,context+"\n[Manager result] node_done failed | "+problem);
+        return;
+    }
+    flowEvaluate(actor,id,context,summary);
+}
+
+QString ProjectPanel::flowResolveFile(const QString &name) const{
+    const auto owned=snapshot.value("ownedTaskFiles").toObject();
+    const QString key=name.toCaseFolded();
+    QString actual=snapshot.value("taskFileNames").toObject().value(key).toString();
+    if(actual.isEmpty() || !owned.contains(actual.toCaseFolded()))actual=owned.value(key).toString();
+    return actual;
+}
+
+// One evaluation of the current node, which counts as one attempt: the deterministic clauses, then the Inspector when
+// the node asks for a review. `actor` is the Master when it called node_done, empty when the Manager evaluates alone.
+void ProjectPanel::flowEvaluate(const QString &actor,const QString &id,const QString &context,const QString &summary){
     auto run=snapshot.value("flowRun").toObject();
     auto states=run.value("states").toObject();
     const QString current=run.value("current").toString();
     const auto node=run.value("nodes").toObject().value(current).toObject();
-    if(node.isEmpty()){reply("No flow node is open.");return;}
-    const QString summary=args.value("summary").toString().trimmed();
-    if(summary.isEmpty() || summary.size()>maxSummary){
-        reply(QString("Give a summary of the node in 1-%1 characters.").arg(maxSummary));return;
-    }
     auto state=states.value(current).toObject();
-    const int attempts=state.value("attempts").toInt()+1;
-    state["attempts"]=attempts;
+    state["attempts"]=state.value("attempts").toInt()+1;
+    states[current]=state;
+    run["states"]=states;
+    snapshot["flowRun"]=run;
+    if(!flowSaveNode(current))log("Could not save the state of flow node "+current);
     QStringList passed;
     const QStringList failures=flowCheckClauses(node,summary,passed);
-    const auto store=[&]{
-        states[current]=state;
-        run["states"]=states;
-        snapshot["flowRun"]=run;
-        if(!flowSaveNode(current))log("Could not save the state of flow node "+current);
-    };
-    const QString executor=node.value("executor").toString("AgentMaster");
-    if(!failures.isEmpty()){
-        const int limit=node.value("max_attempts").toInt(3);
-        timeline("node.check_failed",actor,id,{{"node",current},{"attempt",attempts},{"executor",executor},
-            {"failures",failures.join("; ")}});
-        if(attempts>=limit){
-            state["state"]="blocked";
-            store();
-            timeline("node.blocked",actor,id,{{"node",current},{"attempt",attempts}});
-            blockTask(actor,id,QString("Flow node %1 failed its end clauses %2 times | ").arg(current).arg(attempts)+failures.join("; "));
-            return;
-        }
-        store();
-        reply("Node "+current+" is not done: "+failures.join("; ")+"."+
-              (passed.isEmpty()?QString():" Passed: "+passed.join("; ")+".")+
-              QString(" Failed checks for this node: %1 of %2. Correct the outputs and call node_done again.").arg(attempts).arg(limit));
+    if(!failures.isEmpty()){flowNodeFailed(actor,id,context,failures,passed);return;}
+    bool review=node.value("type")=="revisione";
+    for(const auto &entry:node.value("done").toArray())review=review || clauseName(entry.toObject())=="review";
+    if(review){flowRequestReview(actor,id,context,summary,passed);return;}
+    flowCloseNode(actor,id,context,summary,passed);
+}
+
+void ProjectPanel::flowRequestReview(const QString &actor,const QString &id,const QString &context,const QString &summary,
+                                     const QStringList &passed){
+    const auto run=snapshot.value("flowRun").toObject();
+    const QString current=run.value("current").toString();
+    const auto node=run.value("nodes").toObject().value(current).toObject();
+    if(!snapshot.value("inspectorEnabled").toBool(true)){
+        blockTask(actor.isEmpty()?QString("Manager"):actor,id,"Flow node "+current+" needs a review by AgentInspector, which is disabled in this project.");
         return;
     }
+    const bool reviewNode=node.value("type")=="revisione";
+    QStringList criteria;
+    if(reviewNode)criteria.append(node.value("criteria").toString());
+    int minimum=-1;
+    for(const auto &entry:node.value("done").toArray()){
+        const auto clause=entry.toObject();
+        if(clauseName(clause)!="review")continue;
+        const auto rule=clause.value("review").toObject();
+        if(!criteria.contains(rule.value("criteria").toString()))criteria.append(rule.value("criteria").toString());
+        if(rule.contains("min_score"))minimum=qMax(minimum,rule.value("min_score").toInt());
+    }
+    // Without a min_score the project's approval rule applies: strictly above the review threshold.
+    if(minimum<0)minimum=snapshot.value("reviewThreshold").toInt(70)+1;
+    const QStringList files=stringList(node.value(reviewNode?"files":"outputs"));
+    QString documents;
+    qsizetype room=maxReviewChars;
+    for(const QString &name:files){
+        QString actual=flowResolveFile(name);
+        if(actual.isEmpty())actual=name;
+        QFile file(QDir(taskDirectory()).filePath(actual));
+        QString content;
+        if(file.size()<=maxCheckedBytes && file.open(QIODevice::ReadOnly))content=QString::fromUtf8(file.readAll());
+        else content="[The Manager could not read this file.]";
+        const qsizetype share=qMin(room,maxReviewFileChars);
+        if(content.size()>share)content=content.left(share)+QString("\n[File shortened: %1 more characters not shown.]").arg(content.size()-share);
+        room=qMax<qsizetype>(0,room-content.size());
+        documents+="\n\n### "+actual+"\n````\n"+content+"\n````";
+    }
+    snapshot["flowReview"]=QJsonObject{{"node",current},{"actor",actor},{"id",id},{"context",context},{"summary",summary},
+        {"passed",QJsonArray::fromStringList(passed)},{"minimum",minimum}};
+    snapshot.remove("flowReviewRetry");
+    approvedRevision.clear();
+    reviewRun=id.isEmpty()?"flow-"+current:id;
+    reviewAuthor=actor.isEmpty()?QString("Manager"):actor;
+    reviewSource.clear();
+    reviewGuide.clear();
+    snapshot["reviewLanguage"]="flow";
+    timeline("review.requested",reviewAuthor,id,{{"node",current},{"files",files.join(", ")},{"recipient","AgentInspector"}});
+    dispatch("AgentInspector","Flow review | node "+current+": "+node.value("title").toString()+
+        "\nProject goal: "+run.value("goal").toString()+
+        "\nCriteria: "+criteria.join(" | ")+
+        QString("\nThe review passes with no violation and a score of at least %1.").arg(minimum)+
+        "\nScore from 0 to 100 how well the files meet the criteria. Set violation=true only for a concrete failure of a "
+        "criterion, and say in reason what to correct and in which file. Submit the verdict with review_source."+documents);
+}
+
+void ProjectPanel::flowReviewed(const QString &actor,const QString &id,int score,bool violation,const QString &reason){
+    const auto review=snapshot.take("flowReview").toObject();
+    snapshot.remove("reviewLanguage");
+    snapshot.remove("flowReviewRetry");
+    reviewRun.clear();
+    reviewSource.clear();
+    reviewAuthor.clear();
+    const int minimum=review.value("minimum").toInt();
+    const bool accepted=!violation && score>=minimum;
+    const QString node=review.value("node").toString();
+    saveActionResult(actor,id,QString("[Manager result] review_source\nVerdict recorded: %1.").arg(accepted?"passed":"not passed"));
+    timeline(accepted?"review.approved":"review.revision_requested",actor,id,
+             {{"node",node},{"score",score},{"min_score",minimum},{"violation",violation},{"reason",shortened(reason,1000)}});
+    QStringList passed=stringList(review.value("passed"));
+    const QString verdict=QString("review %1/100 (minimum %2)%3: %4").arg(score).arg(minimum)
+        .arg(violation?", violation":"",shortened(reason.simplified(),600));
+    const QString author=review.value("actor").toString();
+    const QString run=review.value("id").toString(),context=review.value("context").toString();
+    if(!accepted){flowNodeFailed(author,run,context,{verdict},passed);return;}
+    passed.append(verdict);
+    const bool reviewNode=snapshot.value("flowRun").toObject().value("nodes").toObject().value(node).toObject().value("type")=="revisione";
+    flowCloseNode(author,run,context,reviewNode?shortened("Review passed, "+verdict,maxSummary):review.value("summary").toString(),passed);
+}
+
+void ProjectPanel::flowNodeFailed(const QString &actor,const QString &id,const QString &context,const QStringList &failures,
+                                  const QStringList &passed){
+    auto run=snapshot.value("flowRun").toObject();
+    auto states=run.value("states").toObject();
+    const auto nodes=run.value("nodes").toObject();
+    const QStringList order=stringList(run.value("order"));
+    const QString current=run.value("current").toString();
+    const auto node=nodes.value(current).toObject();
+    auto state=states.value(current).toObject();
+    const int attempts=state.value("attempts").toInt(),limit=node.value("max_attempts").toInt(3);
+    const QString who=actor.isEmpty()?QString("Manager"):actor;
+    const auto store=[&](const QString &key,const QJsonObject &value){
+        states[key]=value;
+        run["states"]=states;
+        snapshot["flowRun"]=run;
+        if(!flowSaveNode(key))log("Could not save the state of flow node "+key);
+    };
+    const auto block=[&](const QString &reason){
+        state["state"]="blocked";
+        store(current,state);
+        timeline("node.blocked",who,id,{{"node",current},{"attempt",attempts}});
+        blockTask(who,id,reason);
+    };
+    timeline("node.check_failed",who,id,{{"node",current},{"attempt",attempts},
+        {"executor",node.value("executor").toString(node.value("type")=="revisione"?"AgentInspector":"Manager")},
+        {"failures",failures.join("; ")}});
+    if(node.value("type")=="revisione"){
+        const QString target=node.value("on_fail").toString();
+        if(target.isEmpty()){block("Flow review "+current+" did not pass and has no on_fail node to redo | "+failures.join("; "));return;}
+        if(attempts>=limit){block(QString("Flow review %1 did not pass %2 times | ").arg(current).arg(attempts)+failures.join("; "));return;}
+        // Redo the on_fail node (all its repetitions for a per_ogni) and every closed node that depends on it.
+        const QString feedback=shortened("Review "+current+" did not pass: "+failures.join("; "),900);
+        QSet<QString> reopened;
+        QStringList listed;
+        for(const QString &nodeId:order){
+            if(nodeId==current)break;
+            const auto candidate=nodes.value(nodeId).toObject();
+            const bool own=nodeId==target || candidate.value("parent")==target;
+            bool dependent=false;
+            for(const QString &before:stringList(candidate.value("after")))dependent=dependent || reopened.contains(before);
+            if(!own && !dependent)continue;
+            reopened.insert(nodeId);
+            auto entry=states.value(nodeId).toObject();
+            if(entry.value("state")!="closed")continue;
+            entry["state"]="pending";
+            if(candidate.value("type")!="per_ogni")entry["feedback"]=feedback;
+            // Going back counts as an attempt of the node that is redone.
+            if(own && candidate.value("type")!="per_ogni"){
+                const int redo=entry.value("attempts").toInt()+1;
+                entry["attempts"]=redo;
+                if(redo>=candidate.value("max_attempts").toInt(3)){
+                    block(QString("Flow review %1 sent %2 back, which has used its %3 attempts | ").arg(current,nodeId)
+                        .arg(candidate.value("max_attempts").toInt(3))+failures.join("; "));
+                    return;
+                }
+            }
+            store(nodeId,entry);
+            listed.append(nodeId);
+        }
+        state["state"]="pending";
+        store(current,state);
+        run["current"]=QString();
+        snapshot["flowRun"]=run;
+        timeline("node.reopened",who,id,{{"node",target},{"by",current},{"nodes",listed.join(", ")}});
+        flowAdvance(who,id,{},"review\nThe review of node "+current+" did not pass: "+failures.join("; ")+
+            "\nReopened: "+listed.join(", ")+".");
+        return;
+    }
+    if(actor.isEmpty()){block("Flow node "+current+" did not pass | "+failures.join("; "));return;}
+    if(attempts>=limit){block(QString("Flow node %1 failed its end clauses %2 times | ").arg(current).arg(attempts)+failures.join("; "));return;}
+    store(current,state);
+    timeline("tool.finished",actor,id,{{"action","node_done"},{"ok",false}});
+    dispatch(actor,context+"\n[Manager result] node_done failed | Node "+current+" is not done: "+failures.join("; ")+"."+
+        (passed.isEmpty()?QString():" Passed: "+passed.join("; ")+".")+
+        QString(" Failed checks for this node: %1 of %2. Correct the outputs and call node_done again.").arg(attempts).arg(limit));
+}
+
+void ProjectPanel::flowCloseNode(const QString &actor,const QString &id,const QString &context,const QString &summary,
+                                 const QStringList &passed){
+    auto run=snapshot.value("flowRun").toObject();
+    auto states=run.value("states").toObject();
+    const QString current=run.value("current").toString();
+    const auto node=run.value("nodes").toObject().value(current).toObject();
+    const QString type=node.value("type").toString();
     QStringList written;
-    const auto owned=snapshot.value("ownedTaskFiles").toObject();
-    const auto requested=snapshot.value("taskFileNames").toObject();
     for(const QString &output:stringList(node.value("outputs"))){
-        const QString key=output.toCaseFolded();
-        QString actual=requested.value(key).toString();
-        if(actual.isEmpty() || !owned.contains(actual.toCaseFolded()))actual=owned.value(key).toString();
+        const QString actual=flowResolveFile(output);
         if(!actual.isEmpty())written.append(actual);
     }
+    auto state=states.value(current).toObject();
     state["state"]="closed";
     state["summary"]=summary;
     state["written"]=QJsonArray::fromStringList(written);
-    store();
-    timeline("node.closed",actor,id,{{"node",current},{"attempt",attempts},{"executor",executor},{"checks",passed.join("; ")}});
-    timeline("tool.finished",actor,id,{{"action","node_done"},{"ok",true}});
+    state.remove("feedback");
+    states[current]=state;
+    run["states"]=states;
+    run["current"]=QString();
+    const QString who=actor.isEmpty()?QString("Manager"):actor;
+    const QString executor=node.value("executor").toString(type=="revisione"?"AgentInspector":type=="fine"&&actor.isEmpty()?"Manager":"AgentMaster");
+    timeline("node.closed",who,id,{{"node",current},{"attempt",state.value("attempts").toInt()},{"executor",executor},
+        {"checks",passed.join("; ")}});
+    if(actor=="AgentMaster" && !id.isEmpty()){
+        timeline("tool.finished",actor,id,{{"action","node_done"},{"ok",true}});
+        // The next node's history starts here: this result is the first thing the Master sees in it.
+        run["activeSince"]=actionStep(actor,id);
+    }
+    if(type=="fine")
+        run["finalAnswer"]=actor.isEmpty()?"Flow completed: "+run.value("title").toString()+". End clauses: "+passed.join("; ")+".":summary;
+    snapshot["flowRun"]=run;
+    if(!flowSaveNode(current))log("Could not save the state of flow node "+current);
     QStringList evidence;
     for(const QString &file:written)evidence.append("TaskFiles/"+file);
     QString failure;
-    if(!recordProjectProgress("Manager","execution",shortened("Nodo "+current+" del flusso chiuso: "+node.value("title").toString()+
-                                  ". Esito: "+summary,1200),shortened(evidence.join("; "),400),{},{},failure))
+    if(type!="fine" &&
+       !recordProjectProgress("Manager","execution",shortened("Nodo "+current+" del flusso chiuso: "+node.value("title").toString()+
+                              ". Esito: "+summary,1200),shortened(evidence.join("; "),400),{},{},failure))
         log("Could not record the flow node in project progress | "+failure);
-    run["current"]=QString();
-    // The next node's history starts here: this result is the first thing the Master sees in it.
-    run["activeSince"]=actionStep(actor,id);
-    snapshot["flowRun"]=run;
-    if(node.value("type")=="fine"){
-        run["finalAnswer"]=summary;
-        snapshot["flowRun"]=run;
-        flowAdvance(actor,id,context,{});
-        return;
-    }
-    flowAdvance(actor,id,context,"node_done\nNode "+current+" closed. Manager checks passed: "+passed.join("; ")+".");
+    if(type=="fine"){flowAdvance(who,id,context,{});return;}
+    flowAdvance(who,id,context,(actor=="AgentMaster"?QString("node_done\n"):QString("review\n"))+
+        "Node "+current+" closed. Manager checks passed: "+passed.join("; ")+".");
 }

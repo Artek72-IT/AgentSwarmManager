@@ -1,0 +1,308 @@
+{
+  "title": "Flow mode, stage T4: per_ogni chapters run in sequence; a negative review reopens them through on_fail, the corrected chapters pass the second review",
+  "settings": {
+    "flow": true,
+    "coder": false,
+    "inspector": true,
+    "master_limit": 3,
+    "review_limit": 2
+  },
+  "markdown": "Scrivi due capitoli brevi e falli controllare.",
+  "responses": [
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Due capitoli",
+              "goal": "Due capitoli coerenti con una scheda.",
+              "revision": 1,
+              "nodes": [
+                {
+                  "id": "scheda",
+                  "type": "lavoro",
+                  "title": "Scheda della storia",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi scheda.md: protagonista, luogo, conflitto e piano del capitolo.",
+                  "outputs": [
+                    "scheda.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "scheda.md",
+                        "min": 100,
+                        "max": 600
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "capitoli",
+                  "type": "per_ogni",
+                  "title": "Capitoli",
+                  "after": [
+                    "scheda"
+                  ],
+                  "items": {
+                    "from": 1,
+                    "to": 2
+                  },
+                  "sequential": true,
+                  "node": {
+                    "type": "lavoro",
+                    "title": "Capitolo {n}",
+                    "executor": "AgentMaster",
+                    "goal": "Scrivi capitolo_{n:02}.md seguendo la scheda.",
+                    "inputs": [
+                      "scheda.md"
+                    ],
+                    "outputs": [
+                      "capitolo_{n:02}.md"
+                    ],
+                    "done": [
+                      {
+                        "chars": {
+                          "file": "capitolo_{n:02}.md",
+                          "min": 200,
+                          "max": 800,
+                          "exclude_title": true
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "coerenza",
+                  "type": "revisione",
+                  "title": "Coerenza",
+                  "after": [
+                    "capitoli"
+                  ],
+                  "files": [
+                    "scheda.md",
+                    "capitolo_01.md",
+                    "capitolo_02.md"
+                  ],
+                  "criteria": "Nomi e fatti coerenti con la scheda.",
+                  "reviewer": "AgentInspector",
+                  "on_fail": "capitoli",
+                  "done": [
+                    {
+                      "review": {
+                        "criteria": "Coerenza",
+                        "min_score": 70
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Capitoli consegnati",
+                  "after": [
+                    "coerenza"
+                  ],
+                  "done": [
+                    {
+                      "count": {
+                        "glob": "capitolo_*.md",
+                        "equals": 2
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "scheda.md",
+            "text": "Protagonista: Elena, custode del faro di Capo Bianco. Luogo: un promontorio battuto dal vento. Conflitto: una nave in difficoltà nella notte di tempesta. Capitolo 1: la tempesta e la scelta di Elena."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Scheda pronta."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "# Capitolo 1 — La tempesta\n\nIl vento piegava l'erba del promontorio quando Elena salì i gradini del faro, contandoli come ogni sera. Dal mare arrivava un rombo sordo, e tra le onde una luce rossa si accendeva e si spegneva. Elena capì che la nave cercava la costa sbagliata: accese la lanterna grande e la fece ruotare verso nord, dove l'acqua era profonda e il porto vicino."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Current node: capitoli.1 | Capitolo 1",
+        "Repetition 1 of 2 in capitoli (item: 1)",
+        "capitolo_01.md has 200-800 characters"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Capitolo 1: Elena guida la nave."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_02.md",
+            "text": "# Capitolo 2 — Il mattino\n\nAl mattino il mare era liscio come una lastra. Anna tornò sul promontorio e vide la nave ormeggiata nel porto, con le vele strappate ma lo scafo intero. I marinai la salutarono dal molo, e il capitano salì fino al faro per ringraziarla. Lei gli mostrò la lanterna, ancora calda, e gli raccontò dei gradini contati ogni sera."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Current node: capitoli.2 | Capitolo 2",
+        "Repetition 2 of 2 in capitoli (item: 2)",
+        "- capitoli.1 (Capitolo 1): Capitolo 1: Elena guida la nave."
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Capitolo 2: il mattino dopo."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 40,
+            "violation": false,
+            "reason": "capitolo_02.md: Elena è chiamata Anna, in contrasto con la scheda."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Flow review | node coerenza",
+        "### scheda.md",
+        "### capitolo_01.md",
+        "### capitolo_02.md",
+        "at least 70"
+      ],
+      "reject_prompt": [
+        "You review source code"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Capitolo 1 invariato."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "The review of node coerenza did not pass: review 40/100 (minimum 70)",
+        "Reopened: capitoli.1, capitoli.2, capitoli",
+        "Current node: capitoli.1",
+        "This node was reopened. Review coerenza did not pass",
+        "Elena è chiamata Anna"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_02.md",
+            "text": "# Capitolo 2 — Il mattino\n\nAl mattino il mare era liscio come una lastra. Elena tornò sul promontorio e vide la nave ormeggiata nel porto, con le vele strappate ma lo scafo intero. I marinai la salutarono dal molo, e il capitano salì fino al faro per ringraziarla. Lei gli mostrò la lanterna, ancora calda, e gli raccontò dei gradini contati ogni sera."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "Capitolo 2 corretto: Elena."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentInspector",
+      "calls": [
+        {
+          "op": "review_source",
+          "args": {
+            "score": 85,
+            "violation": false,
+            "reason": "Coerente con la scheda."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "review.revision_requested",
+      "node.reopened",
+      "review.approved",
+      "flow.completed"
+    ],
+    "event_details": [
+      {
+        "type": "node.closed",
+        "contains": "\"node\":\"coerenza\""
+      },
+      {
+        "type": "node.reopened",
+        "contains": "\"by\":\"coerenza\""
+      }
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/capitolo_02.md",
+        "contains": [
+          "Elena tornò"
+        ]
+      }
+    ]
+  }
+}

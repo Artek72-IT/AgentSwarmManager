@@ -212,7 +212,7 @@ in_attesa ──(dipendenze chiuse)──> pronto ──> in_corso ──> verif
 
 ### 8.3 Eventi
 
-`flow.created`, `flow.invalid`, `flow.approved`, `flow.revised`, `node.started`, `node.check_failed`, `node.closed`, `node.blocked`, `node.waiting_user`, `flow.completed`. Ogni evento di nodo porta `node`, `attempt`, `executor` e i token spesi.
+`flow.created`, `flow.invalid`, `flow.approved`, `flow.revised`, `node.started`, `node.check_failed`, `node.closed`, `node.blocked`, `node.reopened` (da un `on_fail`), `node.waiting_user`, `flow.completed`. Ogni evento di nodo porta `node`, `attempt`, `executor` e i token spesi.
 
 ## 9. Pagina Web
 
@@ -325,15 +325,18 @@ Ogni tappa termina con la suite di replay verde e un commit; le run reali solo d
 | T1 ✓ | Schema, espansione di `per_ogni`, validatore V1–V10, R1–R3 | `FlowSpecTest`: 37 casi, flussi validi e almeno uno per ogni errore |
 | T2 ✓ | FlowChartAgent al posto di ToolAgent: prompt, profilo, migrazione, generazione e ripetizione in caso di flusso non valido | Replay con flusso scritto a mano come risposta del modello: 5 casi `flow_*` |
 | T3 ✓ | Esecuzione di `lavoro` e `fine`, clausole deterministiche, `node_done`, contesto per nodo, stato nel database | Replay del romanzo in miniatura (3 nodi): `flow_novel_mini` e altri 7 casi `flow_*` |
-| T4 | `per_ogni`, `revisione` con Inspector, `on_fail`, ritentativi | Replay con una clausola fallita e una revisione negativa |
+| T4 ✓ | `per_ogni`, `revisione` con Inspector, `on_fail`, ritentativi | Replay con una clausola fallita e una revisione negativa: `flow_per_ogni_review`, `flow_review_clause`, `flow_review_blocked` |
 | T5 | Revisione del flusso, ripresa tra task diversi, output del flusso con nome canonico | Replay su due task consecutivi |
 | T6 | Vista Flusso nella dashboard e API | Prova nel browser integrato con un flusso di replay |
 | T7 | Rimozione della modalità Step e del codice ToolAgent rimasto; manuale | Suite completa |
 | T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token |
 
-Stato provvisorio dopo T3:
+Stato provvisorio dopo T4:
 - il flusso, creato o già presente, parte subito: l'approvazione dell'utente (D5) e la sua opzione arrivano con T6, insieme alla vista;
-- un nodo `revisione`, o una clausola `review` o `approval`, ferma il task con il motivo (T4 e T6);
+- una revisione con `reviewer: utente` e la clausola `approval` fermano il task con il motivo (T6);
+- l'Inspector riceve al massimo 80.000 caratteri di file per revisione, 24.000 per file; il resto viene tagliato con un avviso;
+- una revisione passa con punteggio pari o superiore a `min_score` e nessuna violazione; senza `min_score` vale la soglia del progetto (strettamente superiore), come per i tool;
+- dopo un `on_fail` le uscite già scritte nel task soddisfano subito le clausole deterministiche: è la nuova revisione a decidere;
 - un nodo con esecutore AgentCoder o AgentWorker è aperto al Master, che lo delega e lo chiude con `node_done`;
 - gli output di un nodo devono essere scritti nel task corrente: un file con lo stesso nome lasciato da un task precedente non conta, e il nuovo file prende un nome numerato (il nome canonico arriva con T5). Per la stessa ragione `count` conta anche le copie numerate;
 - il nodo `fine` senza `summary_equals` lo controlla il Manager da solo: se non passa, il task si blocca;

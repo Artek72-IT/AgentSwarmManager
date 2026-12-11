@@ -22,7 +22,7 @@ Un file JSON in `cases/`:
 | Campo | Contenuto |
 |---|---|
 | `title` | Cosa verifica il caso. |
-| `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`, `context_tokens` (token di contesto cloud per agente, per esempio `{"AgentMaster": 49152}`), `step_mode`. Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master, modalità Step spenta. |
+| `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`, `context_tokens` (token di contesto cloud per agente, per esempio `{"AgentMaster": 49152}`), `step_mode`, `flow` (modalità Flusso). Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master, modalità Step spenta. |
 | `task_files` | Facoltativo: file da mettere in `TaskFiles` prima del task, come se li avesse lasciati un task precedente (`{"nome.md": "testo"}`). |
 | `project_files` | Facoltativo: altri file del progetto, con percorso relativo alla cartella del progetto (`{"Flusso/flusso.json": {...}}`); un oggetto viene scritto come JSON. |
 | `markdown` | L'incarico inviato al Master. |
@@ -57,3 +57,8 @@ Il caso fallisce se il Manager chiede più risposte di quelle scritte, ne chiede
 | `long_text_context_large.json` | Con `context_tokens` 49152 per il Master, scheda e capitoli restano nella cronologia; la rilettura della scheda rimanda al passo precedente. |
 | `tool_files_python.json` | Lo stesso con Python: i nomi arrivano da `names` su stdin, `py_out.csv` viene salvato e le scritture verso `../`, `C:/` e sottocartelle sono bloccate. |
 | `python_tool_in_job.json` | Un tool Python gira nel Job Object del Manager: ambiente creato, limiti del job visti dal tool (4 processi, 2048 MiB) e processo figlio lasciato in vita chiuso a fine esecuzione. |
+| `flow_*.json` | Modalità Flusso, generati da `make_flow_cases.py` (non modificarli a mano): |
+| `flow_created`, `flow_invalid_then_fixed`, `flow_text_answer`, `flow_refused_three_times` | FlowChartAgent riceve incarico, file ed esecutori; un flusso con errori torna con i codici V e il flusso precedente; una risposta senza `submit_flow` riceve un promemoria; dopo 3 rifiuti il task si blocca senza salvare il flusso. |
+| `flow_existing`, `flow_node_blocked` | Un `Flusso/flusso.json` già valido parte senza FlowChartAgent e il nodo `fine` lo controlla il Manager; un nodo che fallisce le clausole `max_attempts` volte blocca il task. |
+| `flow_novel_mini` | Romanzo in miniatura (scheda, capitolo, fine): contesto per nodo con i riassunti dei nodi chiusi e senza la cronologia precedente, capitolo troppo corto ritentato, risposta finale esatta (`summary_equals`). |
+| `flow_per_ogni_review`, `flow_review_clause`, `flow_review_blocked` | `per_ogni` in sequenza; revisione negativa che riapre i capitoli con `on_fail` e poi passa; clausola `review` su un nodo di lavoro con nuova richiesta di verdetto all'Inspector; revisione negativa senza `on_fail` che blocca il task. |
