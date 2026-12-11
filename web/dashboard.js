@@ -92,14 +92,14 @@ const EVENT_NAMES = {
   'task.delegated':'Delega', 'assignment.failed':'Delega fallita', 'message.routed':'Risultato inoltrato',
   'master.attempt':'Tentativo del Master', 'review.requested':'Revisione richiesta', 'review.approved':'Revisione approvata',
   'review.revision_requested':'Correzioni richieste', 'review.skipped':'Revisione saltata', 'build.started':'Compilazione avviata',
-  'build.finished':'Compilazione conclusa', 'build.revision_requested':'Errori di compilazione al Coder','file.created':'File creato', 'file.replaced':'File sostituito', 'review.syntax_error':'Errore di sintassi Python', 'step.plan_accepted':'Piano accettato', 'step.plan_revised':'Piano rivisto', 'step.completed':'Passo completato', 'step.check_failed':'Controllo del passo non superato', 'step.refused':'Operazione rinviata (modalità Step)', 'review.attempts_exhausted':'Revisioni esaurite, il task continua', 'file.patch_refused':'Modifica rifiutata: file di un task precedente','file.revision_read':'Documento letto',
+  'build.finished':'Compilazione conclusa', 'build.revision_requested':'Errori di compilazione al Coder','file.created':'File creato', 'file.replaced':'File sostituito', 'review.syntax_error':'Errore di sintassi Python', 'step.plan_accepted':'Piano accettato', 'step.plan_revised':'Piano rivisto', 'step.completed':'Passo completato', 'step.check_failed':'Controllo del passo non superato', 'step.refused':'Operazione rinviata (modalità Step)', 'review.attempts_exhausted':'Revisioni esaurite, il task continua', 'file.patch_refused':'Modifica rifiutata: file di un task precedente', 'call.retry':'Chiamata respinta, il Master la corregge','file.revision_read':'Documento letto',
   'task.completion_requested':'Chiusura richiesta dal Master', 'task.cancel_requested':'Annullamento richiesto',
   'task.blocked':'Task bloccato', 'task.finished':'Task terminato', 'manager.request_paused':'In attesa di approvazione',
   'manager.request_continued':'Approvato', 'decision.route':'Scelta di d1-3B', 'decision.prefetch':'Consultazione anticipata',
   'decision.wiki':'Nota Wiki scelta da d1-3B', 'web.started':'Lettura pagina web', 'web.finished':'Pagina web letta',
   'progress.closed':'Avanzamento aggiornato'
 };
-const BAD = new Set(['task.blocked', 'assignment.failed', 'tool.nonzero_exit', 'calls.deferred', 'review.revision_requested', 'build.revision_requested', 'review.syntax_error', 'step.check_failed', 'step.refused', 'review.attempts_exhausted', 'file.patch_refused']);
+const BAD = new Set(['task.blocked', 'assignment.failed', 'tool.nonzero_exit', 'calls.deferred', 'review.revision_requested', 'build.revision_requested', 'review.syntax_error', 'step.check_failed', 'step.refused', 'review.attempts_exhausted', 'file.patch_refused', 'call.retry']);
 const eventGroup = type => type.startsWith('api.') || type.startsWith('decision.') ? 'model'
   : type.startsWith('tool.') || type.startsWith('build.') || type.startsWith('file.') || type.startsWith('web.') ? 'tool'
   : type.startsWith('task.delegated') || type.startsWith('message.') || type.startsWith('review.') || type === 'assignment.failed' ? 'flow' : 'other';

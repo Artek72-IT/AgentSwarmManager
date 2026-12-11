@@ -2735,6 +2735,21 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 }
                 snapshot.remove("delegatedProtocolRetry");
             }
+            // The Master gets the same single corrective retry, so one malformed call does not end the task.
+            // It keeps its latest result: the rejection is added after it.
+            if(!local && !delegated && actor=="AgentMaster" && !ok && requested && http==200 &&
+               reply->error()==QNetworkReply::NoError && choice["finish_reason"]!="length"){
+                if(snapshot["delegatedProtocolRetry"].toString()!=actor){
+                    snapshot["delegatedProtocolRetry"]=actor;
+                    timeline("call.retry",actor,id,{{"reason",answer}});
+                    log(actor+" | Retrying after rejection | "+answer);
+                    reply->deleteLater();
+                    dispatch(actor,payload+"\n\n[Manager] Your last call was rejected and nothing was executed | "+answer+
+                        "\nCorrect the call and send one operation with the accepted fields.");
+                    return;
+                }
+                snapshot.remove("delegatedProtocolRetry");
+            }
             if(!ok && (delegated ||(actor=="AgentInspector" && snapshot["reviewLanguage"]=="html"))){
                 reply->deleteLater();
                 assignmentFailed(actor,id,answer.isEmpty()?QString("API request failed | HTTP %1").arg(http):answer);return;
