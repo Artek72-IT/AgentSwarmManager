@@ -1,5 +1,5 @@
 {
-  "title": "Flow mode: a node whose end clauses fail max_attempts times blocks the task with the measured reason",
+  "title": "Flow mode, stage T5: a node that fails its end clauses max_attempts times asks FlowChartAgent for a revision with the node states; a revision with the wrong number is refused, the next one runs",
   "settings": {
     "flow": true,
     "coder": false,
@@ -68,21 +68,177 @@
           }
         }
       ]
+    },
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Nota del giorno",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+              "revision": 1,
+              "nodes": [
+                {
+                  "id": "nota",
+                  "type": "lavoro",
+                  "title": "Scrivi la nota",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+                  "inputs": [
+                    "tema.txt"
+                  ],
+                  "outputs": [
+                    "nota.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "nota.md",
+                        "min": 40,
+                        "max": 600
+                      }
+                    }
+                  ],
+                  "max_attempts": 1
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Nota consegnata",
+                  "after": [
+                    "nota"
+                  ],
+                  "done": [
+                    {
+                      "exists": "nota.md"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect_prompt": [
+        "## Current flow (revision 1)",
+        "## Node states\n- nota: blocked, 1 attempts",
+        "Node nota is blocked. Flow node nota failed its end clauses 1 times | nota.md was not written in this task",
+        "with revision 2"
+      ]
+    },
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Nota del giorno",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+              "revision": 2,
+              "nodes": [
+                {
+                  "id": "nota",
+                  "type": "lavoro",
+                  "title": "Scrivi la nota",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+                  "inputs": [
+                    "tema.txt"
+                  ],
+                  "outputs": [
+                    "nota.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "nota.md",
+                        "min": 40,
+                        "max": 600
+                      }
+                    }
+                  ],
+                  "max_attempts": 2
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Nota consegnata",
+                  "after": [
+                    "nota"
+                  ],
+                  "done": [
+                    {
+                      "exists": "nota.md"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect_prompt": [
+        "R3",
+        "It must be revision 2."
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Il faro di Capo Bianco guida le navi. La sua luce ruota ogni notte. La custode non lo lascia mai spento."
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Current node: nota"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "node_done",
+          "args": {
+            "summary": "nota.md scritta."
+          }
+        }
+      ]
     }
   ],
   "expect": {
-    "state": "blocked",
+    "state": "completed",
     "events": [
-      "node.check_failed",
-      "node.blocked"
-    ],
-    "absent_events": [
+      "node.blocked",
+      "flow.revision_requested",
+      "flow.invalid",
+      "flow.revised",
       "flow.completed"
     ],
-    "event_details": [
+    "absent_events": [
+      "task.blocked"
+    ],
+    "files": [
       {
-        "type": "task.blocked",
-        "contains": "nota.md was not written in this task"
+        "path": "Flusso/revisioni/flusso_r1.json",
+        "contains": [
+          "\"max_attempts\": 1"
+        ]
+      },
+      {
+        "path": "Flusso/flusso.json",
+        "contains": [
+          "\"revision\": 2",
+          "\"max_attempts\": 2"
+        ]
       }
     ]
   }

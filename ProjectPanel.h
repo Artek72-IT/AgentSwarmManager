@@ -188,6 +188,10 @@ private:
     void flowNodeDone(const QString &actor,const QString &id,const QJsonObject &args,const QString &payload);
     bool flowSaveNode(const QString &node);
     QString flowResolveFile(const QString &name) const;
+    QJsonObject flowDefinition() const;
+    void flowAskRevision(const QJsonObject &flow,const QString &reason,const QString &node);
+    bool flowOwnsOutput(const QString &name) const;
+    void flowClaimOutput(const QString &name);
     void flowEvaluate(const QString &actor,const QString &id,const QString &context,const QString &summary);
     void flowRequestReview(const QString &actor,const QString &id,const QString &context,const QString &summary,
                            const QStringList &passed);

@@ -75,6 +75,28 @@ CHAPTERS = {
          "done": [{"count": {"glob": "capitolo_*.md", "equals": 2}}]},
     ],
 }
+def revised(flow, revision, **first_node):
+    """The same flow under a new revision number, with optional changes to its first node."""
+    result = copy.deepcopy(flow)
+    result["revision"] = revision
+    result["nodes"][0].update(first_node)
+    return result
+
+
+NOVEL_TASK = "Scrivi un racconto di un capitolo. Alla fine rispondi CAPITOLI=1."
+TWO_NOTES = copy.deepcopy(NOTE)
+TWO_NOTES["revision"] = 2
+TWO_NOTES["goal"] = "Due note brevi: nota.md e nota2.md che la continua."
+TWO_NOTES["nodes"] = [copy.deepcopy(NOTE["nodes"][0]),
+                      {"id": "nota2", "type": "lavoro", "title": "Seconda nota", "executor": "AgentMaster", "after": ["nota"],
+                       "goal": "Scrivi nota2.md che continua nota.md.", "inputs": ["nota.md"], "outputs": ["nota2.md"],
+                       "done": [{"chars": {"file": "nota2.md", "min": 40, "max": 600}}]},
+                      {"id": "fine", "type": "fine", "title": "Note consegnate", "after": ["nota2"],
+                       "done": [{"exists": "nota2.md"}]}]
+BAD_CLOSED = copy.deepcopy(TWO_NOTES)
+BAD_CLOSED["nodes"][0]["outputs"] = ["nota_a.md"]
+BAD_CLOSED["nodes"][0]["done"] = [{"chars": {"file": "nota_a.md", "min": 40, "max": 600}}]
+BAD_CLOSED["nodes"][1]["inputs"] = ["nota_a.md"]
 REVIEWED_NOTE = copy.deepcopy(NOTE)
 REVIEWED_NOTE["nodes"][0]["done"].append({"review": {"criteria": "Cita la custode del faro.", "min_score": 80}})
 
@@ -186,22 +208,104 @@ cases = {
                    "event_details": [{"type": "node.closed", "contains": "\"checks\":\"nota.md exists\""}]},
     },
     "flow_node_blocked": {
-        "title": "Flow mode: a node whose end clauses fail max_attempts times blocks the task with the measured reason",
+        "title": "Flow mode, stage T5: a node that fails its end clauses max_attempts times asks FlowChartAgent for a "
+                 "revision with the node states; a revision with the wrong number is refused, the next one runs",
         "settings": SETTINGS, "task_files": TASK, "markdown": MARKDOWN,
         "project_files": {"Flusso/flusso.json": ONE_TRY},
-        "responses": [master("node_done", {"summary": "Fatto."})],
-        "expect": {"state": "blocked", "events": ["node.check_failed", "node.blocked"], "absent_events": ["flow.completed"],
-                   "event_details": [{"type": "task.blocked", "contains": "nota.md was not written in this task"}]},
+        "responses": [master("node_done", {"summary": "Fatto."}),
+                      submit(revised(ONE_TRY, 1), expect_prompt=[
+                          "## Current flow (revision 1)", "## Node states\n- nota: blocked, 1 attempts",
+                          "Node nota is blocked. Flow node nota failed its end clauses 1 times | nota.md was not written in this task",
+                          "with revision 2"]),
+                      submit(revised(ONE_TRY, 2, max_attempts=2), expect_prompt=["R3", "It must be revision 2."]),
+                      master("write_file", {"name": "nota.md", "text": NOTE_TEXT}, expect_prompt=["Current node: nota"]),
+                      master("node_done", {"summary": "nota.md scritta."})],
+        "expect": {"state": "completed",
+                   "events": ["node.blocked", "flow.revision_requested", "flow.invalid", "flow.revised", "flow.completed"],
+                   "absent_events": ["task.blocked"],
+                   "files": [{"path": "Flusso/revisioni/flusso_r1.json", "contains": ["\"max_attempts\": 1"]},
+                             {"path": "Flusso/flusso.json", "contains": ["\"revision\": 2", "\"max_attempts\": 2"]}]},
+    },
+    "flow_revision_limit": {
+        "title": "Flow mode, stage T5: after three revisions caused by the same blocked node the task stops and waits for the user",
+        "settings": SETTINGS, "task_files": TASK, "markdown": MARKDOWN,
+        "project_files": {"Flusso/flusso.json": ONE_TRY},
+        "responses": [master("node_done", {"summary": "Fatto."}), submit(revised(ONE_TRY, 2)),
+                      master("node_done", {"summary": "Fatto."}), submit(revised(ONE_TRY, 3)),
+                      master("node_done", {"summary": "Fatto."}), submit(revised(ONE_TRY, 4)),
+                      master("node_done", {"summary": "Fatto."})],
+        "expect": {"state": "blocked", "events": ["flow.revised", "node.blocked"], "absent_events": ["flow.completed"],
+                   "event_details": [{"type": "task.blocked", "contains": "still blocked after 3 revisions"}]},
     },
     "flow_review_blocked": {
-        "title": "Flow mode: a negative review on a revisione node without on_fail blocks the task with the Inspector's reason",
+        "title": "Flow mode: a negative review on a revisione node without on_fail asks for a revision; the closed node is "
+                 "kept and the revised flow ends without redoing it",
         "settings": SETTINGS, "task_files": TASK, "markdown": MARKDOWN,
         "project_files": {"Flusso/flusso.json": REVIEW},
-        "responses": NOTE_WORK + [inspector(30, "La nota non parla del tema.", expect_prompt=[
-            "Flow review | node controlla", "Criteria: Tre frasi chiare. | Chiarezza", "at least 70", "### nota.md", "La sua luce ruota"])],
-        "expect": {"state": "blocked", "events": ["review.requested", "review.revision_requested", "node.blocked"],
-                   "absent_events": ["flow.completed"],
-                   "event_details": [{"type": "task.blocked", "contains": "has no on_fail node"}]},
+        "responses": NOTE_WORK + [
+            inspector(30, "La nota non parla del tema.", expect_prompt=[
+                "Flow review | node controlla", "Criteria: Tre frasi chiare. | Chiarezza", "at least 70", "### nota.md", "La sua luce ruota"]),
+            submit(revised(NOTE, 2), expect_prompt=[
+                "Node controlla is blocked. Flow review controlla did not pass and has no on_fail node",
+                "La nota non parla del tema.", "- nota: closed, 1 attempts | nota.md scritta"])],
+        "expect": {"state": "completed", "events": ["review.revision_requested", "flow.revision_requested", "flow.revised", "flow.completed"],
+                   "event_details": [{"type": "flow.revised", "contains": "\"kept\":\"nota\""}]},
+    },
+    "flow_resume_two_tasks": {
+        "title": "Flow mode, stage T5: later tasks with the same assignment resume the flow at the first open node; "
+                 "the node's output is patched in place and rewritten under its canonical name, never as a numbered copy",
+        "settings": SETTINGS,
+        "tasks": [
+            {"markdown": NOVEL_TASK, "expect": {"state": "blocked", "events": ["flow.created", "node.closed"]}},
+            {"markdown": NOVEL_TASK, "expect": {
+                "state": "blocked", "events": ["flow.loaded", "file.modified"], "absent_events": ["file.patch_refused"],
+                "files": [{"path": "TaskFiles/capitolo_01.md", "contains": ["accese la lanterna grande"]}],
+                "absent_files": ["TaskFiles/capitolo_01_1.md"]}},
+            {"markdown": NOVEL_TASK, "expect": {
+                "state": "completed", "events": ["flow.loaded", "flow.completed", "file.replaced"],
+                "absent_events": ["flow.requested", "flow.revision_requested"],
+                "event_details": [{"type": "task.completion_requested", "contains": "CAPITOLI=1"}],
+                "files": [{"path": "TaskFiles/capitolo_01.md", "contains": ["verso nord"]}],
+                "absent_files": ["TaskFiles/capitolo_01_1.md"]}},
+        ],
+        "responses": [
+            submit(NOVEL),
+            master("write_file", {"name": "scheda.md", "text": SCHEDA}),
+            master("node_done", {"summary": "Scheda pronta."}),
+            master("write_file", {"name": "capitolo_01.md", "text": CAP_SHORT}),
+            master("report_blocked", {"reason": "Mi fermo qui per oggi."}),
+            master("apply_patch", {"name": "capitolo_01.md", "before": "accese la lanterna.",
+                                   "after": "accese la lanterna grande."}),
+            master("report_blocked", {"reason": "Riprendo domani."}),
+            master("write_file", {"name": "capitolo_01.md", "text": CAP_LONG}, expect_prompt=[
+                "1 of 3 nodes are closed", "Current node: capitolo | Capitolo 1", "- scheda (Scheda della storia): Scheda pronta."],
+                reject_prompt=["Mi fermo qui"]),
+            master("node_done", {"summary": "Capitolo 1 scritto."}, expect_prompt=[
+                "outputs of the current flow node keep their name"]),
+            master("node_done", {"summary": "CAPITOLI=1"}),
+        ],
+    },
+    "flow_new_assignment": {
+        "title": "Flow mode, stage T5: a new assignment asks FlowChartAgent to revise the flow; a revision that changes a "
+                 "closed node without reopen is refused (R1), the next one keeps the closed node and adds the new work",
+        "settings": SETTINGS, "task_files": TASK,
+        "tasks": [
+            {"markdown": MARKDOWN, "expect": {"state": "completed", "events": ["flow.created", "flow.completed"]}},
+            {"markdown": "Aggiungi una seconda nota in nota2.md che continua nota.md.", "expect": {
+                "state": "completed", "events": ["flow.revision_requested", "flow.invalid", "flow.revised", "flow.completed"],
+                "event_details": [{"type": "flow.revised", "contains": "\"kept\":\"nota\""}],
+                "files": [{"path": "Flusso/revisioni/flusso_r1.json", "contains": ["Nota del giorno"]},
+                          {"path": "Flusso/flusso.json", "contains": ["\"revision\": 2", "nota2.md"]}]}},
+        ],
+        "responses": [submit(NOTE)] + NOTE_WORK + [
+            submit(BAD_CLOSED, expect_prompt=[
+                "## Project assignment\n\nAggiungi una seconda nota", "## Current flow (revision 1)",
+                "- nota: closed, 1 attempts | nota.md scritta", "different assignment", "with revision 2"]),
+            submit(TWO_NOTES, expect_prompt=["R1", "It must be revision 2."]),
+            master("write_file", {"name": "nota2.md", "text": NOTE_TEXT + " Il giorno dopo il mare era calmo."},
+                   expect_prompt=["1 of 3 nodes are closed", "Current node: nota2", "- nota (Scrivi la nota): nota.md scritta"]),
+            master("node_done", {"summary": "nota2.md scritta."}),
+        ],
     },
     "flow_per_ogni_review": {
         "title": "Flow mode, stage T4: per_ogni chapters run in sequence; a negative review reopens them through on_fail, "

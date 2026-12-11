@@ -48,3 +48,12 @@ Each entry is an object with one clause:
 - Start with a node that fixes the shared reference (outline, characters, requirements) when later nodes must stay consistent, and give it to the nodes that need it as input.
 - Prefer a tool node (AgentCoder) for mechanical work on many files, such as assembling or counting.
 - Use the file names and formats the assignment asks for.
+
+## Revisions
+
+When the Manager asks for a revision it sends the current flow, the state of each node and the reason: a node is blocked after its attempts, or a new task brings a different assignment. Send the whole flow again with `revision` one higher than the current one.
+
+- Closed nodes keep their `id`, `type` and `outputs`: their files are already written. To redo one, add `"reopen": [{"node": "id", "reason": "..."}]`; its repetitions reopen with it.
+- A closed node that now comes after a node that is not closed opens again by itself, so a new step before the fine node needs no reopen.
+- Nodes that are not closed may change, be split or be removed. For a blocked node, look at its failures: give it more attempts only when the work was close; otherwise split it, change its clauses or put a node before it.
+- Outputs keep their names across tasks: a node rewrites its own files under the same name.

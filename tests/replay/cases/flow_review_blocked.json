@@ -1,5 +1,5 @@
 {
-  "title": "Flow mode: a negative review on a revisione node without on_fail blocks the task with the Inspector's reason",
+  "title": "Flow mode: a negative review on a revisione node without on_fail asks for a revision; the closed node is kept and the revised flow ends without redoing it",
   "settings": {
     "flow": true,
     "coder": false,
@@ -125,22 +125,78 @@
         "### nota.md",
         "La sua luce ruota"
       ]
+    },
+    {
+      "actor": "FlowChartAgent",
+      "calls": [
+        {
+          "op": "submit_flow",
+          "args": {
+            "flow": {
+              "schema": 1,
+              "title": "Nota del giorno",
+              "goal": "Una nota breve in nota.md sul tema di tema.txt.",
+              "revision": 2,
+              "nodes": [
+                {
+                  "id": "nota",
+                  "type": "lavoro",
+                  "title": "Scrivi la nota",
+                  "executor": "AgentMaster",
+                  "goal": "Scrivi nota.md: tre frasi sul tema del file tema.txt.",
+                  "inputs": [
+                    "tema.txt"
+                  ],
+                  "outputs": [
+                    "nota.md"
+                  ],
+                  "done": [
+                    {
+                      "chars": {
+                        "file": "nota.md",
+                        "min": 40,
+                        "max": 600
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "fine",
+                  "type": "fine",
+                  "title": "Nota consegnata",
+                  "after": [
+                    "nota"
+                  ],
+                  "done": [
+                    {
+                      "exists": "nota.md"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect_prompt": [
+        "Node controlla is blocked. Flow review controlla did not pass and has no on_fail node",
+        "La nota non parla del tema.",
+        "- nota: closed, 1 attempts | nota.md scritta"
+      ]
     }
   ],
   "expect": {
-    "state": "blocked",
+    "state": "completed",
     "events": [
-      "review.requested",
       "review.revision_requested",
-      "node.blocked"
-    ],
-    "absent_events": [
+      "flow.revision_requested",
+      "flow.revised",
       "flow.completed"
     ],
     "event_details": [
       {
-        "type": "task.blocked",
-        "contains": "has no on_fail node"
+        "type": "flow.revised",
+        "contains": "\"kept\":\"nota\""
       }
     ]
   }

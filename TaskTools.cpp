@@ -1082,9 +1082,13 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
     // of the same requested name goes to that file, not to yet another number.
     const QString ownedKey=name.toCaseFolded();
     const auto owned=snapshot.value("ownedTaskFiles").toObject();
+    // Flow mode: an output declared by the open flow node belongs to the flow and keeps its name in every task,
+    // replacing the version an earlier task left (docs/FlowChartAgent_Progetto.md, "File prodotti dal flusso").
+    const bool flowOutput=ownedFile && flowOwnsOutput(name);
     if(ownedFile){
         const QString previous=snapshot.value("taskFileNames").toObject().value(ownedKey).toString();
-        if(!previous.isEmpty() && owned.contains(previous.toCaseFolded()))candidate=previous;
+        if(flowOutput)candidate=name;
+        else if(!previous.isEmpty() && owned.contains(previous.toCaseFolded()))candidate=previous;
     }
     bool replaced=false;
     lastTaskFileReplaced=false;
@@ -1096,7 +1100,7 @@ bool ProjectPanel::taskFile(QString name,QString &text,bool write,QString &error
         if(h!=INVALID_HANDLE_VALUE)break;
         const auto cause=GetLastError();
         if(!create || (cause!=ERROR_FILE_EXISTS && cause!=ERROR_ALREADY_EXISTS))return false;
-        if(ownedFile && owned.contains(candidate.toCaseFolded())){
+        if(ownedFile && (owned.contains(candidate.toCaseFolded()) || (flowOutput && candidate==name))){
             h=CreateFileW(reinterpret_cast<LPCWSTR>(file.utf16()),GENERIC_WRITE|DELETE,0,
                           nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
             if(h!=INVALID_HANDLE_VALUE){replaced=true;break;}
@@ -1780,6 +1784,8 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                 const QString key=name.toCaseFolded();
                 target=snapshot.value("taskFileNames").toObject().value(key).toString();
                 if(target.isEmpty() || !owned.contains(target.toCaseFolded()))target=owned.value(key).toString();
+                // An output of the open flow node keeps its name: an earlier task's version is edited in place.
+                if(target.isEmpty() && flowOwnsOutput(name))target=name;
                 if(target.isEmpty()){
                     refusePatch(name+" was not written in this task, "
                         "and files of earlier tasks are not edited in place. Read it with read_file and save the corrected "
@@ -1791,6 +1797,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             QString after=args["after"].toString();
             const bool ok=taskFile(target,after,true,error,false,nullptr,true,&before,nullptr,source);
             if(ok){
+                if(!source && target==name && flowOwnsOutput(name))flowClaimOutput(name);
                 captureApiOutput(target,target==name?QString():name);
                 timeline("file.modified",actor,id,{{"file",target},{"requested",name}});
             }
@@ -1936,7 +1943,8 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         if(ok && write){
             if(requestHtmlReview(actor,id,actual,context))return;
             const bool source=AgentContents::isSourceFile(actual);
-            const QString renamed=replaced?". It replaces the version written earlier in this task"+
+            const QString renamed=replaced && flowOwnsOutput(name)?". It replaces the earlier version: outputs of the current flow node keep their name"
+                :replaced?". It replaces the version written earlier in this task"+
                 (actual==name?QString():"; the name "+name+" belongs to an earlier task, so this task's version keeps the name "+actual):
                 actual==name?QString():". The requested name was already in use by an earlier task";
             QString next=source?". Private draft awaiting review.":". Use this name for delivery.";

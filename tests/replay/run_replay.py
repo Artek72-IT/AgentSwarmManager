@@ -193,12 +193,11 @@ def configure(database, settings):
     con.close()
 
 
-def check(case, task, database, replay):
-    failures = list(replay.failures)
-    expect = case.get("expect", {})
+def check(expect, task, database, replay, final=True):
+    failures = list(replay.failures) if final else []
     if "state" in expect and task.get("state") != expect["state"]:
         failures.append(f"state {task.get('state')!r}, expected {expect['state']!r} (reason: {task.get('reason')})")
-    if replay.position < len(replay.steps):
+    if final and replay.position < len(replay.steps):
         failures.append(f"only {replay.position} of {len(replay.steps)} scripted responses were requested")
     con = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
     events = con.execute("SELECT type, details_json FROM task_events WHERE task_id=? ORDER BY seq",
@@ -279,19 +278,25 @@ def run_case(path, exe, keep):
             (project / file_name).write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False),
                                              encoding="utf-8", newline="\n")
         manager.start()
-        task = manager.call("POST", "/tasks", {"project": name, "markdown": case["markdown"],
-                                               "routing_mode": "off", "request_id": f"replay-{name}"})
-        deadline = time.time() + case.get("timeout_s", 120)
-        while time.time() < deadline:
-            task = manager.call("GET", f"/tasks/{task['id']}")
-            if task.get("terminal"):
-                break
-            time.sleep(0.5)
-        else:
-            failures.append(f"task not finished within {case.get('timeout_s', 120)} s (state {task.get('state')})")
-        manager.stop()
-        found, types = check(case, task, project / "AgentSwarmManager.sqlite", replay)
-        failures += found
+        # Consecutive tasks in the same project share one list of scripted responses; each has its own expectations.
+        tasks = case.get("tasks") or [{"markdown": case["markdown"], "expect": case.get("expect", {})}]
+        for number, step in enumerate(tasks, 1):
+            label = f"task {number}: " if len(tasks) > 1 else ""
+            task = manager.call("POST", "/tasks", {"project": name, "markdown": step["markdown"], "routing_mode": "off",
+                                                   "request_id": f"replay-{name}" + (f"-{number}" if number > 1 else "")})
+            deadline = time.time() + case.get("timeout_s", 120)
+            while time.time() < deadline:
+                task = manager.call("GET", f"/tasks/{task['id']}")
+                if task.get("terminal"):
+                    break
+                time.sleep(0.5)
+            else:
+                failures.append(f"{label}task not finished within {case.get('timeout_s', 120)} s (state {task.get('state')})")
+            last = number == len(tasks)
+            if last:
+                manager.stop()
+            found, types = check(step.get("expect", {}), task, project / "AgentSwarmManager.sqlite", replay, last)
+            failures += [label + failure for failure in found]
     except Exception as error:  # report setup problems as a failed case
         failures.append(f"{type(error).__name__}: {error}")
     finally:

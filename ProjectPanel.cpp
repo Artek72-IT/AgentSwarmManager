@@ -660,6 +660,14 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
                        "WHERE operation_id=runs.id AND type='api.started' ORDER BY seq LIMIT 1) WHERE task_id IS NULL");
         }
         ok=ok && sql("CREATE INDEX IF NOT EXISTS runs_by_task ON runs(task_id)");
+        // Flow revisions record the assignment they answer and the node that caused them (stage T5).
+        QSqlQuery flowColumns(db);
+        QSet<QString> present;
+        ok=ok && sql("PRAGMA table_info(flow_revisions)",{},&flowColumns);
+        while(ok && flowColumns.next())present.insert(flowColumns.value(1).toString());
+        flowColumns.finish();
+        if(ok && !present.contains("assignment"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN assignment TEXT NOT NULL DEFAULT ''");
+        if(ok && !present.contains("node"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN node TEXT NOT NULL DEFAULT ''");
     }
     if(schema>1){log("Unsupported project version");ok=false;}
     if(ok && schema==0){

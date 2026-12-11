@@ -11,6 +11,7 @@
 
 namespace {
 constexpr int maxFlowAttempts=3;    // flows refused in a row before the task is blocked
+constexpr int maxNodeRevisions=3;   // revisions of the flow caused by the same blocked node before it waits for the user
 constexpr qsizetype maxListedFiles=200;
 constexpr qint64 maxCheckedBytes=16*1024*1024;
 constexpr int maxSummary=400;
@@ -98,11 +99,84 @@ QString ProjectPanel::flowRequest(const QString &refusal,const QJsonObject &prev
         }
     }
     text+="## Approved tools\n"+(tools.isEmpty()?QString("None."):"- "+tools.join("\n- "))+"\n\n";
-    if(refusal.isEmpty())return text+"Write the flow for this assignment and send it with submit_flow.";
+    // A revision: the current definition, what each node has done so far and why the Manager asks for it.
+    const auto revisionRequest=snapshot.value("flowRevision").toObject();
+    QString task="Write the flow for this assignment and send it with submit_flow.";
+    if(!revisionRequest.isEmpty()){
+        const auto current=revisionRequest.value("previous").toObject();
+        const int revision=current.value("revision").toInt(1);
+        text+=QString("## Current flow (revision %1)\n```json\n").arg(revision)+
+            QString::fromUtf8(QJsonDocument(current).toJson(QJsonDocument::Compact))+"\n```\n\n";
+        QStringList states;
+        QSqlQuery nodes(db);
+        if(sql("SELECT node,state,attempts,summary FROM flow_state WHERE revision=? ORDER BY rowid",{revision},&nodes))
+            while(nodes.next())
+                states.append("- "+nodes.value(0).toString()+": "+nodes.value(1).toString()+
+                    QString(", %1 attempts").arg(nodes.value(2).toInt())+
+                    (nodes.value(3).toString().isEmpty()?QString():" | "+shortened(nodes.value(3).toString(),300)));
+        text+="## Node states\n"+(states.isEmpty()?QString("No node has run yet."):states.join('\n'))+"\n\n";
+        text+="## Why a revision is needed\n"+revisionRequest.value("reason").toString()+"\n\n";
+        task=QString("Send the revised flow with submit_flow, with revision %1. Closed nodes keep their id, type and outputs, "
+            "and their files stay as they are; to redo a closed node, list it in reopen with the reason. Nodes that are not "
+            "closed may change, be split or be removed. If the flow already fits, send it again unchanged except for the revision.")
+            .arg(revision+1);
+    }
+    if(refusal.isEmpty())return text+task;
     text+="## Your previous flow was refused\n"+refusal+"\n\n";
     if(!previous.isEmpty())
         text+="Previous flow:\n```json\n"+QString::fromUtf8(QJsonDocument(previous).toJson(QJsonDocument::Compact))+"\n```\n\n";
-    return text+"Correct every error and send the complete flow again with submit_flow.";
+    return text+"Correct every error and send the complete flow again with submit_flow."+
+        (revisionRequest.isEmpty()?QString():QString(" It must be revision %1.")
+            .arg(revisionRequest.value("previous").toObject().value("revision").toInt(1)+1));
+}
+
+QJsonObject ProjectPanel::flowDefinition() const{
+    QFile file(flowFolder()+"/flusso.json");
+    if(!file.open(QIODevice::ReadOnly) || file.size()>maxCheckedBytes)return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+// Asks FlowChartAgent to revise the flow: the assignment changed, or a node is blocked (`node`).
+void ProjectPanel::flowAskRevision(const QJsonObject &flow,const QString &reason,const QString &node){
+    const int revision=flow.value("revision").toInt(1);
+    if(!node.isEmpty()){
+        QSqlQuery count(db);
+        if(sql("SELECT COUNT(*) FROM flow_revisions WHERE node=?",{node},&count) && count.next() &&
+           count.value(0).toInt()>=maxNodeRevisions){
+            blockTask("Manager",{},QString("Flow node %1 is still blocked after %2 revisions of the flow: the flow waits for the user | ")
+                .arg(node).arg(maxNodeRevisions)+reason);
+            return;
+        }
+    }
+    QJsonArray closed;
+    QSqlQuery rows(db);
+    if(sql("SELECT node FROM flow_state WHERE revision=? AND state='closed'",{revision},&rows))
+        while(rows.next())closed.append(rows.value(0).toString());
+    auto run=snapshot.value("flowRun").toObject();
+    if(!run.isEmpty()){run["current"]=QString();snapshot["flowRun"]=run;}
+    snapshot["flowRevision"]=QJsonObject{{"reason",reason},{"node",node},{"previous",flow},{"closed",closed}};
+    snapshot["flowAttempts"]=0;
+    timeline("flow.revision_requested","FlowChartAgent",{},{{"revision",revision},{"node",node},{"reason",shortened(reason,1000)}});
+    dispatch("FlowChartAgent",flowRequest({},{}));
+}
+
+bool ProjectPanel::flowOwnsOutput(const QString &name) const{
+    if(!flowRunning())return false;
+    const auto run=snapshot.value("flowRun").toObject();
+    const auto node=run.value("nodes").toObject().value(run.value("current").toString()).toObject();
+    for(const auto &output:node.value("outputs").toArray())
+        if(output.toString().compare(name,Qt::CaseInsensitive)==0)return true;
+    return false;
+}
+
+// Marks an output of the open node, edited in place, as written by this task.
+void ProjectPanel::flowClaimOutput(const QString &name){
+    auto owned=snapshot.value("ownedTaskFiles").toObject();
+    owned[name.toCaseFolded()]=name;
+    snapshot["ownedTaskFiles"]=owned;
+    auto requested=snapshot.value("taskFileNames").toObject();
+    requested[name.toCaseFolded()]=name;
+    snapshot["taskFileNames"]=requested;
 }
 
 void ProjectPanel::startFlow(){
@@ -124,9 +198,21 @@ void ProjectPanel::startFlow(){
                 result.issues.value(0).message);
             return;
         }
+        // The same assignment resumes the flow from its first open node; a different one asks for a revision.
+        QSqlQuery recorded(db);
+        if(sql("SELECT assignment FROM flow_revisions WHERE revision=?",{revision},&recorded) && recorded.next()){
+            const QString assignment=recorded.value(0).toString();
+            if(!assignment.isEmpty() && assignment.simplified()!=taskAssignmentText().simplified()){
+                flowAskRevision(flow,"The new task has a different assignment from the one this flow was written for. "
+                    "Adapt the flow to the new assignment in the Project assignment section, keeping the work already closed "
+                    "where it still serves.",{});
+                return;
+            }
+        }
         flowExecute(flow,result.nodes,result.order);
         return;
     }
+    snapshot.remove("flowRevision");
     snapshot["flowAttempts"]=0;
     timeline("flow.requested","FlowChartAgent");
     dispatch("FlowChartAgent",flowRequest({},{}));
@@ -151,6 +237,13 @@ void ProjectPanel::flowSubmitted(const QString &id,const QJsonObject &args){
     indexedProjectDocuments(documents);
     context.projectFiles=flowProjectFiles(taskDirectory(),documents,nullptr);
     context.executors=enabledExecutors(snapshot);
+    const auto revisionRequest=snapshot.value("flowRevision").toObject();
+    const auto previous=revisionRequest.value("previous").toObject();
+    if(!revisionRequest.isEmpty()){
+        // Rules R1-R3: closed nodes keep id, type and outputs unless reopened, and the revision number goes up by one.
+        context.previous=previous;
+        for(const auto &node:revisionRequest.value("closed").toArray())context.closed.insert(node.toString());
+    }
     const auto result=FlowSpec::validate(flow,context);
     if(!result.ok){
         QStringList lines;
@@ -159,26 +252,74 @@ void ProjectPanel::flowSubmitted(const QString &id,const QJsonObject &args){
         flowRefused(id,lines.join('\n'),flow);
         return;
     }
+    const int revision=flow.value("revision").toInt(1);
+    if(!revisionRequest.isEmpty()){
+        // The replaced definition is kept, never modified: Flusso/revisioni/flusso_rN.json.
+        const QString archive=flowFolder()+"/revisioni";
+        const QString kept=archive+QString("/flusso_r%1.json").arg(previous.value("revision").toInt(1));
+        QSaveFile copy(kept);
+        const QByteArray old=QJsonDocument(previous).toJson(QJsonDocument::Indented);
+        if(!QFileInfo::exists(kept) &&
+           (!QDir().mkpath(archive) || !copy.open(QIODevice::WriteOnly) || copy.write(old)!=old.size() || !copy.commit())){
+            blockTask("FlowChartAgent",id,"Could not keep the previous flow in Flusso/revisioni");
+            return;
+        }
+    }
     const QByteArray bytes=QJsonDocument(flow).toJson(QJsonDocument::Indented);
     QSaveFile file(flowFolder()+"/flusso.json");
     if(!QDir().mkpath(flowFolder()) || !file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()){
         blockTask("FlowChartAgent",id,"Could not save Flusso/flusso.json");
         return;
     }
-    const int revision=flow.value("revision").toInt(1);
     const QString digest=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
-    if(!sql("INSERT OR REPLACE INTO flow_revisions(revision,task_id,author,reason,utc,sha256) VALUES(?,?,?,?,?,?)",
-            {revision,taskId,"FlowChartAgent","created",QDateTime::currentDateTimeUtc().toString(Qt::ISODate),digest})){
+    const QString reason=revisionRequest.isEmpty()?QString("created"):shortened(revisionRequest.value("reason").toString(),1000);
+    if(!sql("INSERT OR REPLACE INTO flow_revisions(revision,task_id,author,reason,utc,sha256,assignment,node) VALUES(?,?,?,?,?,?,?,?)",
+            {revision,taskId,"FlowChartAgent",reason,QDateTime::currentDateTimeUtc().toString(Qt::ISODate),digest,
+             taskAssignmentText(),revisionRequest.value("node").toString()})){
         blockTask("FlowChartAgent",id,"Could not record the flow revision");
         return;
     }
     const int nodes=workNodes(result.nodes);
-    saveActionResult("FlowChartAgent",id,QString("[Manager result] submit_flow\nFlow accepted: revision %1, %2 nodes.").arg(revision).arg(nodes));
-    timeline("flow.created","FlowChartAgent",id,{{"revision",revision},{"nodes",nodes},{"file","Flusso/flusso.json"},
-        {"order",result.order.join(", ")}});
+    QStringList carried;
+    if(!revisionRequest.isEmpty()){
+        // Closed nodes stay closed under the new revision unless reopened (with their repetitions), or unless a node
+        // they come after is no longer closed: new work before a closed end, for instance, reopens it.
+        QSet<QString> reopened;
+        for(const auto &entry:flow.value("reopen").toArray())reopened.insert(entry.toObject().value("node").toString());
+        const int old=previous.value("revision").toInt(1);
+        QHash<QString,QJsonObject> byId;
+        for(const auto &entry:result.nodes)byId.insert(entry.toObject().value("id").toString(),entry.toObject());
+        QSet<QString> kept;
+        for(const auto &nodeId:result.order){
+            const auto node=byId.value(nodeId);
+            if(!context.closed.contains(nodeId) || reopened.contains(nodeId) || reopened.contains(node.value("parent").toString()))
+                continue;
+            bool ready=true;
+            for(const auto &before:node.value("after").toArray())ready&=kept.contains(before.toString());
+            if(!ready)continue;
+            kept.insert(nodeId);
+            if(!sql("INSERT OR REPLACE INTO flow_state(revision,node,state,attempts,summary,written,task_id,utc) "
+                    "SELECT ?,node,state,attempts,summary,written,task_id,utc FROM flow_state WHERE revision=? AND node=?",
+                    {revision,old,nodeId})){
+                blockTask("FlowChartAgent",id,"Could not carry the flow state into the new revision");
+                return;
+            }
+            carried.append(nodeId);
+        }
+        snapshot.remove("flowRevision");
+        saveActionResult("FlowChartAgent",id,QString("[Manager result] submit_flow\nFlow revised: revision %1, %2 nodes, %3 closed nodes kept.")
+            .arg(revision).arg(nodes).arg(carried.size()));
+        timeline("flow.revised","FlowChartAgent",id,{{"revision",revision},{"nodes",nodes},{"kept",carried.join(", ")},
+            {"reopened",QStringList(reopened.begin(),reopened.end()).join(", ")},{"reason",reason}});
+    }else{
+        saveActionResult("FlowChartAgent",id,QString("[Manager result] submit_flow\nFlow accepted: revision %1, %2 nodes.").arg(revision).arg(nodes));
+        timeline("flow.created","FlowChartAgent",id,{{"revision",revision},{"nodes",nodes},{"file","Flusso/flusso.json"},
+            {"order",result.order.join(", ")}});
+    }
     QString failure;
-    if(!recordProjectProgress("Manager","execution",QString("Flusso del progetto creato da FlowChartAgent: revisione %1, %2 nodi (%3).")
-            .arg(revision).arg(nodes).arg(shortened(flow.value("title").toString(),120)),"Flusso/flusso.json",{},{},failure))
+    if(!recordProjectProgress("Manager","execution",QString("Flusso del progetto %1 da FlowChartAgent: revisione %2, %3 nodi (%4).")
+            .arg(revisionRequest.isEmpty()?"creato":"rivisto").arg(revision).arg(nodes)
+            .arg(shortened(flow.value("title").toString(),120)),"Flusso/flusso.json",{},{},failure))
         log("Could not record the flow in project progress | "+failure);
     flowExecute(flow,result.nodes,result.order);
 }
@@ -678,11 +819,13 @@ void ProjectPanel::flowNodeFailed(const QString &actor,const QString &id,const Q
         snapshot["flowRun"]=run;
         if(!flowSaveNode(key))log("Could not save the state of flow node "+key);
     };
+    // A blocked node asks FlowChartAgent for a revision of the flow; the task stops only after repeated revisions.
     const auto block=[&](const QString &reason){
         state["state"]="blocked";
         store(current,state);
         timeline("node.blocked",who,id,{{"node",current},{"attempt",attempts}});
-        blockTask(who,id,reason);
+        if(!id.isEmpty())saveActionResult(who,id,"[Manager result] node_done\nFlow node "+current+" is blocked: the flow is being revised.");
+        flowAskRevision(flowDefinition(),"Node "+current+" is blocked. "+reason,current);
     };
     timeline("node.check_failed",who,id,{{"node",current},{"attempt",attempts},
         {"executor",node.value("executor").toString(node.value("type")=="revisione"?"AgentInspector":"Manager")},
