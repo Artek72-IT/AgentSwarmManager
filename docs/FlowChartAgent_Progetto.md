@@ -1,0 +1,344 @@
+# Flusso di progetto e FlowChartAgent: documento di progetto
+
+Stato: proposta, da approvare prima dell'implementazione. Data: 11 dicembre 2026.
+
+## 1. Perché
+
+Le run del progetto 16 (romanzo di cinque capitoli) mostrano il limite della modalità Step: il Master scrive il piano, lo esegue e dichiara chiusi i passi, portandosi dietro la cronologia di tutto il task.
+
+| Run | Esito | Token | Dove si è perso |
+|---|---|---|---|
+| 16s | completata dopo una ripresa | 1,03 M | nomi numerati, script di conteggio |
+| 16c | fallita al passo 6 di 8 | 612 k | una `complete_step` senza riassunto chiude il task |
+| 16d | bloccata sul budget | 1,96 M | il Coder rilegge i capitoli in ciclo |
+| 16e | completata | 813 k | 760 k del Master, ~11.500 token in ingresso a chiamata |
+
+L'obiettivo è separare tre responsabilità che oggi stanno tutte nel Master:
+
+- **pianificare**: FlowChartAgent scrive il flusso di lavoro del progetto;
+- **dirigere**: il Manager esegue il flusso in modo deterministico e verifica le clausole di fine;
+- **eseguire**: ogni nodo va a un esecutore con un contesto fresco e limitato a quel nodo.
+
+Il flusso è disegnato nella pagina Web e vale per qualsiasi compito lungo: un libro, un filmato, un progetto software.
+
+## 2. Decisioni
+
+| # | Decisione | Stato |
+|---|---|---|
+| D1 | Il flusso appartiene al **progetto**, non al task: un compito lungo può durare molti task e molte sessioni. | deciso |
+| D2 | **FlowChartAgent** sostituisce ToolAgent; il ruolo ne prende profilo, colore e posto nelle opzioni. | deciso |
+| D3 | La **modalità Flusso** sostituisce la modalità Step. | deciso |
+| D4 | Il flusso è un grafo orientato **senza cicli**; i ritentativi sono limitati e appartengono al nodo, non al grafo. | proposto |
+| D5 | Approvazione del flusso prima dell'esecuzione: **opzione, attiva di default**. | proposto |
+| D6 | L'esecutore è scelto per nodo; di default i nodi di testo vanno al Master, i tool al Coder. | proposto |
+| D7 | Grafo disegnato in **SVG generato dalla dashboard**, senza librerie esterne. | proposto |
+
+## 3. Ruoli
+
+| Ruolo | Nel flusso |
+|---|---|
+| **FlowChartAgent** | Legge l'incarico e scrive il flusso in JSON. Lo rivede quando un nodo si blocca. Non esegue nodi e non vede i file prodotti, solo i riassunti. |
+| **Manager** | Valida il flusso, sceglie il prossimo nodo, prepara il contesto, controlla le clausole, ritenta, chiede revisioni, registra lo stato. Nessuna decisione presa da un modello. |
+| **AgentMaster** | Esegue i nodi di lavoro che richiedono giudizio o scrittura. Non decide più quando un passo è chiuso. |
+| **AgentCoder** | Esegue i nodi che producono un tool, con il percorso di revisione attuale. |
+| **AgentWorker** | Esegue nodi delimitati, quando il flusso lo indica. |
+| **AgentInspector** | Valuta le clausole qualitative (`revisione`) con punteggio e soglia. |
+| **Utente** | Approva il flusso, lo corregge, risponde alle clausole `approvazione`. |
+
+## 4. Dove vive il flusso
+
+```
+<progetto>/
+  Flusso/
+    flusso.json            definizione corrente (leggibile e modificabile)
+    revisioni/
+      flusso_r1.json       definizioni precedenti, mai modificate
+      flusso_r2.json
+  AgentSwarmManager.sqlite
+    flow_state             stato dei nodi (una riga per nodo espanso)
+    flow_revisions         motivo, autore e data di ogni revisione
+```
+
+- La **definizione** sta in un file: si legge, si versiona, si può correggere a mano o dalla pagina Web.
+- Lo **stato** sta nel database: si aggiorna in modo atomico ed è il punto di ripresa dopo un'interruzione.
+- Un progetto ha **un solo flusso attivo**. Un nuovo incarico che cambia l'obiettivo genera una revisione, non un secondo flusso.
+
+### File prodotti dal flusso
+
+Oggi un file scritto da un task precedente non si sovrascrive: il nuovo task ne salva una versione numerata (`capitolo_01_1.md`). Con un flusso che attraversa più task questa regola romperebbe i nomi.
+
+Regola nuova: **gli output dichiarati da un nodo appartengono al flusso**. Il nodo che li dichiara li scrive e li riscrive col nome canonico, in qualsiasi task. Gli altri file seguono la regola attuale.
+
+## 5. Schema del flusso
+
+### 5.1 Struttura
+
+```json
+{
+  "schema": 1,
+  "title": "La custode di Capo Bianco",
+  "goal": "Romanzo breve di cinque capitoli, consegnato in Markdown e HTML.",
+  "revision": 1,
+  "nodes": [ ... ],
+  "reopen": [ ... ]
+}
+```
+
+`title` ha al massimo 120 caratteri e `goal` al massimo 1.000. `reopen` compare solo in una revisione (regola R2). Qualsiasi altro campo è un errore: così un refuso del modello non passa inosservato.
+
+### 5.2 Campi comuni dei nodi
+
+| Campo | Obbligatorio | Significato |
+|---|---|---|
+| `id` | sì | Identificativo stabile, `[a-z0-9_]{1,40}`, unico nel flusso. |
+| `type` | sì | `lavoro`, `per_ogni`, `revisione`, `fine`. |
+| `title` | sì | Etichetta breve per il grafo, al massimo 60 caratteri. |
+| `after` | no | Nodi che devono essere chiusi prima. Assente = nessuna dipendenza. |
+| `done` | sì, tranne `per_ogni` | Clausole di fine (sezione 6). Tutte devono passare. |
+| `max_attempts` | no | Tentativi del nodo, da 1 a 5. Default 3. |
+
+### 5.3 Tipi di nodo
+
+**`lavoro`**: un compito da svolgere.
+
+| Campo | Significato |
+|---|---|
+| `goal` | Cosa produrre, in al massimo 600 caratteri. |
+| `executor` | `AgentMaster`, `AgentCoder` o `AgentWorker`. |
+| `inputs` | File da leggere. Devono esistere o essere output di un nodo precedente. |
+| `outputs` | File da produrre. Ogni file è output di un solo nodo. |
+| `notes` | Indicazioni per l'esecutore: stile, vincoli, formato. |
+
+**`per_ogni`**: ripete un nodo modello su una lista.
+
+| Campo | Significato |
+|---|---|
+| `items` | Lista di valori (`[1,2,3,4,5]`, `["intro","demo","chiusura"]`) oppure `{"from":1,"to":12}`. Al massimo 50 elementi. |
+| `sequential` | `true`: ogni ripetizione dipende dalla precedente (i capitoli). `false`: indipendenti. |
+| `node` | Il nodo modello, di tipo `lavoro`, senza `id` né `after`. Nei suoi testi `{item}` diventa il valore corrente, `{n}` la posizione da 1, `{n:02}` la posizione su due cifre (fino a `{n:09}`). |
+
+Il Manager espande il nodo in figli con id `capitoli.1` … `capitoli.5`. Con `sequential` (default `true`) ogni figlio dipende dal precedente e il primo dipende dall'`after` del gruppo; altrimenti tutti dipendono dall'`after` del gruppo. Il nodo `per_ogni` è chiuso quando tutti i figli sono chiusi. Il modello viene validato come la sua prima ripetizione, perché `capitolo_{n:02}.md` non è un nome di file valido e `capitolo_01.md` sì.
+
+**`revisione`**: un giudizio su file già prodotti, senza scriverne di nuovi.
+
+| Campo | Significato |
+|---|---|
+| `files` | File da valutare. |
+| `criteria` | Cosa valutare, in al massimo 600 caratteri. |
+| `reviewer` | `AgentInspector` oppure `utente`. |
+| `on_fail` | Id del nodo da riaprire se il giudizio non passa. Deve essere un nodo precedente; il ritorno conta come tentativo di quel nodo. |
+
+**`fine`**: la clausola di fine dell'intero compito. Unico, senza nodi dopo. Quando passa, il flusso è concluso.
+
+## 6. Clausole di fine
+
+Le clausole **deterministiche** le esegue il Manager; le **qualitative** le delega a un revisore e applicano solo il suo verdetto.
+
+| Clausola | Tipo | Esempio |
+|---|---|---|
+| `exists` | det. | `{"exists": "scheda_storia.md"}` |
+| `chars` | det. | `{"chars": {"file": "capitolo_{n:02}.md", "min": 3500, "max": 4000, "exclude_title": true}}` |
+| `contains` / `not_contains` | det. | `{"contains": {"file": "romanzo.md", "text": "# Capitolo 5"}}` |
+| `count` | det. | `{"count": {"glob": "capitolo_*.md", "equals": 5}}` |
+| `tool_exit` | det. | `{"tool_exit": {"tool": "assembla.py", "code": 0}}` |
+| `output_contains` | det. | `{"output_contains": {"tool": "assembla.py", "text": "TOTALE="}}` |
+| `summary_equals` | det. | `{"summary_equals": "CAPITOLI=5"}`, solo nel nodo `fine` |
+| `review` | qual. | `{"review": {"criteria": "Coerente con la scheda", "min_score": 70}}` |
+| `approval` | umana | `{"approval": "Il montaggio è accettabile?"}` |
+
+I conteggi dei caratteri usano la stessa regola di oggi (`AgentContents::characters` e `withoutTitle`). Una clausola fallita restituisce all'esecutore un messaggio con il valore misurato, per esempio "capitolo_03.md: 4.212 caratteri senza titolo, ammessi 3.500–4.000".
+
+## 7. Validazione
+
+Il Manager rifiuta un flusso che non rispetta queste regole e lo rimanda a FlowChartAgent con l'elenco degli errori. Dopo 3 rifiuti il task si blocca.
+
+| Codice | Regola |
+|---|---|
+| V1 | JSON valido, `schema` = 1, campi obbligatori presenti, tipi corretti. |
+| V2 | Id unici; ogni `after` e ogni `on_fail` punta a un nodo esistente. |
+| V3 | Nessun ciclo negli archi `after`. |
+| V4 | `on_fail` punta solo a un nodo che precede la revisione. |
+| V5 | Ogni `input` esiste già nel progetto oppure è output di un nodo da cui il nodo dipende, direttamente o no. |
+| V6 | Ogni output è dichiarato da un solo nodo. |
+| V7 | Esattamente un nodo `fine`, raggiungibile da tutti gli altri nodi. |
+| V8 | Ogni `lavoro` ha almeno una clausola deterministica sui propri output. |
+| V9 | Limiti: al massimo 60 nodi dopo l'espansione, 50 ripetizioni per `per_ogni`, 5 tentativi per nodo. |
+| V10 | Il nodo `lavoro` con un esecutore non abilitato nel progetto (per esempio il Coder spento) è un errore. |
+
+In una revisione vale in più:
+
+| Codice | Regola |
+|---|---|
+| R1 | I nodi chiusi restano con lo stesso id, lo stesso tipo e gli stessi output. |
+| R2 | Un nodo chiuso si può riaprire o modificare solo dichiarandolo in `reopen` (`[{"node": id, "reason": testo}]`), con un motivo di al massimo 300 caratteri. |
+| R3 | La revisione è numerata `revision` del flusso precedente + 1; il primo flusso di un progetto ha `revision` 1 e nessun `reopen`. |
+
+Implementazione: `FlowSpec.cpp`, verificata da `tests/flow/FlowSpecTest.cpp` (vedi `tests/flow/README.md`). Se un `per_ogni` è malformato, i controlli sul grafo non vengono eseguiti, perché i riferimenti al gruppo darebbero errori fuorvianti.
+
+## 8. Esecuzione
+
+### 8.1 Stati di un nodo
+
+```
+in_attesa ──(dipendenze chiuse)──> pronto ──> in_corso ──> verifica ──┬─> chiuso
+                                                ^                     │
+                                                └──(clausola fallita, tentativi rimasti)
+                                                                      └─> bloccato
+```
+
+- `bloccato`: tentativi esauriti. Il Manager chiede una revisione a FlowChartAgent; dopo 3 revisioni per lo stesso nodo il flusso si ferma e attende l'utente.
+- `in_attesa_utente`: una clausola `approval`, o un `review` con `reviewer: utente`, aspetta una risposta dalla pagina Web.
+
+### 8.2 Un task in modalità Flusso
+
+1. Se il progetto non ha un flusso, il Manager chiama FlowChartAgent con l'incarico, il catalogo dei tool e l'elenco dei file.
+2. Il Manager valida il flusso. Con l'approvazione attiva, il task si ferma in `in_attesa_utente` finché l'utente non lo approva.
+3. Il Manager sceglie il primo nodo `pronto` in ordine topologico (uno alla volta nella prima versione).
+4. Prepara il contesto dell'esecutore:
+   - obiettivo del progetto e titolo del flusso;
+   - il nodo: obiettivo, note, ingressi, uscite, clausole di fine;
+   - i riassunti dei nodi chiusi da cui dipende, al massimo 400 caratteri ciascuno;
+   - se è un nuovo tentativo, l'esito delle clausole fallite.
+
+   Nessuna cronologia di altri nodi.
+5. L'esecutore lavora con le operazioni consuete e chiude con **`node_done {summary}`**. Questa operazione sostituisce `complete_step` e `finish_task`.
+6. Il Manager controlla le clausole. Se passano chiude il nodo; altrimenti ritenta o lo blocca.
+7. Il task termina quando:
+   - il nodo `fine` passa, e il flusso è concluso;
+   - il budget del task è esaurito;
+   - il flusso aspetta l'utente o è bloccato.
+
+   Il task successivo riprende dal primo nodo aperto.
+
+### 8.3 Eventi
+
+`flow.created`, `flow.invalid`, `flow.approved`, `flow.revised`, `node.started`, `node.check_failed`, `node.closed`, `node.blocked`, `node.waiting_user`, `flow.completed`. Ogni evento di nodo porta `node`, `attempt`, `executor` e i token spesi.
+
+## 9. Pagina Web
+
+**Vista Flusso**, una nuova scheda della dashboard per il progetto selezionato:
+
+- **Grafo a livelli in SVG.**
+  - Un nodo per riquadro, frecce per `after`, archi tratteggiati per `on_fail`.
+  - I figli di un `per_ogni` stanno in una riga raggruppata, che si può comprimere.
+- **Stato per nodo**, con colore, icona ed etichetta (mai solo il colore):
+  - in attesa: grigio;
+  - in corso: accento, animato;
+  - chiuso: verde ✓;
+  - fallito: arancione ↻ con il numero del tentativo;
+  - bloccato: rosso ⛔;
+  - in attesa dell'utente: giallo ✋.
+- **Pannello del nodo**, al clic: obiettivo, esecutore, ingressi e uscite (con link ai file), clausole con l'ultimo esito, tentativi, riassunto, token.
+- **Barra in alto**:
+  - avanzamento ("6 di 9 nodi chiusi");
+  - token totali e per nodo;
+  - pulsanti *Approva flusso*, *Chiedi revisione* e *Modifica JSON*.
+- **Aggiornamento in tempo reale** dagli eventi `node.*`, come oggi per la cronologia del task.
+
+**API** (stessa autenticazione della dashboard):
+
+| Metodo | Percorso | Uso |
+|---|---|---|
+| GET | `/api/v1/web/flow?project=` | Definizione corrente + stato dei nodi |
+| GET | `/api/v1/web/flow/revisions?project=` | Elenco delle revisioni |
+| POST | `/api/v1/web/flow/approve` | Approva la definizione corrente |
+| PUT | `/api/v1/web/flow` | Sostituisce la definizione (validata come una revisione) |
+| POST | `/api/v1/web/flow/nodes/<id>/answer` | Risponde a una clausola `approval` |
+
+Un'anteprima statica del grafo, con il flusso del progetto 16, è in [flusso_anteprima.html](flusso_anteprima.html).
+
+## 10. Esempio: il romanzo del progetto 16
+
+```json
+{
+  "schema": 1,
+  "title": "La custode di Capo Bianco",
+  "goal": "Romanzo breve di cinque capitoli in italiano, consegnato in romanzo.md e romanzo.html.",
+  "revision": 1,
+  "nodes": [
+    {"id": "scheda", "type": "lavoro", "title": "Scheda della storia", "executor": "AgentMaster",
+     "goal": "Trama, personaggi, luoghi e piano dei cinque capitoli.",
+     "outputs": ["scheda_storia.md"],
+     "done": [{"chars": {"file": "scheda_storia.md", "min": 1200, "max": 4500}}]},
+    {"id": "capitoli", "type": "per_ogni", "title": "Capitoli", "after": ["scheda"],
+     "items": {"from": 1, "to": 5}, "sequential": true,
+     "node": {"type": "lavoro", "title": "Capitolo {n}", "executor": "AgentMaster",
+              "goal": "Scrivi il capitolo {n} seguendo il piano della scheda.",
+              "inputs": ["scheda_storia.md"], "outputs": ["capitolo_{n:02}.md"],
+              "notes": "Titolo '# Capitolo {n} — ...', terza persona, passato remoto, con dialoghi.",
+              "done": [{"chars": {"file": "capitolo_{n:02}.md", "min": 3500, "max": 4000, "exclude_title": true}}]}},
+    {"id": "coerenza", "type": "revisione", "title": "Coerenza della storia", "after": ["capitoli"],
+     "files": ["scheda_storia.md", "capitolo_01.md", "capitolo_02.md", "capitolo_03.md", "capitolo_04.md", "capitolo_05.md"],
+     "criteria": "Personaggi, luoghi e fatti coerenti con la scheda; il finale chiude la trama.",
+     "reviewer": "AgentInspector", "on_fail": "capitoli",
+     "done": [{"review": {"criteria": "Coerenza", "min_score": 70}}]},
+    {"id": "assembla", "type": "lavoro", "title": "Assemblaggio", "executor": "AgentCoder", "after": ["coerenza"],
+     "goal": "Tool che unisce i cinque capitoli in romanzo.md e romanzo.html senza modificarli.",
+     "inputs": ["capitolo_01.md", "capitolo_02.md", "capitolo_03.md", "capitolo_04.md", "capitolo_05.md"],
+     "outputs": ["romanzo.md", "romanzo.html"],
+     "done": [{"exists": "romanzo.md"}, {"exists": "romanzo.html"},
+              {"contains": {"file": "romanzo.md", "text": "# Capitolo 5"}}]},
+    {"id": "fine", "type": "fine", "title": "Romanzo consegnato", "after": ["assembla"],
+     "done": [{"count": {"glob": "capitolo_*.md", "equals": 5}}, {"summary_equals": "CAPITOLI=5"}]}
+  ]
+}
+```
+
+Altri esempi da preparare per il prompt di FlowChartAgent:
+
+- **Filmato breve**: soggetto → sceneggiatura → `per_ogni` scena (descrizione, prompt immagini, testo voce) → revisione del ritmo → montaggio con tool → approvazione dell'utente → fine.
+- **Progetto software**: requisiti → architettura → `per_ogni` modulo (codice e test) → test d'integrazione con `tool_exit` → documentazione → fine.
+
+## 11. Cosa si rimuove
+
+### ToolAgent
+
+| Dove | Cosa |
+|---|---|
+| `ProjectPanel.cpp` (57 occorrenze), `ProjectPanel.h` | Preparazione del catalogo, cache `toolAgentCacheWriter`, `toolAgentMarkdown`, `useToolAgent` |
+| `forms/ProjectPanel.ui` | Casella `useToolAgent` → `useFlow` |
+| Database | `tool_agent_options` → `flow_options` (migrazione all'apertura del progetto) |
+| Profili | Riga `ToolAgent` rinominata `FlowChartAgent`, conservando provider e modello |
+| `templates/ToolAgent.default.md` | → `templates/FlowChartAgent.default.md` |
+| `Scheduler.cpp`, `ManagerApi.cpp`, `TaskTools.cpp`, `PrivateAgents.cpp`, `main.cpp` | Riferimenti e opzione API `tool_agent` → `flow` |
+| `web/` | Opzione, etichette, colore `--a-tool` → `--a-flow` |
+| Manuale, README, `run_replay.py` | Testi e configurazione |
+
+Il riassunto del catalogo non serve più: FlowChartAgent riceve l'elenco dei tool con le guide brevi, e gli esecutori hanno `list_tools`.
+
+### Modalità Step
+
+- `StepMode.cpp` diventa `Flow.cpp`. Si riusano:
+  - il controllo delle lunghezze;
+  - la ricerca degli output nei nomi del task;
+  - la cronologia limitata;
+  - il blocco del contesto prima dell'ultimo risultato.
+- Si rimuovono `submit_plan`, `complete_step`, `revise_plan`, `snapshot["stepPlan"]`, l'opzione `stepMode` e la tabella `step_mode_options`.
+- I casi di replay `step_mode_*` vengono riscritti come casi `flow_*` con gli stessi controlli.
+
+## 12. Tappe
+
+Ogni tappa termina con la suite di replay verde e un commit; le run reali solo dove indicato.
+
+| Tappa | Contenuto | Verifica |
+|---|---|---|
+| T1 ✓ | Schema, espansione di `per_ogni`, validatore V1–V10, R1–R3 | `FlowSpecTest`: 37 casi, flussi validi e almeno uno per ogni errore |
+| T2 | FlowChartAgent al posto di ToolAgent: prompt, profilo, migrazione, generazione e ripetizione in caso di flusso non valido | Replay con flusso scritto a mano come risposta del modello |
+| T3 | Esecuzione di `lavoro` e `fine`, clausole deterministiche, `node_done`, contesto per nodo, stato nel database | Replay del romanzo in miniatura (3 nodi) |
+| T4 | `per_ogni`, `revisione` con Inspector, `on_fail`, ritentativi | Replay con una clausola fallita e una revisione negativa |
+| T5 | Revisione del flusso, ripresa tra task diversi, output del flusso con nome canonico | Replay su due task consecutivi |
+| T6 | Vista Flusso nella dashboard e API | Prova nel browser integrato con un flusso di replay |
+| T7 | Rimozione della modalità Step e del codice ToolAgent rimasto; manuale | Suite completa |
+| T8 | **Run reale del progetto 16** in un progetto pulito | Romanzo valido con `check_romanzo.py`; obiettivo < 500 k token |
+
+## 13. Rischi e punti aperti
+
+- **Coerenza tra nodi con contesto fresco.** Un capitolo vede la scheda e i riassunti dei capitoli precedenti, non il loro testo. Se non basta:
+  - riassunti più lunghi per i nodi `sequential`;
+  - in ingresso anche il capitolo precedente intero.
+
+  Da misurare in T8.
+- **Qualità del flusso generato.** Dipende dal prompt e dagli esempi di FlowChartAgent. La validazione ferma i flussi rotti, non quelli poveri: per questo l'approvazione è attiva di default.
+- **Esecuzione parallela** dei nodi indipendenti: lo schema la permette (`sequential: false`, nodi senza `after` comune). La prima versione esegue un nodo alla volta.
+- **Budget per nodo.** Da decidere se aggiungere `max_tokens` al nodo o lasciare solo il budget del task.
+- **Modifica del flusso a mano.** La prima versione offre un editor JSON con validazione; la modifica grafica (trascinare nodi, aggiungere archi) è rimandata.

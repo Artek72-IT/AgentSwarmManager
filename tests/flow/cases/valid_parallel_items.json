@@ -1,0 +1,135 @@
+{
+  "title": "Text items, {item} and {n:03}, independent repetitions and a review by the user",
+  "flow": {
+    "schema": 1,
+    "title": "Filmato dimostrativo",
+    "goal": "Filmato di tre scene con voce fuori campo.",
+    "nodes": [
+      {
+        "id": "soggetto",
+        "type": "lavoro",
+        "title": "Soggetto",
+        "executor": "AgentWorker",
+        "goal": "Idea e struttura del filmato.",
+        "inputs": [
+          "brief.md"
+        ],
+        "outputs": [
+          "soggetto.md"
+        ],
+        "done": [
+          {
+            "exists": "soggetto.md"
+          }
+        ],
+        "max_attempts": 2
+      },
+      {
+        "id": "scene",
+        "type": "per_ogni",
+        "title": "Scene",
+        "after": [
+          "soggetto"
+        ],
+        "sequential": false,
+        "items": [
+          "intro",
+          "demo",
+          "chiusura"
+        ],
+        "node": {
+          "title": "Scena {item}",
+          "executor": "AgentMaster",
+          "goal": "Testo e immagini della scena {item}.",
+          "inputs": [
+            "soggetto.md"
+          ],
+          "outputs": [
+            "scena_{n:03}_{item}.md"
+          ],
+          "done": [
+            {
+              "chars": {
+                "file": "scena_{n:03}_{item}.md",
+                "max": 1500
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "ok_utente",
+        "type": "revisione",
+        "title": "Approvazione",
+        "after": [
+          "scene"
+        ],
+        "files": [
+          "scena_001_intro.md",
+          "scena_002_demo.md",
+          "scena_003_chiusura.md"
+        ],
+        "criteria": "Il ritmo è adatto a un filmato di due minuti?",
+        "reviewer": "utente",
+        "done": [
+          {
+            "approval": "Approvi le tre scene?"
+          }
+        ]
+      },
+      {
+        "id": "fine",
+        "type": "fine",
+        "title": "Fine",
+        "after": [
+          "ok_utente"
+        ],
+        "done": [
+          {
+            "count": {
+              "glob": "scena_*.md",
+              "min": 3
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "files": [
+      "Brief.md"
+    ],
+    "executors": [
+      "AgentMaster",
+      "AgentWorker"
+    ]
+  },
+  "expect": {
+    "ok": true,
+    "codes": [],
+    "order": [
+      "soggetto",
+      "scene.1",
+      "scene.2",
+      "scene.3",
+      "scene",
+      "ok_utente",
+      "fine"
+    ],
+    "nodes": {
+      "scene.2": {
+        "after": [
+          "soggetto"
+        ],
+        "outputs": [
+          "scena_002_demo.md"
+        ],
+        "title": "Scena demo",
+        "item": "demo"
+      },
+      "soggetto": {
+        "max_attempts": 2
+      }
+    }
+  }
+}

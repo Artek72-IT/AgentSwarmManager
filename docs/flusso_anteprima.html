@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anteprima vista Flusso</title>
+<style>
+:root{
+  color-scheme:light;
+  --page:#eef3f6; --surface:#ffffff; --surface-2:#f5f9fa; --line:#d6e2e7; --line-strong:#b9cbd3;
+  --ink:#14283a; --ink-2:#55707f; --ink-3:#7b939f; --accent:#00687a; --accent-soft:#e1f2f3;
+  --a-master:#257de0; --a-coder:#f47230; --a-inspector:#00b894;
+  --good:#0aac23; --good-ink:#006c10; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d;
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --page:#0e171e; --surface:#17222b; --surface-2:#1d2a34; --line:#2a3a46; --line-strong:#3a4d5a;
+  --ink:#e8f0f4; --ink-2:#a3b5bf; --ink-3:#7d929d; --accent:#3fb6c6; --accent-soft:#16333b;
+  --a-master:#338ced; --a-coder:#e76624; --a-inspector:#00a888; --good-ink:#53c556;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:14px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;font-weight:600}
+.note{font-size:12px;color:var(--ink-3)}
+.stat{font-size:13px;color:var(--ink-2)} .stat b{color:var(--ink);font-variant-numeric:tabular-nums}
+.bar{width:160px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;display:inline-block;vertical-align:middle;margin-left:6px}
+.bar i{display:block;height:100%;background:var(--good)}
+.spacer{flex:1}
+button{font:inherit;font-size:13px;padding:6px 12px;border-radius:6px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);cursor:not-allowed;opacity:.75}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:16px 20px}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+#graph{overflow:auto;padding:8px}
+svg text{fill:var(--ink);font-size:13px}
+svg .sub{fill:var(--ink-2);font-size:11px}
+svg .grp{fill:var(--surface-2);stroke:var(--line-strong);stroke-dasharray:4 3}
+svg .grplabel{fill:var(--ink-2);font-size:12px;font-weight:600}
+svg .edge{fill:none;stroke:var(--line-strong);stroke-width:1.5}
+svg .fail{fill:none;stroke:var(--serious);stroke-width:1.5;stroke-dasharray:5 4}
+svg .node rect.box{fill:var(--surface);stroke:var(--line-strong);stroke-width:1.5}
+svg .node{cursor:pointer}
+svg .node:hover rect.box{stroke:var(--accent)}
+svg .node.sel rect.box{stroke:var(--accent);stroke-width:2.5}
+svg .node.chiuso rect.box{stroke:var(--good)}
+svg .node.in_corso rect.box{stroke:var(--accent);stroke-width:2}
+svg .node.in_corso rect.box{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{stroke-opacity:.35}}
+@media (prefers-reduced-motion:reduce){svg .node.in_corso rect.box{animation:none}}
+svg .stripe{stroke:none}
+svg .badge{font-size:11px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.legend span::before{content:attr(data-icon);margin-right:4px}
+aside{padding:16px}
+aside h2{font-size:15px;margin:0 0 4px}
+aside .state{font-size:12px;font-weight:600;margin-bottom:12px}
+aside dl{margin:0;font-size:13px}
+aside dt{color:var(--ink-3);font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:10px}
+aside dd{margin:2px 0 0}
+aside ul{margin:2px 0 0;padding-left:18px}
+.ok{color:var(--good-ink)} .ko{color:var(--critical)} .wait{color:var(--ink-3)}
+code{font-size:12px;background:var(--surface-2);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Flusso · La custode di Capo Bianco</h1>
+    <div class="note">Anteprima statica con stati simulati · revisione 1 · progetto 16</div>
+  </div>
+  <div class="stat">Nodi chiusi <b id="closed"></b><span class="bar"><i id="barFill"></i></span></div>
+  <div class="stat">Token <b id="tokens"></b></div>
+  <div class="spacer"></div>
+  <button disabled>Modifica JSON</button>
+  <button disabled>Chiedi revisione</button>
+  <button class="primary" disabled>Approva flusso</button>
+</header>
+<main>
+  <section class="card">
+    <div id="graph"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <aside class="card" id="panel"></aside>
+</main>
+<script>
+const STATES={
+  in_attesa:{label:"In attesa",icon:"○",color:"var(--ink-3)"},
+  in_corso:{label:"In corso",icon:"▶",color:"var(--accent)"},
+  chiuso:{label:"Chiuso",icon:"✓",color:"var(--good)"},
+  fallito:{label:"Clausola fallita, ritenta",icon:"↻",color:"var(--serious)"},
+  bloccato:{label:"Bloccato",icon:"⛔",color:"var(--critical)"},
+  in_attesa_utente:{label:"Attende l'utente",icon:"✋",color:"var(--warning)"}
+};
+const EXECUTORS={AgentMaster:"var(--a-master)",AgentCoder:"var(--a-coder)",AgentInspector:"var(--a-inspector)",Manager:"var(--ink-3)"};
+
+// Flow of the design document, section 10, with simulated runtime state.
+const flow={nodes:[
+  {id:"scheda",type:"lavoro",title:"Scheda della storia",executor:"AgentMaster",goal:"Trama, personaggi, luoghi e piano dei cinque capitoli.",
+   outputs:["scheda_storia.md"],done:["scheda_storia.md: 1.200–4.500 caratteri"],
+   state:"chiuso",attempt:1,tokens:41200,checks:[["ok","scheda_storia.md: 2.967 caratteri"]],
+   summary:"Faro di Capo Bianco, 1952: Elena, Tommaso, Agata; naufragio del 1938; piano in cinque capitoli."},
+  {id:"capitoli",type:"per_ogni",title:"Capitoli",after:["scheda"],sequential:true,items:[1,2,3,4,5]},
+  {id:"coerenza",type:"revisione",title:"Coerenza della storia",executor:"AgentInspector",after:["capitoli"],on_fail:"capitoli",
+   goal:"Personaggi, luoghi e fatti coerenti con la scheda; il finale chiude la trama.",done:["Punteggio Inspector ≥ 70"],state:"in_attesa"},
+  {id:"assembla",type:"lavoro",title:"Assemblaggio",executor:"AgentCoder",after:["coerenza"],
+   goal:"Tool che unisce i cinque capitoli in romanzo.md e romanzo.html senza modificarli.",
+   inputs:["capitolo_01.md … capitolo_05.md"],outputs:["romanzo.md","romanzo.html"],
+   done:["romanzo.md esiste","romanzo.html esiste","romanzo.md contiene “# Capitolo 5”"],state:"in_attesa"},
+  {id:"fine",type:"fine",title:"Romanzo consegnato",executor:"Manager",after:["assembla"],
+   done:["5 file capitolo_*.md","Riepilogo = CAPITOLI=5"],state:"in_attesa"}
+]};
+const chapterState={
+  1:{state:"chiuso",attempt:1,tokens:38400,checks:[["ok","3.989 caratteri senza titolo"]],summary:"La burrasca e il messaggio Morse captato dalla radio del faro."},
+  2:{state:"chiuso",attempt:1,tokens:35100,checks:[["ok","3.828 caratteri senza titolo"]],summary:"Arriva Tommaso Rebora; il registro della capitaneria; scontro e tregua con Elena."},
+  3:{state:"fallito",attempt:2,tokens:52700,checks:[["ko","4.212 caratteri senza titolo, ammessi 3.500–4.000"]]},
+  4:{state:"in_attesa"},5:{state:"in_attesa"}
+};
+const capitoli=flow.nodes.find(n=>n.id==="capitoli");
+capitoli.children=capitoli.items.map(n=>Object.assign({
+  id:"capitoli."+n,type:"lavoro",title:"Capitolo "+n,executor:"AgentMaster",
+  goal:"Scrivi il capitolo "+n+" seguendo il piano della scheda.",
+  inputs:["scheda_storia.md"],outputs:["capitolo_"+String(n).padStart(2,"0")+".md"],
+  done:["capitolo_"+String(n).padStart(2,"0")+".md: 3.500–4.000 caratteri senza titolo"]},chapterState[n]));
+
+const all=flow.nodes.flatMap(n=>n.children||[n]);
+const closed=all.filter(n=>n.state==="chiuso").length;
+document.getElementById("closed").textContent=closed+" di "+all.length;
+document.getElementById("barFill").style.width=(100*closed/all.length)+"%";
+document.getElementById("tokens").textContent=all.reduce((s,n)=>s+(n.tokens||0),0).toLocaleString("it-IT");
+
+// Layered layout: each top-level node sits one layer below the deepest node it depends on.
+const W=190,H=66,CW=150,GAP=22,LAYER=118,PADX=24,PADY=20;
+const layer={};
+for(const n of flow.nodes)layer[n.id]=Math.max(0,...(n.after||[]).map(a=>layer[a]+1));
+const rows=[];for(const n of flow.nodes)(rows[layer[n.id]]??=[]).push(n);
+const widthOf=n=>n.children?n.children.length*CW+(n.children.length-1)*GAP+32:W;
+const svgW=Math.max(...rows.map(r=>r.reduce((s,n)=>s+widthOf(n),0)+(r.length-1)*40))+2*PADX+70;
+const pos={};
+rows.forEach((r,i)=>{
+  let x=(svgW-70-(r.reduce((s,n)=>s+widthOf(n),0)+(r.length-1)*40))/2;
+  for(const n of r){pos[n.id]={x,y:PADY+i*LAYER+(n.children?0:12),w:widthOf(n),h:n.children?H+46:H};x+=widthOf(n)+40;}
+});
+const svgH=PADY*2+(rows.length-1)*LAYER+H+46;
+const ns="http://www.w3.org/2000/svg";
+const el=(tag,attrs,parent)=>{const e=document.createElementNS(ns,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent&&parent.appendChild(e);return e;};
+const svg=el("svg",{width:svgW,height:svgH,viewBox:`0 0 ${svgW} ${svgH}`,role:"img","aria-label":"Grafo del flusso"});
+el("defs",{},svg).innerHTML=
+  '<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--line-strong)"/></marker>'+
+  '<marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--serious)"/></marker>';
+const edges=el("g",{},svg),nodes=el("g",{},svg);
+for(const n of flow.nodes)for(const a of n.after||[]){
+  const s=pos[a],t=pos[n.id],x1=s.x+s.w/2,y1=s.y+s.h,x2=t.x+t.w/2,y2=t.y-2,m=(y1+y2)/2;
+  el("path",{class:"edge",d:`M${x1} ${y1}C${x1} ${m} ${x2} ${m} ${x2} ${y2}`,"marker-end":"url(#arr)"},edges);
+}
+for(const n of flow.nodes)if(n.on_fail){
+  const s=pos[n.id],t=pos[n.on_fail],x1=s.x+s.w,y1=s.y+s.h/2,x2=t.x+t.w,y2=t.y+t.h/2,bx=Math.max(x1,x2)+60;
+  el("path",{class:"fail",d:`M${x1} ${y1}C${bx} ${y1} ${bx} ${y2} ${x2+2} ${y2}`,"marker-end":"url(#arrf)"},edges);
+  const label=el("text",{x:bx-24,y:(y1+y2)/2+4,class:"sub","text-anchor":"middle"},edges);label.textContent="se non passa";
+}
+let selected=null;
+function drawNode(n,x,y,w){
+  const st=STATES[n.state||"in_attesa"];
+  const g=el("g",{class:"node "+(n.state||"in_attesa"),tabindex:0,role:"button","aria-label":n.title+": "+st.label},nodes);
+  el("rect",{class:"box",x,y,width:w,height:H,rx:8},g);
+  el("rect",{class:"stripe",x:x+1,y:y+1,width:5,height:H-2,rx:3,fill:EXECUTORS[n.executor]||"var(--ink-3)"},g);
+  const t=el("text",{x:x+16,y:y+24},g);t.textContent=n.title;
+  const sub=el("text",{x:x+16,y:y+44,class:"sub"},g);
+  sub.textContent=n.type==="fine"?"clausola di fine":n.type==="revisione"?"revisione · Inspector":(n.executor||"").replace("Agent","");
+  const b=el("text",{x:x+w-10,y:y+24,"text-anchor":"end",class:"badge",fill:st.color},g);
+  b.textContent=st.icon+(n.attempt>1?" "+n.attempt:"");
+  if(n.tokens){const k=el("text",{x:x+w-10,y:y+44,"text-anchor":"end",class:"sub"},g);k.textContent=Math.round(n.tokens/1000)+"k";}
+  g.addEventListener("click",()=>select(n,g));
+  g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(n,g);}});
+  return g;
+}
+for(const n of flow.nodes){
+  const p=pos[n.id];
+  if(!n.children){const g=drawNode(n,p.x,p.y,p.w);if(n.id==="scheda")selected=[n,g];continue;}
+  el("rect",{class:"grp",x:p.x,y:p.y,width:p.w,height:p.h,rx:10},nodes);
+  const l=el("text",{x:p.x+14,y:p.y+22,class:"grplabel"},nodes);
+  l.textContent=`Per ogni capitolo · ${n.items.length} ripetizioni · in sequenza`;
+  n.children.forEach((c,i)=>{
+    const x=p.x+16+i*(CW+GAP),y=p.y+34;
+    const g=drawNode(c,x,y,CW);
+    if(c.state==="fallito")selected=[c,g];
+    if(i>0)el("path",{class:"edge",d:`M${x-GAP} ${y+H/2}L${x-2} ${y+H/2}`,"marker-end":"url(#arr)"},edges);
+  });
+}
+document.getElementById("graph").appendChild(svg);
+
+const panel=document.getElementById("panel");
+const list=items=>items&&items.length?"<ul>"+items.map(i=>"<li>"+i+"</li>").join("")+"</ul>":"<span class='wait'>—</span>";
+function select(n,g){
+  document.querySelectorAll(".node.sel").forEach(e=>e.classList.remove("sel"));g.classList.add("sel");
+  const st=STATES[n.state||"in_attesa"];
+  const checks=n.checks?n.checks.map(([k,t])=>`<li class="${k==="ok"?"ok":"ko"}">${k==="ok"?"✓":"✗"} ${t}</li>`).join(""):"";
+  panel.innerHTML=`<h2>${n.title}</h2><div class="state" style="color:${st.color}">${st.icon} ${st.label}${n.attempt?" · tentativo "+n.attempt+" di 3":""}</div>
+  <dl><dt>Esecutore</dt><dd>${n.executor||"—"}</dd>
+  <dt>Obiettivo</dt><dd>${n.goal||"—"}</dd>
+  <dt>Ingressi</dt><dd>${list((n.inputs||[]).map(f=>"<code>"+f+"</code>"))}</dd>
+  <dt>Uscite</dt><dd>${list((n.outputs||[]).map(f=>"<code>"+f+"</code>"))}</dd>
+  <dt>Clausole di fine</dt><dd>${list(n.done)}</dd>
+  ${checks?`<dt>Ultimo controllo</dt><dd><ul>${checks}</ul></dd>`:""}
+  <dt>Riassunto</dt><dd>${n.summary||"<span class='wait'>—</span>"}</dd>
+  <dt>Token</dt><dd>${n.tokens?n.tokens.toLocaleString("it-IT"):"—"}</dd></dl>`;
+}
+select(...selected);
+document.getElementById("legend").innerHTML=Object.values(STATES).map(s=>`<span data-icon="${s.icon}">${s.label}</span>`).join("")+
+  `<span>▌ colore della barra = esecutore</span><span>⤺ tratteggio = torna indietro se la revisione non passa</span>`;
+</script>
+</body>
+</html>

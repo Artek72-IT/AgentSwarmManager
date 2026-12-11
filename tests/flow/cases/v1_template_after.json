@@ -1,0 +1,160 @@
+{
+  "title": "The per_ogni template has no id or after of its own",
+  "flow": {
+    "schema": 1,
+    "title": "La custode di Capo Bianco",
+    "goal": "Romanzo breve di cinque capitoli in italiano, consegnato in romanzo.md e romanzo.html.",
+    "revision": 1,
+    "nodes": [
+      {
+        "id": "scheda",
+        "type": "lavoro",
+        "title": "Scheda della storia",
+        "executor": "AgentMaster",
+        "goal": "Trama, personaggi, luoghi e piano dei cinque capitoli.",
+        "outputs": [
+          "scheda_storia.md"
+        ],
+        "done": [
+          {
+            "chars": {
+              "file": "scheda_storia.md",
+              "min": 1200,
+              "max": 4500
+            }
+          }
+        ]
+      },
+      {
+        "id": "capitoli",
+        "type": "per_ogni",
+        "title": "Capitoli",
+        "after": [
+          "scheda"
+        ],
+        "items": {
+          "from": 1,
+          "to": 5
+        },
+        "sequential": true,
+        "node": {
+          "type": "lavoro",
+          "title": "Capitolo {n}",
+          "executor": "AgentMaster",
+          "goal": "Scrivi il capitolo {n} seguendo il piano della scheda.",
+          "inputs": [
+            "scheda_storia.md"
+          ],
+          "outputs": [
+            "capitolo_{n:02}.md"
+          ],
+          "notes": "Titolo '# Capitolo {n} — ...', terza persona, passato remoto, con dialoghi.",
+          "done": [
+            {
+              "chars": {
+                "file": "capitolo_{n:02}.md",
+                "min": 3500,
+                "max": 4000,
+                "exclude_title": true
+              }
+            }
+          ],
+          "after": [
+            "scheda"
+          ]
+        }
+      },
+      {
+        "id": "coerenza",
+        "type": "revisione",
+        "title": "Coerenza della storia",
+        "after": [
+          "capitoli"
+        ],
+        "files": [
+          "scheda_storia.md",
+          "capitolo_01.md",
+          "capitolo_02.md",
+          "capitolo_03.md",
+          "capitolo_04.md",
+          "capitolo_05.md"
+        ],
+        "criteria": "Personaggi, luoghi e fatti coerenti con la scheda; il finale chiude la trama.",
+        "reviewer": "AgentInspector",
+        "on_fail": "capitoli",
+        "done": [
+          {
+            "review": {
+              "criteria": "Coerenza",
+              "min_score": 70
+            }
+          }
+        ]
+      },
+      {
+        "id": "assembla",
+        "type": "lavoro",
+        "title": "Assemblaggio",
+        "executor": "AgentCoder",
+        "after": [
+          "coerenza"
+        ],
+        "goal": "Tool che unisce i cinque capitoli in romanzo.md e romanzo.html senza modificarli.",
+        "inputs": [
+          "capitolo_01.md",
+          "capitolo_02.md",
+          "capitolo_03.md",
+          "capitolo_04.md",
+          "capitolo_05.md"
+        ],
+        "outputs": [
+          "romanzo.md",
+          "romanzo.html"
+        ],
+        "done": [
+          {
+            "exists": "romanzo.md"
+          },
+          {
+            "exists": "romanzo.html"
+          },
+          {
+            "contains": {
+              "file": "romanzo.md",
+              "text": "# Capitolo 5"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fine",
+        "type": "fine",
+        "title": "Romanzo consegnato",
+        "after": [
+          "assembla"
+        ],
+        "done": [
+          {
+            "count": {
+              "glob": "capitolo_*.md",
+              "equals": 5
+            }
+          },
+          {
+            "summary_equals": "CAPITOLI=5"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {},
+  "expect": {
+    "ok": false,
+    "codes": [
+      "V1"
+    ],
+    "messages": [
+      "Field after is not allowed in a per_ogni template node"
+    ]
+  }
+}
