@@ -1,0 +1,145 @@
+{
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 10
+  },
+  "task_files": {
+    "testo.txt": "uno due tre\n"
+  },
+  "markdown": "Leggi testo.txt e rispondi con il numero di parole.",
+  "timeout_s": 180,
+  "title": "An agent that keeps recalling the same step is stopped after five refused recalls, even with a high attempt limit: the task is blocked with a recall loop reason before the next request (real run 21)",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "testo.txt"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "recall",
+          "args": {
+            "step": "1",
+            "offset": "0",
+            "length": "2048"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "blocked",
+    "event_counts": [
+      {
+        "type": "recall.repeated",
+        "count": 5
+      }
+    ],
+    "event_details": [
+      {
+        "type": "task.blocked",
+        "contains": "Recall loop"
+      }
+    ]
+  }
+}

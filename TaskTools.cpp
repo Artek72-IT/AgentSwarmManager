@@ -1639,6 +1639,25 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             finish(false,"Could not read the step archive.");return;
         }
         if(!row.next()){finish(true,"Step unavailable for this agent and task.");return;}
+        // A recalled page does not stay in the agent's prompt: an agent that keeps recalling the same step to assemble a
+        // larger picture never gets there. After three recalls of a step the agent is told to work with what it has;
+        // each refusal is a failed operation (it counts toward the agent's attempts), and after five refusals the task
+        // is blocked before the next request even when the attempt limit is higher.
+        auto recalls=snapshot.value("recallCounts").toObject();
+        const QString recallKey=actor+"|"+assignmentId+"|"+QString::number(step);
+        const int recalled=recalls.value(recallKey).toInt()+1;
+        recalls[recallKey]=recalled;
+        snapshot["recallCounts"]=recalls;
+        if(recalled>3){
+            const int refused=snapshot.value("recallRefusals").toInt()+1;
+            snapshot["recallRefusals"]=refused;
+            timeline("recall.repeated",actor,id,{{"step",step},{"count",recalled},{"refused",refused}});
+            if(refused>=5)snapshot["recallLoop"]=actor;
+            finish(false,"Step "+QString::number(step)+" was already recalled "+QString::number(recalled-1)+
+                " times in this task and is not recalled again: a recalled page does not stay in your prompt. "
+                "Work with what you have now: write the result, or save notes with write_file and continue from them.");
+            return;
+        }
         const QString details="Command: "+row.value(0).toString()+"\n\n"+row.value(1).toString();
         finish(true,Reads::recallPage(details,step,request.offset,request.length));return;
     }

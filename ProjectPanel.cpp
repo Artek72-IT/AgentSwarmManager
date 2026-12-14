@@ -978,6 +978,10 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         snapshot["decisionStartupChecked"]=true;
         if(routeMasterDecision("start",payload))return;
     }
+    if(snapshot.value("recallLoop").toString()==actor){
+        blockTask(actor,{},"Recall loop: the agent kept recalling the same earlier results instead of producing the result. "
+            "Raise its Cloud context tokens so that the results stay in its prompt, or split the assignment.");return;
+    }
     if((actor=="AgentInspector" && !snapshot.value("inspectorEnabled").toBool(true)) ||
        (actor.startsWith("AgentCoder") && !snapshot.value("coderEnabled").toBool(true))){
         blockTask(actor,{},"The agent is disabled for this task.");return;
