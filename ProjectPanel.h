@@ -155,6 +155,7 @@ private:
                    const QStringList &prefetchOperations={});
     bool requestHtmlReview(const QString &actor,const QString &id,const QString &name,const QString &context);
     QJsonArray testedTools();
+    QJsonArray privateTools();
     bool importLegacyArtifacts();
     bool publishTool(const QString &name,const QString &revision,const QString &job,
                      const QByteArray &tool,const QByteArray &guide,QString &error);

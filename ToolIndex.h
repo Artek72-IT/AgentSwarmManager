@@ -35,9 +35,9 @@ inline QString toolGuidePurpose(const QString &guide){
     return purpose;
 }
 
-inline QString projectToolIndex(const QString &rootPath, const QJsonArray &tested){
+inline QString projectToolIndex(const QString &rootPath, const QJsonArray &tested, const QJsonArray &privates={}){
     Q_UNUSED(rootPath);
-    if(tested.isEmpty())return "No tools available. Do not request the catalog again.";
+    if(tested.isEmpty() && privates.isEmpty())return "No tools available. Do not request the catalog again.";
     QStringList scripts,binaries;
     for(const auto &entry:tested){
         const QString name=entry.toObject()["file"].toString();
@@ -48,12 +48,21 @@ inline QString projectToolIndex(const QString &rootPath, const QJsonArray &teste
     QString body="# Project tools\n\n## Available Python scripts\n\n";
     body+=scripts.isEmpty()?"None.":scripts.join("\n");
     if(!binaries.isEmpty())body+="\n\n## Available executables\n\n"+binaries.join("\n");
+    if(!privates.isEmpty()){
+        body+="\n\n## Private tools\n\nInstalled by the user: run them with run_tool as their guide says (tool_guide). "
+              "Their files are not accessible.\n";
+        for(const auto &entry:privates){
+            const auto tool=entry.toObject();
+            const QString purpose=toolGuidePurpose(tool["guide"].toString());
+            body+="\n"+tool["file"].toString()+(purpose.isEmpty()?QString():" - "+purpose);
+        }
+    }
     body+="\n";
     return body;
 }
 
-inline bool writeToolIndex(const QString &rootPath,const QJsonArray &tested){
+inline bool writeToolIndex(const QString &rootPath,const QJsonArray &tested,const QJsonArray &privates={}){
     QSaveFile file(QDir(rootPath).filePath("TOOL_DEL_PROGETTO.md"));
-    QByteArray data=projectToolIndex(rootPath,tested).toUtf8();
+    QByteArray data=projectToolIndex(rootPath,tested,privates).toUtf8();
     return file.open(QIODevice::WriteOnly) && file.write(data)==data.size() && file.commit();
 }

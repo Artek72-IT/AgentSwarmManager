@@ -409,7 +409,7 @@ void ProjectPanel::saveApiTaskResult(const QString &id){
 
 QStringList ProjectPanel::projectFiles() const{
     const QDir root(QFileInfo(db.databaseName()).absolutePath());
-    const QStringList internal={"privateagents","privatejobs","taskfiles","testruns","pythonenvs","asm-build",
+    const QStringList internal={"privateagents","privatejobs","privatetools","taskfiles","testruns","pythonenvs","asm-build",
         "operazioni.log","conversazione.log","tool_del_progetto.md","agentswarmmanager.lock","wiki","ocrfiles",
         documentConfigName.toLower(),agentToolConfigName.toLower()};
     QStringList result,folders{QString()};
@@ -1310,6 +1310,54 @@ QJsonArray ProjectPanel::testedTools(){
     return result;
 }
 
+// Private tools are installed by the user in PrivateTools/<folder>/: the program (.py or .exe), GUIDA.md and tool.json
+// {"program": "name.py", "secrets": ["VARIABLE", ...]}. Agents see the name and the guide and run them with run_tool;
+// their files stay outside the agents' file operations, and no review applies. The Manager passes each one only the
+// secrets it declares, from its own environment, plus ASM_PRIVATE_DIR (the tool's data folder) and ASM_CALL_ID.
+QJsonArray ProjectPanel::privateTools(){
+    QJsonArray result;
+    const QString root=QFileInfo(db.databaseName()).absolutePath()+"/PrivateTools";
+    if(!QFileInfo(root).isDir() || !safeDirectory(root))return result;
+    static const QRegularExpression variable(R"(\A[A-Z][A-Z0-9_]{1,63}\z)");
+    const QStringList reserved={"PATH","SYSTEMROOT","WINDIR","TEMP","TMP","OPENAI_API_KEY","OPENAI_ADMIN_KEY",
+        "DEEPSEEK_API_KEY","ANTHROPIC_API_KEY"};
+    QSet<QString> names;
+    for(const auto &published:testedTools())names.insert(published.toObject()["file"].toString().toCaseFolded());
+    for(const auto &folder:QDir(root).entryInfoList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks,QDir::Name)){
+        const QString dir=folder.absoluteFilePath();
+        QFile manifest(dir+"/tool.json"),guideFile(dir+"/GUIDA.md");
+        if(!safeDirectory(dir) || QFileInfo(manifest).isSymLink() || QFileInfo(guideFile).isSymLink() ||
+           !manifest.open(QIODevice::ReadOnly) || manifest.size()>limit || !guideFile.open(QIODevice::ReadOnly) ||
+           guideFile.size()>limit){
+            log("Private tool ignored: tool.json or GUIDA.md missing | "+folder.fileName());continue;
+        }
+        const auto spec=QJsonDocument::fromJson(manifest.readAll()).object();
+        const QByteArray guide=guideFile.readAll();
+        const QString program=spec["program"].toString();
+        const QString suffix=QFileInfo(program).suffix().toLower();
+        QFile programFile(dir+"/"+program);
+        if(!validArtifactName(program) || (suffix!="py" && suffix!="exe") || QFileInfo(programFile).isSymLink() ||
+           !QFileInfo(programFile).isFile() || !validText(guide) || guide.trimmed().isEmpty() ||
+           names.contains(program.toCaseFolded()) || !programFile.open(QIODevice::ReadOnly)){
+            log("Private tool ignored: invalid program, guide or duplicate name | "+folder.fileName());continue;
+        }
+        QCryptographicHash digest(QCryptographicHash::Sha256);
+        if(!digest.addData(&programFile)){log("Private tool ignored: unreadable program | "+folder.fileName());continue;}
+        QJsonArray secrets;
+        for(const auto &entry:spec["secrets"].toArray()){
+            const QString secret=entry.toString();
+            if(variable.match(secret).hasMatch() && !reserved.contains(secret) && !secret.startsWith("ASM_"))secrets.append(secret);
+            else log("Private tool secret ignored | "+folder.fileName()+" | "+secret);
+        }
+        const QString hash=QString::fromLatin1(digest.result().toHex());
+        names.insert(program.toCaseFolded());
+        result.append(QJsonObject{{"file",program},{"dir",dir},{"secrets",secrets},{"digest",hash},
+            {"guide",toolGuideMarkdown(QString::fromUtf8(guide)).trimmed()},
+            {"revision",QUuid::createUuidV5(QUuid("6f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5"),hash).toString(QUuid::WithoutBraces)}});
+    }
+    return result;
+}
+
 bool ProjectPanel::importLegacyArtifacts(){
     QSqlQuery done(db);
     if(!sql("SELECT done FROM artifact_migration",{},&done))return false;
@@ -1831,10 +1879,30 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     }
     if(indexRead || action=="list_tools" || action=="tool_guide" || action=="run_tool"){
         const auto catalog=testedTools();
+        const auto privates=privateTools();
         const QString root=QFileInfo(db.databaseName()).absolutePath();
-        if(indexRead || action=="list_tools" || (action=="tool_guide" && catalog.isEmpty())){
-            snapshot["emptyCatalogSeen"]=catalog.isEmpty();
-            finish(true,projectToolIndex(root,catalog));return;
+        if(indexRead || action=="list_tools" || (action=="tool_guide" && catalog.isEmpty() && privates.isEmpty())){
+            snapshot["emptyCatalogSeen"]=catalog.isEmpty() && privates.isEmpty();
+            finish(true,projectToolIndex(root,catalog,privates));return;
+        }
+        snapshot.remove("privateTool");
+        for(const auto &entry:privates){
+            const auto item=entry.toObject();
+            if(item["file"].toString().compare(name,Qt::CaseInsensitive)!=0)continue;
+            const QString guide=item["guide"].toString();
+            if(action=="tool_guide"){finish(true,guide);return;}
+            const bool native=name.endsWith(".exe",Qt::CaseInsensitive);
+            const QString revision=item["revision"].toString();
+            approvedRevision=reviewRun=revision;
+            reviewSource.clear();reviewGuide=guide;
+            snapshot["reviewLanguage"]=native?"cpp":"python";
+            snapshot["privateTool"]=item;
+            if(native){snapshot["compiledRevision"]=revision;snapshot["compiledDigest"]=item["digest"];}
+            args["revision"]=revision;
+            if(args["output"].toString().trimmed().compare("stdout",Qt::CaseInsensitive)==0)args["output"]="";
+            timeline("tool.private_run",actor,id,{{"tool",item["file"].toString()},{"digest",item["digest"].toString()}});
+            localTool(native?"run_cpp":"run_python",actor,id,args,payload);
+            return;
         }
         for(const auto &entry:catalog){
             const auto item=entry.toObject();
@@ -2021,6 +2089,10 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     // An execution request must refer to the current approved revision. Native execution also requires a matching build.
     const bool native=action=="run_cpp";
     const bool run=native || action=="run_python",install=action=="install_package";
+    // A private tool (privateTools()) runs as the user installed it: no wrapper, its declared secrets, its data folder.
+    const QJsonObject privateTool=snapshot.value("privateTool").toObject();
+    const bool privateRun=run && !privateTool.isEmpty() && privateTool["revision"].toString()==approvedRevision;
+    const QString privateProgram=privateRun?QDir(privateTool["dir"].toString()).filePath(privateTool["file"].toString()):QString();
     const QString package=args["package"].toString();
     const QString version=args["version"].toString();
     const QRegularExpression distribution(R"(\A[A-Za-z0-9][A-Za-z0-9._-]{0,100}\z)");
@@ -2096,7 +2168,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     if(native){
         staging=std::make_shared<QTemporaryDir>(stagingRoot+"/run-XXXXXX");
         interpreter=staging->filePath("tool.exe");
-        QFile candidate(QDir(taskDirectory()).filePath(name));
+        QFile candidate(privateRun?privateProgram:QDir(taskDirectory()).filePath(name));
         if(!staging->isValid() || !candidate.copy(interpreter)){finish(false,"Could not prepare the executable");return;}
         QFile staged(interpreter);
         QCryptographicHash digest(QCryptographicHash::Sha256);
@@ -2116,6 +2188,16 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     } else {
         staging=std::make_shared<QTemporaryDir>(stagingRoot+"/run-XXXXXX");
         if(!staging->isValid() || !safeDirectory(staging->path())){finish(false,"Temporary folder unavailable");return;}
+        if(privateRun){
+            QFile program(privateProgram);
+            QCryptographicHash digest(QCryptographicHash::Sha256);
+            if(!program.open(QIODevice::ReadOnly) || !digest.addData(&program) ||
+               QString::fromLatin1(digest.result().toHex())!=privateTool["digest"].toString()){
+                finish(false,"The private tool changed while it was starting: run it again");return;
+            }
+            if(!manifest)input=args["input"].toString().toUtf8();
+            command<<privateProgram;
+        } else {
         const QString stdinText=manifest?QString::fromUtf8(input):args["input"].toString();
         QJsonObject texts;
         if(!manifest){
@@ -2190,6 +2272,7 @@ namespace = {'__name__':'__main__', '__file__':'tool.py', 'open':manager_open, '
 pathlib.Path.open = manager_open
 exec(compile(request['source'], 'tool.py', 'exec'), namespace)
 )PY";
+        }
     }
     // Copy the declared input files into the working folder, read-only, so the tool can open them by plain name.
     QSet<QString> stagedNames{QStringLiteral("tool.exe")};
@@ -2224,6 +2307,16 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
     }
     environment.remove("OPENAI_API_KEY");environment.remove("DEEPSEEK_API_KEY");
     environment.remove("ANTHROPIC_API_KEY");environment.remove("OPENAI_ADMIN_KEY");
+    if(privateRun){
+        for(const auto &entry:privateTool["secrets"].toArray()){
+            const QString value=qEnvironmentVariable(entry.toString().toLocal8Bit().constData());
+            if(!value.isEmpty())environment.insert(entry.toString(),value);
+        }
+        const QString data=privateTool["dir"].toString()+"/data";
+        if(!QDir().mkpath(data) || !safeDirectory(data)){finish(false,"Private tool data folder unavailable");return;}
+        environment.insert("ASM_PRIVATE_DIR",QDir::toNativeSeparators(data));
+        environment.insert("ASM_CALL_ID",id);
+    }
     proc->setProcessEnvironment(environment);
     proc->setWorkingDirectory(run?staging->path():taskDirectory());
     if(staging)connect(proc,&QObject::destroyed,[staging]{});

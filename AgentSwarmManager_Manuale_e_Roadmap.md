@@ -103,6 +103,25 @@ Ogni esecuzione avviene in una cartella di lavoro temporanea (`asm-build/<task>/
 
 Per Python, l'ambiente viene creato per il task. `ASM_PYTHON` consente di indicare l'eseguibile base. **Approved Python packages** seleziona il catalogo locale delle wheel, usato dalle installazioni ammesse. Il tool scrive un riepilogo su stdout e i diagnostici su stderr. `FORMATI_PROGETTO.json`, con chiave `estensioni`, governa i formati di documento consentiti.
 
+### Tool privati e trusted
+
+Un tool privato è un tool trusted: lo installa l'utente, non un agente, e il Manager si fida del suo codice senza revisione. Serve per tool che usano chiavi o servizi esterni. Si installa in `<progetto>/PrivateTools/<cartella>/` con tre file:
+
+| File | Contenuto |
+|---|---|
+| `tool.json` | `{"program": "nome.py", "secrets": ["VARIABILE", ...]}`. Il programma è `.py` o `.exe`; `secrets` elenca le variabili d'ambiente da passargli. |
+| `GUIDA.md` | La guida per gli agenti, con la sezione `## Purpose` come quelle dei tool pubblicati. |
+| il programma | Il nome indicato in `program`. |
+
+- **Cosa vedono gli agenti:** il nome e lo scopo del tool nell'indice dei tool, e la guida nel prompt del Master. Il Master lo esegue con `run_tool` come gli altri tool, con `input` o `files`. `read_file` e `list_files` non vedono la cartella `PrivateTools`.
+- **Come viene eseguito:** non passa dall'Inspector e gira senza il wrapper Python dei tool degli agenti, nello stesso Windows job e in una cartella di lavoro temporanea. I file che scrive lì vengono salvati in TaskFiles come per gli altri tool.
+- **Cosa riceve dall'ambiente:**
+  - le variabili dichiarate in `secrets`, prese dall'ambiente del Manager; sono escluse le chiavi dei provider e le variabili di sistema;
+  - `ASM_PRIVATE_DIR`, la cartella `data` del tool, per configurazione e stato persistente;
+  - `ASM_CALL_ID`, l'id della chiamata, che resta uguale se il task riprende dopo uno stop.
+- **Modifiche al programma:** il Manager calcola l'impronta del programma all'avvio. Una modifica durante l'avvio fa fallire l'esecuzione.
+- **Nome:** un tool privato con lo stesso nome di un tool pubblicato viene ignorato.
+
 ### Confini effettivi
 
 Manager centralizza l'accesso previsto attraverso alias, validazione dei percorsi, manifest e revisioni. Inspector esamina il sorgente e la guida. I tool vengono avviati con `QProcess`, directory di lavoro predisposta e ambiente ridotto.

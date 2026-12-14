@@ -1,0 +1,104 @@
+{
+  "title": "A private tool installed by the user in PrivateTools: the Master sees its guide and runs it with run_tool; its files stay hidden from read_file and list_files; it gets only its declared secret, its data folder and the call id, and its output file is saved in TaskFiles",
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "env": {
+    "ECO_SECRET": "valore-di-prova",
+    "OTHER_SECRET": "non-dichiarato"
+  },
+  "project_files": {
+    "PrivateTools/eco/tool.json": "{\"program\": \"eco.py\", \"secrets\": [\"ECO_SECRET\"]}",
+    "PrivateTools/eco/GUIDA.md": "## Purpose\nRepeats its input for the private tools test.\n\n**Input.** Any text as `input`.\n\n**Output.** The input on stdout and in eco.txt.\n",
+    "PrivateTools/eco/eco.py": "import json, os, sys\nfrom pathlib import Path\nrequest = sys.stdin.read()\ndata = Path(os.environ[\"ASM_PRIVATE_DIR\"])\n(data / \"stato.txt\").write_text(\"chiamata \" + os.environ.get(\"ASM_CALL_ID\", \"\") + \"\\n\", encoding=\"utf-8\")\nleaks = sorted(k for k in os.environ if \"API_KEY\" in k.upper() or \"DEEPSEEK\" in k.upper() or \"CLAUDE\" in k.upper())\nPath(\"eco.txt\").write_text(\"eco: \" + request + \"\\n\", encoding=\"utf-8\")\nprint(\"SECRET=\" + (\"present\" if os.environ.get(\"ECO_SECRET\") == \"valore-di-prova\" else \"missing\"))\nprint(\"LEAK=\" + (\",\".join(leaks) or \"none\"))\nprint(\"CALL=\" + (\"yes\" if os.environ.get(\"ASM_CALL_ID\") else \"no\"))\nprint(\"ECHO=\" + request)\n"
+  },
+  "markdown": "Esegui eco.py con input ciao e rispondi con il risultato.",
+  "timeout_s": 180,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Private tools installed by the user",
+        "### eco.py",
+        "Repeats its input for the private tools test"
+      ],
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "PrivateTools/eco/tool.json"
+          }
+        },
+        {
+          "op": "list_files",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "reject_prompt": [
+        "\"secrets\"",
+        "GUIDA.md",
+        "eco/eco.py",
+        "stato.txt"
+      ],
+      "calls": [
+        {
+          "op": "run_tool",
+          "args": {
+            "name": "eco.py",
+            "input": "ciao"
+          }
+        }
+      ],
+      "expect_prompt": [
+        "read_file PrivateTools/eco/tool.json failed",
+        "Invalid filename or task folder"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "SECRET=present",
+        "LEAK=none",
+        "CALL=yes",
+        "ECHO=ciao",
+        "eco.txt"
+      ],
+      "reject_prompt": [
+        "non-dichiarato"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "ECHO=ciao"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "tool.private_run"
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/eco.txt",
+        "contains": [
+          "eco: ciao"
+        ]
+      },
+      {
+        "path": "PrivateTools/eco/data/stato.txt",
+        "contains": [
+          "chiamata "
+        ]
+      }
+    ]
+  }
+}

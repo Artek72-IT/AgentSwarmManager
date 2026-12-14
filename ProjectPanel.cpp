@@ -29,7 +29,7 @@ QString ProjectPanel::displayTaskState(const QString &state){
 }
 
 void ProjectPanel::refreshToolIndex(){
-    if(!writeToolIndex(QFileInfo(db.databaseName()).absolutePath(),testedTools()))log("Could not write the tool index");
+    if(!writeToolIndex(QFileInfo(db.databaseName()).absolutePath(),testedTools(),privateTools()))log("Could not write the tool index");
 }
 
 static bool writeGuide(const QString &path, const QString &body){
@@ -995,7 +995,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     }
     const auto profiles=snapshot.value("profiles").toObject();
     if(actor=="AgentMaster" && !snapshot["catalogChecked"].toBool()){
-        if(testedTools().isEmpty())snapshot["emptyCatalogSeen"]=true;
+        if(testedTools().isEmpty() && privateTools().isEmpty())snapshot["emptyCatalogSeen"]=true;
         snapshot["catalogChecked"]=true;
     }
     // Flow mode: before the Master works, FlowChartAgent writes the project flow (Flow.cpp).
@@ -1224,7 +1224,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     if(local && actor=="AgentWorker" && delegated)tools.append(functionTool("return_result","Return the result to Master",{{"result",stringType}}));
     QJsonArray recipients;
     QStringList eligibleCoders;
-    const bool catalogDone=actor=="AgentMaster" && snapshot["emptyCatalogSeen"].toBool() && testedTools().isEmpty();
+    const bool catalogDone=actor=="AgentMaster" && snapshot["emptyCatalogSeen"].toBool() && testedTools().isEmpty() &&
+        privateTools().isEmpty();
     if(actor=="AgentMaster"){
         privateMd.remove(QRegularExpression(R"((?m)^(?:Se vuoi controllare|Controlla) i tool[^\r\n]*`TOOL_DEL_PROGETTO\.md`\.[ \t]*(?:\r?\n)?)"));
         if(flowRunning())
@@ -1426,6 +1427,14 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             if(!guide.isEmpty())approvedGuides+="\n\n### "+tool["file"].toString()+"\n\n"+guide;
         }
         if(!approvedGuides.isEmpty())toolCatalog="## Guides for tools approved in this task"+approvedGuides;
+        QString privateGuides;
+        for(const auto &entry:privateTools()){
+            const auto tool=entry.toObject();
+            privateGuides+="\n\n### "+tool["file"].toString()+"\n\n"+tool["guide"].toString();
+        }
+        if(!privateGuides.isEmpty())
+            toolCatalog+=QString(toolCatalog.isEmpty()?"":"\n\n")+"## Private tools installed by the user\n\n"
+                "Run them with run_tool as their guide says. Their files are not accessible."+privateGuides;
     }
     const QSettings localSettings("AgentSwarmManager","Locale");
     const int maxOutput=qMax(1,local?localSettings.value("maxOutput",2048).toInt():

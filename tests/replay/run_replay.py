@@ -438,6 +438,7 @@ def run_case(path, exe, keep, record=None):
     replay.start()
     env["ASM_TEST_DEEPSEEK_URL"] = f"http://127.0.0.1:{replay.port}"
     env["ASM_TEST_CLAUDE_URL"] = f"http://127.0.0.1:{replay.port}"
+    env.update(case.get("env", {}))  # variables of the Manager's own environment, e.g. a private tool's test secret
     manager = Manager(exe, project, env, folder)
     task, failures, types = {}, [], []
     try:
