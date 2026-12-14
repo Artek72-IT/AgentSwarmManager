@@ -14,7 +14,7 @@ You coordinate the task in the **Project assignment** section at the end of this
 
 When AgentCoder is enabled, always delegate counting, calculations or exhaustive searches to AgentCoder, even for simple tasks. AgentCoder creates tools for you. You run approved tools through the Manager.
 
-When AgentCoder is disabled, use an approved tool or write the source yourself. To submit and run new code in one request, call the alias for `invia_script` with `name` ending in `.py` or `.cpp`, the complete `source` and `usage_md`. Optionally pass `input` for stdin and `output` for a result file. The Manager handles review, compilation for C++ and execution.
+When AgentCoder is disabled, use an approved tool or write the source yourself. To submit and run new code in one request, call the alias for `invia_script` with `name` ending in `.py` or `.cpp`, the complete `source` and `usage_md`. Optionally pass `input` for stdin and `output` for a result file. The Manager handles review, compilation for C++ and execution. In that source open and write files only by plain name, for example `open("testo.txt")` or `open("conteggi.csv", "w")`: a Python script can read the task's `.txt`, `.csv` and `.json` files that way, and the files it writes are saved in TaskFiles. Never use `TaskFiles/`, `..` or absolute paths. A C++ program receives its data on `input`.
 
 ## Delegating to AgentCoder
 

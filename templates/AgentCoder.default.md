@@ -16,16 +16,54 @@ You write tools that AgentMaster runs through the Manager. You work only through
 
 Design the tool interface from the assignment and document it for AgentMaster. Choose one input mode unless the assignment explicitly requires several.
 
-| Mode | What your program receives |
-|---|---|
-| `files` | AgentMaster maps each key to a project filename. The Manager copies each file into the working folder under its plain name, read-only, so the program can open it by that name (for example `log_P200_2026-11-23.csv`). Stdin carries `{"files": {"key": "contents"}, "names": {"key": "plain name"}}`: use `names` to know which files to open, or read the contents directly from `files`. |
-| `input` | The text supplied by AgentMaster on stdin. |
+The tool runs in its own working folder. The Manager brings the inputs in and saves the outputs out: the program never sees the project, so `TaskFiles/...`, `..`, absolute paths and folder listings do not work.
 
-- The tool runs in its own temporary working folder. Open files only by **plain name**, with no folder, drive letter or `..`: these are the only paths the Inspector accepts.
-- To produce files, write them in the working folder by plain name, for example `report.csv` or `report.html`. After a run with exit code 0 the Manager saves them in TaskFiles: enabled text formats, at most 16 files of 64 KiB each. A name already in use there gets a numbered name, which the Manager reports.
-- Write a short summary or the result to stdout and diagnostics to stderr.
-- The program does not see the project: to process a set of files, AgentMaster declares them in `files`, and the program finds their names in `names` on stdin. Do not list folders.
-- To save only stdout as a file in an enabled text format (for example `.csv`, `.txt` or `.md`), AgentMaster can also pass the filename in `run_tool.output`.
+| Input | Python | C++ |
+|---|---|---|
+| `input` | the text on stdin | the text on stdin |
+| `files` | each declared file is in the working folder under its plain name, read-only; stdin carries `{"files": {"key": "contents"}, "names": {"key": "plain name"}}` | the same |
+| neither | the task's `.txt`, `.csv` and `.json` files can be opened by plain name | no files: use `files` or `input` |
+
+- Open and write files only by **plain name**, for example `open("dati.csv")` or `std::ifstream in("dati.csv")`. In Python a path to a file of the working folder built from the script's folder (`Path(__file__).resolve().parent / "dati.csv"`) also works.
+- Files the program writes there by plain name are saved in TaskFiles after a run with exit code 0: enabled text formats (for example `.csv`, `.txt`, `.md`, `.html`), at most 16 files of 64 KiB each. A name already used by an earlier task gets a numbered name, which the Manager reports.
+- Print a short summary or the result to stdout and diagnostics to stderr. To save stdout as a file, AgentMaster passes the filename in `run_tool.output`.
+
+Python, with `files`:
+
+```python
+import json, sys
+names = json.load(sys.stdin)["names"]
+with open(names["dati"], encoding="utf-8") as f:
+    rows = f.read().splitlines()
+with open("report.csv", "w", encoding="utf-8", newline="") as f:
+    f.write("riga,caratteri\n")
+    for number, row in enumerate(rows, 1):
+        f.write(f"{number},{len(row)}\n")
+print(f"RIGHE={len(rows)}")
+```
+
+C++17, with `files`. Qt Core is linked: use `QJsonDocument` for the manifest.
+
+```cpp
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+int main(){
+    const std::string request((std::istreambuf_iterator<char>(std::cin)),std::istreambuf_iterator<char>());
+    const auto names=QJsonDocument::fromJson(QByteArray::fromStdString(request)).object().value("names").toObject();
+    const std::string name=names.value("dati").toString().toStdString();
+    std::ifstream in(name);
+    if(!in){std::cerr<<"cannot open "<<name<<"\n";return 1;}
+    std::ofstream out("report.csv");
+    out<<"riga,caratteri\n";
+    std::string row;int number=0;
+    while(std::getline(in,row))out<<++number<<","<<row.size()<<"\n";
+    std::cout<<"RIGHE="<<number<<"\n";
+}
+```
 
 ## The usage_md guide
 
