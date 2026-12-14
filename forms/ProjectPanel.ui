@@ -657,6 +657,16 @@
                 </widget>
                </item>
                <item>
+                <widget class="QPushButton" name="recurringButton">
+                 <property name="toolTip">
+                  <string>Assignments the Manager submits by itself at fixed intervals while this project is open.</string>
+                 </property>
+                 <property name="text">
+                  <string>Recurring tasks...</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
                 <widget class="QPushButton" name="readDocuments">
                  <property name="toolTip">
                   <string>Index files in ProjectDocuments for the next task.</string>

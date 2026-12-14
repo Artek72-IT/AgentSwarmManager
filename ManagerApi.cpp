@@ -1,4 +1,5 @@
 #include "ManagerApi.h"
+#include "RecurringSchedule.h"
 #include "ManagerCommandQueue.h"
 #include "ExperimentChecks.h"
 #include "ManagerMcpScope.h"
@@ -356,8 +357,9 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
              path=="/api/v1/tasks" || path==managerMcpCreatePath)) ||
             (method=="PUT" && (path=="/api/v1/agents" || path=="/api/v1/credentials/deepseek" ||
              (dashboardLocal && (path=="/api/v1/web/credential" || path=="/api/v1/web/budget" || path=="/api/v1/web/options" ||
-                                 path=="/api/v1/web/flow")))) ||
+                                 path=="/api/v1/web/flow" || path=="/api/v1/web/schedules")))) ||
             (method=="POST" && dashboardLocal && (path=="/api/v1/web/flow/approve" || path=="/api/v1/web/flow/revise" ||
+             path=="/api/v1/web/schedules/run" || path=="/api/v1/web/schedules/delete" ||
              (path.startsWith("/api/v1/web/flow/nodes/") && path.endsWith("/answer"))));
         const auto lengthHeader=headers.value("content-length","0");
         bool validLength=false;
@@ -597,6 +599,9 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             const QByteArray route=path.indexOf('?')<0?path:path.left(path.indexOf('?'));
             if(method=="GET" && route=="/api/v1/web/flow"){send({200,"OK"},project.flowOverview());return;}
             if(method=="GET" && route=="/api/v1/web/flow/revisions"){send({200,"OK"},{{"revisions",project.flowRevisionList()}});return;}
+            if(method=="GET" && route=="/api/v1/web/schedules"){
+                send({200,"OK"},{{"schedules",project.recurringTaskList()},{"minimum_minutes",Recurring::minimumMinutes}});return;
+            }
             const auto data=QJsonDocument::fromJson(body).object();
             const bool sameProject=data.value("project").toString()==QFileInfo(QFileInfo(project.db.databaseName()).absolutePath()).fileName();
             if(route.startsWith("/api/v1/web/flow") && (method=="POST" || method=="PUT")){
@@ -628,6 +633,26 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                         send({422,"Unprocessable Content"},{{"error",error},{"issues",QJsonArray::fromStringList(issues)}});return;
                     }
                     send({200,"OK"},saved);return;
+                }
+            }
+            // Recurring tasks (RecurringTasks.cpp): create or update, start one run now, delete.
+            if(route.startsWith("/api/v1/web/schedules") && (method=="POST" || method=="PUT")){
+                if(!sameProject){reject(*socket,{409,"Conflict"},"Il progetto indicato non è quello aperto.");return;}
+                QString error;
+                if(method=="PUT" && route=="/api/v1/web/schedules"){
+                    QJsonObject saved;
+                    if(!project.saveRecurringTask(data,saved,error)){reject(*socket,{400,"Bad Request"},error);return;}
+                    send({200,"OK"},saved);return;
+                }
+                const QString id=data.value("id").toString();
+                if(method=="POST" && route=="/api/v1/web/schedules/run"){
+                    QString task;
+                    if(!project.startRecurringTask(id,true,error,&task)){reject(*socket,{409,"Conflict"},error);return;}
+                    send({202,"Accepted"},{{"task_id",task},{"task_url","/api/v1/tasks/"+task}});return;
+                }
+                if(method=="POST" && route=="/api/v1/web/schedules/delete"){
+                    if(!project.deleteRecurringTask(id)){reject(*socket,{404,"Not Found"},"Task ciclico non trovato.");return;}
+                    send({200,"OK"},{{"deleted",true}});return;
                 }
             }
             if(method=="PUT" && sameProject){

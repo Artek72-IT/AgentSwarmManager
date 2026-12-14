@@ -58,6 +58,7 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
 - **Cloud providers** are DeepSeek, OpenAI, Claude, and the ChatGPT sign-in path available in the app.
   - **Claude** works only with an Anthropic API key from the Claude Console. A Claude Pro or Max subscription cannot be used: Anthropic's terms do not allow third-party apps to use claude.ai sign-in or subscription credentials.
 - **Provider and model per agent.** You can, for example, run a cloud model as Master and a local model as Worker.
+- **Recurring tasks.** An assignment can be submitted by the Manager itself at a fixed interval (every N minutes, hours or days) while the project is open, from the window or the web dashboard.
 - **Budgets.** Each task has a token budget, the project has an overall ceiling, and each profile has a maximum response size.
 
 ### API, MCP and automation

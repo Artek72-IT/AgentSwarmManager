@@ -226,6 +226,11 @@ async function refresh() {
         const overview = await request('/web/overview');
         if (generation === S.epoch) renderOverview(overview);
       }
+      if (S.tab === 'tasks' && now - S.lastSchedules > 10000) {
+        S.lastSchedules = now;
+        const {schedules} = await request('/web/schedules');
+        if (generation === S.epoch) { S.schedules = schedules; renderSchedules(); }
+      }
       if (S.tab === 'tasks' && S.selected) {
         const task = await request('/web/tasks/' + S.selected);
         if (generation === S.epoch) renderTask(task, true);
@@ -251,7 +256,8 @@ async function refresh() {
 }
 function resetProject() {
   S.selected = ''; S.task = null; S.pending = null; S.seenSeq = 0; S.seenTask = ''; S.spans.clear(); S.drawnTokens = '';
-  S.lastOverview = S.lastProgress = S.lastFlow = 0; settingsLoaded = '';
+  S.lastOverview = S.lastProgress = S.lastFlow = S.lastSchedules = 0; settingsLoaded = '';
+  S.schedules = []; $('scheduleList').replaceChildren(); $('scheduleCount').textContent = ''; scheduleForm(null);
   S.flow = null; S.flowNode = ''; S.flowSignature = ''; $('flowBadge').hidden = true;
   $('flowEditForm').hidden = $('flowReviseForm').hidden = true;
   $('events').replaceChildren(); $('pState').textContent = ''; $('pHistory').replaceChildren();
@@ -795,6 +801,74 @@ $('assignment').onsubmit = async e => {
     await refresh();
   });
   submitting = false;
+};
+
+/* ---------- recurring tasks ---------- */
+S.schedules = []; S.lastSchedules = 0;
+function scheduleForm(s) {
+  $('scheduleId').value = s?.id || '';
+  $('scheduleName').value = s?.name || '';
+  const every = s?.every_minutes || 1440, unit = every % 1440 === 0 ? 1440 : every % 60 === 0 ? 60 : 1;
+  $('scheduleUnit').value = String(unit); $('scheduleEvery').value = every / unit;
+  // The next run is shown in local time; left unchanged on save, the schedule keeps its own.
+  const next = s?.next_run ? new Date(s.next_run) : null;
+  $('scheduleStart').value = next ? new Date(next - next.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+  $('scheduleStart').dataset.loaded = $('scheduleStart').value;
+  $('scheduleBudget').value = s?.token_budget || 0;
+  $('scheduleMarkdown').value = s?.markdown || '';
+  $('scheduleEnabled').checked = s ? s.enabled : true;
+  $('scheduleSave').textContent = t(s ? 'Salva modifiche' : 'Salva task ciclico');
+}
+function interval(minutes) {
+  if (minutes % 1440 === 0) return minutes === 1440 ? t('giorno') : t('{n} giorni', {n: minutes / 1440});
+  if (minutes % 60 === 0) return minutes === 60 ? t('ora') : t('{n} ore', {n: minutes / 60});
+  return t('{n} min', {n: minutes});
+}
+function renderSchedules() {
+  const list = $('scheduleList');
+  list.replaceChildren();
+  $('scheduleCount').textContent = S.schedules.length ? '(' + S.schedules.length + ')' : '';
+  for (const s of S.schedules) {
+    const item = make('div', 'schedule-item' + (s.enabled ? '' : ' off'));
+    const head = make('div', 'row wrap');
+    head.append(make('strong', '', s.name), make('small', 'hint', t(s.enabled ? 'attivo' : 'sospeso')));
+    const info = make('p', 'hint', [t('ogni {n}', {n: interval(s.every_minutes)}),
+      s.enabled ? t('prossimo {t}', {t: when(s.next_run)}) : '', s.last_run ? t('ultimo {t}', {t: when(s.last_run)}) : '',
+      s.last_outcome || ''].filter(Boolean).join(' · '));
+    const actions = make('div', 'row');
+    const run = make('button', 'link', t('Esegui ora')), edit = make('button', 'link', t('Modifica')), remove = make('button', 'link', t('Elimina'));
+    run.type = edit.type = remove.type = 'button';
+    run.onclick = () => act(run, async () => {
+      const result = await request('/web/schedules/run', 'POST', {project: S.project, id: s.id});
+      S.selected = result.task_id; S.lastSchedules = 0; await refresh();
+    });
+    edit.onclick = () => { scheduleForm(s); $('scheduleName').focus(); };
+    remove.onclick = () => act(remove, async () => {
+      if (!confirm(t('Eliminare il task ciclico "{name}"? I task già avviati restano.', {name: s.name}))) return;
+      await request('/web/schedules/delete', 'POST', {project: S.project, id: s.id});
+      if ($('scheduleId').value === s.id) scheduleForm(null);
+      S.lastSchedules = 0; await refresh();
+    });
+    actions.append(run, edit, remove);
+    item.append(head, info, actions);
+    list.append(item);
+  }
+}
+$('scheduleNew').onclick = () => scheduleForm(null);
+$('scheduleForm').onsubmit = e => {
+  e.preventDefault();
+  act($('scheduleSave'), async () => {
+    const body = {project: S.project, name: $('scheduleName').value, markdown: $('scheduleMarkdown').value,
+      every_minutes: Number($('scheduleEvery').value) * Number($('scheduleUnit').value),
+      enabled: $('scheduleEnabled').checked, token_budget: Number($('scheduleBudget').value) || 0};
+    if ($('scheduleId').value) body.id = $('scheduleId').value;
+    const start = $('scheduleStart').value;
+    if (!body.id || start !== $('scheduleStart').dataset.loaded) body.start = start;
+    await request('/web/schedules', 'PUT', body);
+    scheduleForm(null);
+    notice(t('Task ciclico salvato.'));
+    S.lastSchedules = 0; await refresh();
+  });
 };
 
 /* ---------- flow ---------- */

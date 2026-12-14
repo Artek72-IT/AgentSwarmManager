@@ -98,6 +98,14 @@ private:
     bool initializeAgent(const QString &id);
     bool privateText(QString id, QString &text, bool write);
     void credentialsDialog();
+    // Recurring tasks (RecurringTasks.cpp): schedules that queue an AgentMaster task every N minutes.
+    void recurringTasksDialog();
+    void runDueRecurringTasks();
+    bool startRecurringTask(const QString &id,bool manual,QString &error,QString *taskId=nullptr);
+    QJsonArray recurringTaskList();
+    bool saveRecurringTask(const QJsonObject &input,QJsonObject &saved,QString &error);
+    bool deleteRecurringTask(const QString &id);
+    QTimer recurringTimer;
     void refreshToolIndex();
     void plusLogin();
     void plusRefresh(QString actor, QString payload);

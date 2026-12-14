@@ -41,6 +41,7 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -316,6 +317,24 @@ def configure(database, settings):
     con.close()
 
 
+def schedule_last_task(manager, schedule_id):
+    for entry in manager.call("GET", "/web/schedules")["schedules"]:
+        if entry["id"] == schedule_id:
+            return entry.get("last_task_id", "")
+    raise RuntimeError(f"schedule {schedule_id} not listed")
+
+
+def wait_scheduled_run(manager, schedule_id, previous, timeout=40):
+    """Wait until the schedule records a run other than `previous` and return its task id."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        last = schedule_last_task(manager, schedule_id)
+        if last and last != previous:
+            return last
+        time.sleep(0.5)
+    raise RuntimeError(f"the recurring task did not start a run within {timeout} s")
+
+
 def check(expect, task, database, replay, final=True):
     failures = list(replay.failures) if final else []
     if "state" in expect and task.get("state") != expect["state"]:
@@ -453,9 +472,19 @@ def run_case(path, exe, keep, record=None):
             if crash:  # this task runs with the crash point armed
                 manager.stop()
                 manager.start(crash_at=crash["at"])
-            task = manager.call("POST", "/tasks", {"project": name, "markdown": step["markdown"], "routing_mode": "off",
-                                                   "request_id": f"replay-{name}" + (f"-{number}" if number > 1 else "")})
-            task_id = task["id"]
+            if "schedule" in step:  # a recurring task: the Manager queues the run by itself (RecurringTasks.cpp)
+                saved = manager.call("PUT", "/web/schedules", dict(step["schedule"], project=name))
+                schedule_id = saved["id"]
+                task_id = wait_scheduled_run(manager, schedule_id, "")
+            elif step.get("schedule_run"):  # "Run now" on the schedule created by an earlier task of the case
+                previous = schedule_last_task(manager, schedule_id)
+                manager.call("POST", "/web/schedules/run", {"project": name, "id": schedule_id})
+                task_id = wait_scheduled_run(manager, schedule_id, previous)
+            else:
+                task = manager.call("POST", "/tasks", {"project": name, "markdown": step["markdown"], "routing_mode": "off",
+                                                       "request_id": f"replay-{name}" + (f"-{number}" if number > 1 else "")})
+                task_id = task["id"]
+            task = {"id": task_id}
             crashed = False
             deadline = time.time() + case.get("timeout_s", 120)
             while time.time() < deadline:
@@ -494,6 +523,20 @@ def run_case(path, exe, keep, record=None):
                 manager.stop()
             found, types = check(step.get("expect", {}), task, project / "AgentSwarmManager.sqlite", replay, last)
             failures += [label + failure for failure in found]
+            for key, value in step.get("expect_schedule", {}).items():  # the schedule after this task
+                row = sqlite3.connect(f"file:{project / 'AgentSwarmManager.sqlite'}?mode=ro", uri=True)
+                current = row.execute(f"SELECT {key} FROM recurring_tasks WHERE id=?", (schedule_id,)).fetchone()
+                row.close()
+                if not current or current[0] != value:
+                    failures.append(f"{label}schedule {key} is {current[0] if current else None!r}, expected {value!r}")
+            if "next_run_after_minutes" in step:  # the next run moved forward by about this much from now
+                con = sqlite3.connect(f"file:{project / 'AgentSwarmManager.sqlite'}?mode=ro", uri=True)
+                next_run = con.execute("SELECT next_utc FROM recurring_tasks WHERE id=?", (schedule_id,)).fetchone()[0]
+                con.close()
+                ahead = (datetime.fromisoformat(next_run.replace("Z", "+00:00")) - datetime.now(timezone.utc)).total_seconds() / 60
+                wanted = step["next_run_after_minutes"]
+                if not wanted - 5 <= ahead <= wanted + 1:
+                    failures.append(f"{label}next run in {ahead:.1f} minutes, expected about {wanted}")
     except Exception as error:  # report setup problems as a failed case
         failures.append(f"{type(error).__name__}: {error}")
     finally:

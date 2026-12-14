@@ -209,6 +209,8 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
         if(!current.isEmpty() && !coordinator && sql("UPDATE scheduler SET capacity=?",{n})) pump();
     });
     connect(&tokenStatusTimer,&QTimer::timeout,this,&ProjectPanel::updateTokenStatus);
+    connect(&recurringTimer,&QTimer::timeout,this,&ProjectPanel::runDueRecurringTasks);
+    connect(ui.recurringButton,&QPushButton::clicked,this,&ProjectPanel::recurringTasksDialog);
     connect(open,&QPushButton::clicked,this,&ProjectPanel::choose);
     connect(ui.persist,&QPushButton::clicked,this,[this]{ if(save()) refresh(); });
     connect(ui.run,&QPushButton::clicked,this,[this]{enqueue();});
@@ -520,6 +522,9 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
           && sql("CREATE TABLE IF NOT EXISTS job_budgets(task_id TEXT PRIMARY KEY,budget INTEGER NOT NULL)")
           && sql("INSERT OR IGNORE INTO job_budgets SELECT jobs.id,settings.budget FROM jobs CROSS JOIN settings")
           && sql("CREATE TABLE IF NOT EXISTS scheduler(capacity INTEGER NOT NULL)")
+          && sql("CREATE TABLE IF NOT EXISTS recurring_tasks(id TEXT PRIMARY KEY,name TEXT NOT NULL,markdown TEXT NOT NULL,"
+                 "every_minutes INTEGER NOT NULL,next_utc TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,"
+                 "token_budget INTEGER NOT NULL DEFAULT 0,last_task_id TEXT,last_run_utc TEXT,last_outcome TEXT)")
           && sql("INSERT INTO scheduler SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM scheduler)")
           && sql("UPDATE jobs SET state='interrotto' WHERE state='attivo'")
           // The Create_Master_md export was removed: a pending export would otherwise resume as a real Master task.
@@ -674,6 +679,10 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
     QJsonObject toolOptions;
     if(!loadAgentToolOptions(toolOptions,documentConfigError))log(documentConfigError);
     apiProjectReady=true;
+    if(!coordinator){
+        recurringTimer.start(10000);
+        QTimer::singleShot(0,this,[this]{runDueRecurringTasks();});
+    }
     if(error)error->clear();
     return true;
 }

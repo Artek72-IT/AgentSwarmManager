@@ -46,6 +46,18 @@ const EN = {
   'attivo': 'on', 'non attivo': 'off', '{n} richieste': '{n} requests', '{n} senza dati': '{n} without data',
   'Nessuna richiesta registrata.': 'No request recorded.',
   // Tasks
+  // Recurring tasks
+  'Task ciclici': 'Recurring tasks',
+  'Il Manager avvia da solo ogni task ciclico, a intervalli fissi, finché il progetto resta aperto. Salta un\'esecuzione se la precedente è ancora in coda o in corso; non recupera quelle perse a progetto chiuso.':
+    'The Manager starts each recurring task by itself, at fixed intervals, while the project stays open. It skips a run while the previous one is still queued or running, and does not make up runs missed while the project was closed.',
+  'Nome': 'Name', 'Ogni': 'Every', 'Unità': 'Unit', 'minuti': 'minutes', 'ore': 'hours', 'giorni': 'days',
+  'Prossima esecuzione': 'Next run', 'vuoto = subito': 'empty = now',
+  'Budget token per esecuzione': 'Token budget per run', '0 = budget del progetto': '0 = project budget',
+  'Salva task ciclico': 'Save recurring task', 'Salva modifiche': 'Save changes', 'Nuovo': 'New',
+  'sospeso': 'paused', 'ogni {n}': 'every {n}', 'prossimo {t}': 'next {t}', 'ultimo {t}': 'last {t}',
+  'giorno': 'day', '{n} giorni': '{n} days', 'ora': 'hour', '{n} ore': '{n} hours', '{n} min': '{n} min',
+  'Esegui ora': 'Run now', 'Modifica': 'Edit', 'Elimina': 'Delete', 'Task ciclico salvato.': 'Recurring task saved.',
+  'Eliminare il task ciclico "{name}"? I task già avviati restano.': 'Delete the recurring task "{name}"? Tasks it already started are kept.',
   'Nuovo incarico': 'New assignment', 'Svuota': 'Clear', 'Incarico in Markdown': 'Assignment in Markdown',
   'Risultato richiesto, file di input, vincoli e come verificare che sia fatto.':
     'Required result, input files, constraints and how to check that it is done.',

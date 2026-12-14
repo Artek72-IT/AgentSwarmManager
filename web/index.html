@@ -119,6 +119,31 @@
               <select id="taskFilter" aria-label="Filtra i task"><option value="">Tutti</option><option value="live">In corso</option><option value="completed">Completati</option><option value="problem">Con problemi</option></select></div>
             <div id="taskList" class="task-list"></div>
           </section>
+          <details class="card" id="scheduleBox">
+            <summary><h2>Task ciclici <small id="scheduleCount"></small></h2></summary>
+            <p class="hint">Il Manager avvia da solo ogni task ciclico, a intervalli fissi, finché il progetto resta aperto. Salta un'esecuzione se la precedente è ancora in coda o in corso; non recupera quelle perse a progetto chiuso.</p>
+            <div id="scheduleList" class="schedule-list"></div>
+            <form id="scheduleForm">
+              <input type="hidden" id="scheduleId">
+              <label for="scheduleName">Nome</label>
+              <input id="scheduleName" maxlength="80" required>
+              <div class="row">
+                <label class="inline" for="scheduleEvery">Ogni <input id="scheduleEvery" type="number" min="1" value="1" required></label>
+                <select id="scheduleUnit" aria-label="Unità"><option value="1">minuti</option><option value="60">ore</option><option value="1440" selected>giorni</option></select>
+              </div>
+              <label for="scheduleStart">Prossima esecuzione <small>vuoto = subito</small></label>
+              <input id="scheduleStart" type="datetime-local">
+              <label for="scheduleBudget">Budget token per esecuzione <small>0 = budget del progetto</small></label>
+              <input id="scheduleBudget" type="number" min="0" max="10000000" value="0">
+              <label for="scheduleMarkdown">Incarico in Markdown</label>
+              <textarea id="scheduleMarkdown" rows="5" required placeholder="Risultato richiesto, file di input, vincoli e come verificare che sia fatto."></textarea>
+              <label class="check"><input type="checkbox" id="scheduleEnabled" checked> Attivo</label>
+              <div class="row">
+                <button id="scheduleSave" class="primary">Salva task ciclico</button>
+                <button type="button" id="scheduleNew" class="link">Nuovo</button>
+              </div>
+            </form>
+          </details>
         </aside>
 
         <section class="card monitor" aria-live="polite">
