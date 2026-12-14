@@ -1,0 +1,31 @@
+{
+  "title": "A response that spends the whole output limit reasoning, with no answer or call, is retried once with short reasoning and a note to choose the next operation, instead of failing the task (real run 19)",
+  "settings": {"coder": false, "inspector": false, "master_limit": 3},
+  "markdown": "Scrivi capitolo_01.md con una frase. Rispondi FATTO.",
+  "timeout_s": 120,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "finish_reason": "length",
+      "reject_body": ["reasoning_effort"]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["reached the output limit while reasoning", "choose the next single operation"],
+      "expect_body": {"reasoning_effort": "low", "thinking": {"type": "enabled"}},
+      "calls": [{"op": "write_file", "args": {"name": "capitolo_01.md", "text": "Il faro era spento da anni."}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "reject_prompt": ["reached the output limit while reasoning"],
+      "reject_body": ["reasoning_effort"],
+      "calls": [{"op": "finish_task", "args": {"summary": "FATTO"}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": ["api.length_retry"],
+    "event_counts": [{"type": "api.length_retry", "count": 1}],
+    "files": [{"path": "TaskFiles/capitolo_01.md", "contains": ["Il faro"]}]
+  }
+}

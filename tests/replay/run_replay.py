@@ -120,6 +120,12 @@ class ReplayServer:
             for text in step.get("reject_prompt", []):
                 if text in prompt:
                     self.failures.append(f"step {index + 1} ({actor}): prompt unexpectedly contains {text!r}")
+            for key, value in step.get("expect_body", {}).items():  # top-level request fields
+                if body.get(key) != value:
+                    self.failures.append(f"step {index + 1} ({actor}): request {key} is {body.get(key)!r}, expected {value!r}")
+            for key in step.get("reject_body", []):
+                if key in body:
+                    self.failures.append(f"step {index + 1} ({actor}): request unexpectedly has {key}={body[key]!r}")
             schemas = {t["function"]["name"]: t["function"].get("parameters", {}).get("properties", {})
                        for t in body.get("tools", [])}
             calls = []
