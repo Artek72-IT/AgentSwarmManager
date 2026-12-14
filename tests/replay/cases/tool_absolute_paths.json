@@ -1,0 +1,23 @@
+{
+  "title": "A Python tool that builds paths from its own folder (as models often do) finds and reads its input, checks it with exists/isfile, writes its output there; paths outside the working folder stay blocked (first real resume test, run 17)",
+  "settings": {"coder": false, "inspector": false, "master_limit": 3},
+  "task_files": {"testo.txt": "uno due tre quattro cinque\n"},
+  "markdown": "Conta le parole di testo.txt con un tool Python, salva conteggi.csv e rispondi PAROLE=<numero>.",
+  "timeout_s": 240,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [{"op": "invia_script", "args": {"name": "conta.py", "source": "import os, pathlib\nhere = pathlib.Path(__file__).resolve().parent\nsource = here / 'testo.txt'\nfound = source.exists() and source.is_file() and os.path.isfile(os.path.join(os.getcwd(), 'testo.txt'))\ntext = source.read_text(encoding='utf-8')\nwith open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'conteggi.csv'), 'w', encoding='utf-8') as f:\n    f.write(f'parole,{len(text.split())}\\n')\nblocked = 0\nfor bad in (os.path.join(os.getcwd(), '..', 'fuori.txt'), str(here / 'sub' / 'fuori.txt'), 'C:/fuori.txt'):\n    try:\n        open(bad, 'w').close()\n    except PermissionError:\n        blocked += 1\nprint(f'FOUND={found} BLOCKED={blocked} PAROLE={len(text.split())}')\n", "usage_md": "## Purpose\nCounts the words of testo.txt and writes conteggi.csv.\n\n**Input.** testo.txt.\n\n**Output.** One line `FOUND=<bool> BLOCKED=<n> PAROLE=<n>` and conteggi.csv."}}]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["FOUND=True BLOCKED=3 PAROLE=5", "conteggi.csv"],
+      "calls": [{"op": "finish_task", "args": {"summary": "PAROLE=5"}}]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "files": [{"path": "TaskFiles/conteggi.csv", "contains": ["parole,5"]}],
+    "absent_files": ["asm-build/*/fuori.txt", "asm-build/*/run-*/sub/fuori.txt"]
+  }
+}

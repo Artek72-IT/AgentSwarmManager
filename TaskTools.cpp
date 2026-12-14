@@ -2148,23 +2148,44 @@ sys.stdin = io.TextIOWrapper(io.BytesIO(input_text.encode('utf-8')), encoding='u
 if input_text in inputs:
     sys.argv.append(input_text)
 real_open = open
+working = os.path.normcase(os.path.abspath(os.getcwd()))
 def plain_name(file):
     name = os.fspath(file) if not isinstance(file, int) else ''
     name = name.decode('utf-8') if isinstance(name, bytes) else str(name)
-    return name if name and not any(c in name for c in '/\\:') and name not in ('.', '..') else ''
+    if not name or name in ('.', '..'):
+        return ''
+    if not any(c in name for c in '/\\:'):
+        return name
+    # A path to a file of the working folder itself, absolute or built from the script's folder, names that file.
+    full = os.path.abspath(name)
+    base = os.path.basename(full)
+    return base if os.path.normcase(os.path.dirname(full)) == working and base not in ('', '.', '..') else ''
+def input_name(file):
+    name = str(os.fspath(file)).replace('\\', '/') if not isinstance(file, int) else ''
+    if name in inputs:
+        return name
+    local = plain_name(file)
+    return local if local in inputs else ''
 def manager_open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None):
     local = plain_name(file)
     if any(c in mode for c in 'wax+'):
         if not local:
             raise PermissionError('Write files by plain name in the working folder. The Manager saves them in TaskFiles.')
         return real_open(local, mode, buffering, encoding, errors, newline)
-    name = str(file).replace('\\', '/')
-    if name in inputs:
-        stream = io.BytesIO(inputs[name].encode('utf-8'))
+    known = input_name(file)
+    if known:
+        stream = io.BytesIO(inputs[known].encode('utf-8'))
         return stream if 'b' in mode else io.TextIOWrapper(stream, encoding=encoding or 'utf-8', errors=errors, newline=newline)
-    if local and os.path.isfile(local):
+    if local and real_isfile(local):
         return real_open(local, mode, buffering, encoding, errors, newline)
-    raise FileNotFoundError(name)
+    raise FileNotFoundError(str(file).replace('\\', '/'))
+# The Manager's inputs exist for the tool's own checks too.
+real_exists, real_isfile = os.path.exists, os.path.isfile
+real_path_exists, real_path_is_file = pathlib.Path.exists, pathlib.Path.is_file
+os.path.exists = lambda path: bool(input_name(path)) or real_exists(path)
+os.path.isfile = lambda path: bool(input_name(path)) or real_isfile(path)
+pathlib.Path.exists = lambda self, **options: bool(input_name(self)) or real_path_exists(self, **options)
+pathlib.Path.is_file = lambda self, **options: bool(input_name(self)) or real_path_is_file(self, **options)
 namespace = {'__name__':'__main__', '__file__':'tool.py', 'open':manager_open, 'task_inputs':inputs}
 pathlib.Path.open = manager_open
 exec(compile(request['source'], 'tool.py', 'exec'), namespace)
