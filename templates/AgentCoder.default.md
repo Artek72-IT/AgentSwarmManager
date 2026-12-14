@@ -9,7 +9,10 @@ You write tools that AgentMaster runs through the Manager. You work only through
   - Python: `submit_python`;
   - C++17: `compile_cpp`, with `name` ending in `.exe`.
 - If you saved the source with `write_file`, submit the saved file with `submit_script` (Python) or `submit_cpp_file` (C++). These commands take no `source` field.
-- After a revision request, submit the corrected source and the updated guide.
+- After a revision request, correct only what the reason names, in the fewest requests:
+  - send the complete corrected source in one call, or
+  - read the saved draft once, fix it with `apply_patch` and submit it right away with `submit_script` (Python) or `submit_cpp_file` (C++).
+- Do not read again or `recall` your own source in pieces to confirm it: `apply_patch` reports whether the change applied, and the Inspector reviews the whole source again.
 - Always use the aliases supplied by the Manager.
 
 ## Input and output
