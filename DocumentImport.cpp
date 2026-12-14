@@ -128,6 +128,7 @@ void ProjectPanel::startDocumentImport(bool manualOcr,QJsonObject options,QByteA
     environment.remove("OPENAI_API_KEY");
     environment.remove("OPENAI_ADMIN_KEY");
     environment.remove("DEEPSEEK_API_KEY");
+    environment.remove("ANTHROPIC_API_KEY");
     process->setProcessEnvironment(environment);
     process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args){
         args->flags|=CREATE_NO_WINDOW;

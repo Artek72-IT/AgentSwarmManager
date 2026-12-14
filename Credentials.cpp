@@ -1,6 +1,7 @@
 #include "ProjectPanel.h"
 #include "ui_Credentials.h"
 #include "TestHooks.h"
+#include "ProviderRequest.h"
 
 void ProjectPanel::pollProviderStatus(bool deepSeek,bool openai){
     const auto get=[this](const QString &label,const QUrl &url,const QByteArray &key,
@@ -95,7 +96,7 @@ void ProjectPanel::pollProviderStatus(bool deepSeek,bool openai){
 
 // Keep provider credential storage separate from project prompts and job configuration.
 bool ProjectPanel::credentials(QString service,QJsonObject &record,bool write){
-    if(service!="OpenAI" && service!="DeepSeek" && service!="ChatGPT Plus")return false;
+    if(service!="OpenAI" && service!="DeepSeek" && service!="Claude" && service!="ChatGPT Plus")return false;
     QString dir=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QString file=dir+"/Credentials/"+service+".dpapi";
     if(service=="DeepSeek" && db.isOpen()){
@@ -145,10 +146,10 @@ void ProjectPanel::credentialsDialog(){
     auto &save=*ui.save;
     auto &verify=*ui.verify;
     auto &useProvider=*ui.useProvider;
-    service.addItems({"OpenAI","DeepSeek"});
+    service.addItems({"OpenAI","DeepSeek","Claude"});
     QSettings preferences("AgentSwarmManager","Credentials");
     const QString initial=preferences.value("ultimoProvider",selectedProvider()).toString();
-    service.setCurrentText(initial=="DeepSeek"?"DeepSeek":"OpenAI");
+    service.setCurrentText(initial=="DeepSeek" || initial=="Claude"?initial:QString("OpenAI"));
     connect(&reveal,&QCheckBox::toggled,&dialog,[&](bool visible){
         password.setEchoMode(visible?QLineEdit::Normal:QLineEdit::Password);
     });
@@ -166,7 +167,9 @@ void ProjectPanel::credentialsDialog(){
     };
     connect(&service,&QComboBox::currentTextChanged,&dialog,load);
     connect(&portal,&QPushButton::clicked,&dialog,[&]{
-        auto url=service.currentIndex()==0?"https://platform.openai.com/api-keys":"https://platform.deepseek.com/api_keys";
+        const QString selected=service.currentText();
+        auto url=selected=="OpenAI"?"https://platform.openai.com/api-keys":selected=="Claude"?
+            "https://platform.claude.com/settings/keys":"https://platform.deepseek.com/api_keys";
         bool ok=QDesktopServices::openUrl(QUrl(url));
         log((ok?QString("Opened portal | "):QString("Could not open portal | "))+service.currentText());
     });
@@ -188,11 +191,16 @@ void ProjectPanel::credentialsDialog(){
     QNetworkAccessManager connection;
     connect(&verify,&QPushButton::clicked,&dialog,[&]{
         if(key.text().trimmed().isEmpty()){status.setText("Enter an API key to test.");return;}
-        const bool openai=service.currentIndex()==0;
-        QNetworkRequest req(QUrl(openai?"https://api.openai.com/v1/models":"https://api.deepseek.com/models"));
+        const bool openai=service.currentText()=="OpenAI";
+        const bool claude=service.currentText()=="Claude";
+        QNetworkRequest req(QUrl(openai?"https://api.openai.com/v1/models":claude?"https://api.anthropic.com/v1/models":
+            "https://api.deepseek.com/models"));
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
         req.setTransferTimeout(15000);
-        req.setRawHeader("Authorization","Bearer "+key.text().trimmed().toUtf8());
+        if(claude){
+            req.setRawHeader("x-api-key",key.text().trimmed().toUtf8());
+            req.setRawHeader("anthropic-version",claudeApiVersion);
+        }else req.setRawHeader("Authorization","Bearer "+key.text().trimmed().toUtf8());
         service.setEnabled(false);verify.setEnabled(false);useProvider.setEnabled(false);
         key.setEnabled(false);
         status.setText("Testing connection...");

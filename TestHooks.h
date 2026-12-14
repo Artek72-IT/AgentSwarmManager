@@ -11,6 +11,15 @@ inline QUrl testDeepSeekUrl(){
     return url;
 }
 
+// Same for Claude: when ASM_TEST_CLAUDE_URL is set to http://127.0.0.1:<port>, Claude requests (Anthropic Messages API)
+// go to a local replay server instead of api.anthropic.com.
+inline QUrl testClaudeUrl(){
+    const QUrl url(QString::fromLocal8Bit(qgetenv("ASM_TEST_CLAUDE_URL")).trimmed(),QUrl::StrictMode);
+    if(!url.isValid() || url.scheme()!="http" || url.host()!="127.0.0.1" || url.port()<1 || !url.userInfo().isEmpty())
+        return {};
+    return url;
+}
+
 // Regression-test hook for interrupted tasks. When ASM_TEST_CRASH_AT names one of the points below and the replay
 // server above is set, the Manager ends at once the first time it reaches that point, as on a power loss: no clean
 // shutdown, no state saved after that moment. The replay suite then starts the Manager again and resumes the task.

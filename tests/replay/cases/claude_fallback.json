@@ -1,0 +1,54 @@
+{
+  "title": "Claude provider: after a server-side fallback block the declined model's partial text is dropped and the fallback model's call is executed",
+  "settings": {
+    "provider": "Claude",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "markdown": "Scrivi capitolo_01.md con una frase. Rispondi FATTO.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "fallback_after": "TESTO PARZIALE RIFIUTATO",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "Il faro era spento da anni."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "reject_prompt": [
+        "TESTO PARZIALE RIFIUTATO"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "absent_events": [
+      "assignment.failed",
+      "task.blocked"
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/capitolo_01.md",
+        "contains": [
+          "Il faro"
+        ]
+      }
+    ]
+  }
+}

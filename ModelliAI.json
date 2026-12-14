@@ -55,5 +55,14 @@
     "deepseek-v4-flash": "deepseek",
     "deepseek-v4-flash-vision-exp": "deepseek"
   },
+  "Claude": {
+    "claude-opus-5-5": "claude",
+    "claude-sonnet-5-5": "claude",
+    "claude-haiku-5-5": "claude",
+    "claude-fable-5-2": "claude",
+    "claude-opus-5": "claude",
+    "claude-sonnet-5": "claude",
+    "claude-haiku-4-5": "standard"
+  },
   "Locale": { "inkling-2-mini": "standard" }
 }

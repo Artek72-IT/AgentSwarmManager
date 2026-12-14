@@ -579,7 +579,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             }
             if(method=="GET" && path=="/api/v1/web/settings"){
                 QJsonObject keys;
-                for(const QString provider: {QString("OpenAI"),QString("DeepSeek")}){
+                for(const QString provider: {QString("OpenAI"),QString("DeepSeek"),QString("Claude")}){
                     QJsonObject record;
                     if(!project.credentials(provider,record)){reject(*socket,{500,"Error"},"Archivio credenziali illeggibile.");return;}
                     keys[provider]=!record.value("key").toString().trimmed().isEmpty();
@@ -644,7 +644,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 }
                 if(path=="/api/v1/web/credential"){
                     const QString provider=data.value("provider").toString(),key=data.value("key").toString().trimmed();
-                    if((provider!="OpenAI" && provider!="DeepSeek") || key.isEmpty() || key.size()>1024 ||
+                    if((provider!="OpenAI" && provider!="DeepSeek" && provider!="Claude") || key.isEmpty() || key.size()>1024 ||
                         key.contains(QRegularExpression("[\\s\\p{Cc}]"))){reject(*socket,{400,"Bad Request"},"Provider o chiave non validi.");return;}
                     QJsonObject record;
                     if(!project.credentials(provider,record)){reject(*socket,{500,"Error"},"Lettura credenziali fallita.");return;}

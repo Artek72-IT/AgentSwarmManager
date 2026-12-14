@@ -1,0 +1,84 @@
+{
+  "title": "Claude provider: the Master's turns go to the Messages API (system blocks, adaptive thinking, Anthropic tools, streamed reply); a tool call writes a file and the task completes, with cached input tokens recorded",
+  "settings": {
+    "provider": "Claude",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "markdown": "Scrivi capitolo_01.md con una frase. Rispondi FATTO.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "expect_body": {
+        "model": "claude-opus-5-5",
+        "stream": true,
+        "thinking": {
+          "type": "adaptive"
+        },
+        "tool_choice": {
+          "type": "auto"
+        },
+        "fallbacks": "default"
+      },
+      "reject_body": [
+        "reasoning_effort",
+        "stream_options",
+        "prompt_cache_key",
+        "temperature",
+        "max_completion_tokens",
+        "output_config"
+      ],
+      "expect_prompt": [
+        "capitolo_01.md"
+      ],
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "Il faro era spento da anni."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "content": "File scritto.",
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "absent_events": [
+      "assignment.failed",
+      "task.blocked",
+      "api.length_retry"
+    ],
+    "event_details": [
+      {
+        "type": "api.finished",
+        "contains": "\"cached_input_tokens\":60"
+      },
+      {
+        "type": "api.finished",
+        "contains": "\"total_tokens\":150"
+      }
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/capitolo_01.md",
+        "contains": [
+          "Il faro"
+        ]
+      }
+    ]
+  }
+}

@@ -2223,7 +2223,7 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
         environment=minimal;
     }
     environment.remove("OPENAI_API_KEY");environment.remove("DEEPSEEK_API_KEY");
-    environment.remove("OPENAI_ADMIN_KEY");
+    environment.remove("ANTHROPIC_API_KEY");environment.remove("OPENAI_ADMIN_KEY");
     proc->setProcessEnvironment(environment);
     proc->setWorkingDirectory(run?staging->path():taskDirectory());
     if(staging)connect(proc,&QObject::destroyed,[staging]{});

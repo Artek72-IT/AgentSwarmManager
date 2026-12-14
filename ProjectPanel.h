@@ -51,7 +51,7 @@ private:
     QComboBox *model = nullptr, *effort = nullptr;
     QComboBox *cloudTurnMemory = nullptr;
     static int defaultCloudOutputTokens(const QString &role,const QString &provider){
-        if(provider=="DeepSeek")return 32768;  // reasoning counts toward the limit
+        if(provider=="DeepSeek" || provider=="Claude")return 32768;  // reasoning counts toward the limit
         return role.startsWith("AgentCoder")?4096:2048;
     }
     QSpinBox *cloudOutputTokens = nullptr;

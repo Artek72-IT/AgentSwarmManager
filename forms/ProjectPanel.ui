@@ -220,7 +220,7 @@
                  <item row="6" column="1">
                   <widget class="QCheckBox" name="promptCacheAffinity">
                    <property name="toolTip">
-                    <string>Sends a stable cache key per project, agent and model to OpenAI and ChatGPT Plus. DeepSeek manages its cache automatically.</string>
+                    <string>Sends a stable cache key per project, agent and model to OpenAI and ChatGPT Plus. DeepSeek manages its cache automatically; for Claude the Manager always marks a cache breakpoint after the instructions.</string>
                    </property>
                    <property name="text">
                     <string>Favor prompt reuse</string>

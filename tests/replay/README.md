@@ -1,6 +1,6 @@
 # Test di regressione a costo zero
 
-Questi test rimandano al Manager risposte del modello già scritte, al posto di DeepSeek. Non spendono token e non escono dalla macchina: il Manager parla con un finto server su `127.0.0.1`.
+Questi test rimandano al Manager risposte del modello già scritte, al posto di DeepSeek o di Claude. Non spendono token e non escono dalla macchina: il Manager parla con un finto server su `127.0.0.1`.
 
 ```powershell
 py -I tests\replay\run_replay.py
@@ -11,7 +11,7 @@ Opzioni: un testo filtra i casi per nome del file (`run_replay.py nonzero`); `--
 ## Come funziona
 
 1. Per ogni caso lo script crea un progetto in una cartella temporanea e avvia `AgentSwarmManager.exe --api-only`.
-2. La variabile `ASM_TEST_DEEPSEEK_URL=http://127.0.0.1:<porta>` manda le richieste DeepSeek al finto server ([TestHooks.h](../../TestHooks.h)). Il Manager accetta solo indirizzi `http://127.0.0.1`, e in questa modalità salta anche la lettura del saldo DeepSeek.
+2. La variabile `ASM_TEST_DEEPSEEK_URL=http://127.0.0.1:<porta>` manda le richieste DeepSeek al finto server ([TestHooks.h](../../TestHooks.h)). Il Manager accetta solo indirizzi `http://127.0.0.1`, e in questa modalità salta anche la lettura del saldo DeepSeek. Allo stesso modo `ASM_TEST_CLAUDE_URL` manda al finto server le richieste Claude: lì il server risponde su `/v1/messages` nel formato Anthropic Messages, in streaming (eventi `message_start`, `content_block_*`, `message_delta`), e controlla che la chiave arrivi solo in `x-api-key` e che ci sia `anthropic-version`. Lo script imposta chiavi di prova non valide in `DEEPSEEK_API_KEY` e `ANTHROPIC_API_KEY`.
 3. Il finto server risponde a ogni richiesta con il passo successivo del caso. Il Manager gli passa l'agente che chiede e l'alias di ogni operazione, così il caso può usare i nomi delle operazioni (`compile_cpp`, `run_tool`…) invece degli alias.
 4. Lo script invia il task via HTTP, aspetta la fine e controlla stato, eventi nel database del progetto e testo dei prompt.
 
@@ -22,7 +22,7 @@ Un file JSON in `cases/`:
 | Campo | Contenuto |
 |---|---|
 | `title` | Cosa verifica il caso. |
-| `settings` | `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`, `context_tokens` (token di contesto cloud per agente, per esempio `{"AgentMaster": 49152}`), `flow` (modalità Flusso), `flow_approval` (approvazione del flusso prima che parta, spenta se assente). Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master, modalità Flusso spenta. |
+| `settings` | `provider` (`DeepSeek` se assente, oppure `Claude`: gli agenti usano `claude-opus-5-5` salvo `model`), `coder`, `inspector`, `master_limit`, `review_limit`, `budget`, `model`, `context_tokens` (token di contesto cloud per agente, per esempio `{"AgentMaster": 49152}`), `flow` (modalità Flusso), `flow_approval` (approvazione del flusso prima che parta, spenta se assente). Valori predefiniti: Coder attivo, Inspector spento, 3 tentativi del Master, modalità Flusso spenta. |
 | `task_files` | Facoltativo: file da mettere in `TaskFiles` prima del task, come se li avesse lasciati un task precedente (`{"nome.md": "testo"}`). |
 | `project_files` | Facoltativo: altri file del progetto, con percorso relativo alla cartella del progetto (`{"Flusso/flusso.json": {...}}`); un oggetto viene scritto come JSON. |
 | `markdown` | L'incarico inviato al Master. |
@@ -32,7 +32,7 @@ Un file JSON in `cases/`:
 | `crash` | Facoltativo: `{"at": "<punto>"}`. Il Manager parte con `ASM_TEST_CRASH_AT=<punto>` e si chiude di colpo la prima volta che lo raggiunge, come per un'interruzione di corrente; lo script controlla che si sia fermato lì, lo riavvia, verifica che il task risulti interrotto e lo riprende come la dashboard. `expect` descrive il task dopo la ripresa. I punti sono elencati in [TestHooks.h](../../TestHooks.h). |
 | `timeout_s` | Attesa massima del task, 120 secondi se assente. |
 
-Ogni passo di `responses` ha `actor` (inizio del nome dell'agente atteso, es. `AgentCoder`), `calls` (lista di `{"op": nome operazione, "args": {...}}`), `content` facoltativo, e i controlli `expect_prompt` / `reject_prompt` sul testo che il Manager ha mandato in quella richiesta. `expect_body` (mappa di campi con il valore atteso) e `reject_body` (lista di campi che non devono esserci) controllano invece i campi principali della richiesta, per esempio `reasoning_effort`. `finish_reason` facoltativo imposta il motivo di fine della risposta simulata, per esempio `length`. Il campo `resoconto` viene aggiunto da solo quando lo schema lo richiede.
+Ogni passo di `responses` ha `actor` (inizio del nome dell'agente atteso, es. `AgentCoder`), `calls` (lista di `{"op": nome operazione, "args": {...}}`), `content` facoltativo, e i controlli `expect_prompt` / `reject_prompt` sul testo che il Manager ha mandato in quella richiesta. `expect_body` (mappa di campi con il valore atteso) e `reject_body` (lista di campi che non devono esserci) controllano invece i campi principali della richiesta, per esempio `reasoning_effort`. `finish_reason` facoltativo imposta il motivo di fine della risposta simulata, per esempio `length`. Con Claude si può dare invece `stop_reason` (`max_tokens`, `refusal`…), e `fallback_after` con un testo: il server lo manda come parte scritta dal modello che ha rifiutato, poi un blocco `fallback`, poi la risposta del passo. Il campo `resoconto` viene aggiunto da solo quando lo schema lo richiede.
 
 Il caso fallisce se il Manager chiede più risposte di quelle scritte, ne chiede meno, le chiede all'agente sbagliato, o se un controllo non torna. In caso di errore lo script stampa gli eventi del task e conserva il progetto temporaneo.
 
@@ -55,6 +55,11 @@ Il caso fallisce se il Manager chiede più risposte di quelle scritte, ne chiede
 | `long_text_context.json` | Il blocco del progetto 16: dopo aver scritto scheda e capitoli, il Master li rilegge tutti in un gruppo. Il risultato viene accorciato ma la lista delle azioni del Master resta nel prompt; la rilettura di un capitolo uscito dal contesto restituisce di nuovo il file invece di "The file is unchanged". |
 | `long_text_context_large.json` | Con `context_tokens` 49152 per il Master, scheda e capitoli restano nella cronologia; la rilettura della scheda rimanda al passo precedente. |
 | `tool_files_python.json` | Lo stesso con Python: i nomi arrivano da `names` su stdin, `py_out.csv` viene salvato e le scritture verso `../`, `C:/` e sottocartelle sono bloccate. |
+| `claude_write_finish.json` | Provider Claude: richiesta Messages API (blocchi `system`, thinking adattivo, tool in formato Anthropic, `tool_choice` auto, fallback lato server), risposta in streaming con una chiamata che scrive un file; i token letti dalla cache finiscono in `api.finished`. |
+| `claude_length_retry.json` | Provider Claude: `stop_reason` `max_tokens` senza testo né chiamata vale come limite di output speso ragionando; il nuovo tentativo manda `output_config.effort` `low`. |
+| `claude_fallback.json` | Provider Claude: dopo un blocco `fallback` il testo parziale del modello che ha rifiutato viene scartato e la chiamata del modello di riserva viene eseguita. |
+| `claude_refusal.json` | Provider Claude: una risposta rifiutata anche dopo il fallback (`stop_reason` `refusal`) non vale come risposta; il task finisce con il motivo. |
+| `claude_delegate_coder.json` | Provider Claude: delega al Coder, tool Python, risultato rimandato al Master. |
 | `reasoning_length_retry.json` | Dalla prova reale 19: una risposta che esaurisce l'output ragionando, senza testo né operazione, viene ripetuta una volta con `reasoning_effort` basso e la nota di scegliere la prossima operazione; la richiesta successiva torna normale. I campi `expect_body` e `reject_body` controllano i campi della richiesta. |
 | `tool_absolute_paths.json` | Dalla prima prova reale di ripresa (progetto 17): un tool Python che costruisce i percorsi dalla propria cartella trova l'input anche con `exists`/`isfile`, lo legge e scrive il suo output; i percorsi fuori dalla cartella restano bloccati. |
 | `python_tool_in_job.json` | Un tool Python gira nel Job Object del Manager: ambiente creato, limiti del job visti dal tool (4 processi, 2048 MiB) e processo figlio lasciato in vita chiuso a fine esecuzione. |

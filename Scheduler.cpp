@@ -76,7 +76,7 @@ bool ProjectPanel::prepareMasterJob(QJsonObject &data,QString &configError){
     if(!taskConfiguration(data,configError))return false;
     const auto master=data.value("profiles").toObject().value("AgentMaster").toObject();
     const QString masterProvider=master.value("provider").toString();
-    if((masterProvider=="OpenAI" || masterProvider=="DeepSeek") && master.value("model").toString().trimmed().isEmpty()){
+    if((masterProvider=="OpenAI" || masterProvider=="DeepSeek" || masterProvider=="Claude") && master.value("model").toString().trimmed().isEmpty()){
         configError="Select a "+masterProvider+" model on the AgentMaster tab before submitting the task.";
         return false;
     }

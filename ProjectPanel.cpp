@@ -156,7 +156,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     });
     md->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     connect(ui.saveDocument,&QPushButton::clicked,this,[this]{ if(save()) refresh(); });
-    for(const QString &id:QStringList{"OpenAI","DeepSeek","Locale","ChatGPT Plus"})
+    for(const QString &id:QStringList{"OpenAI","DeepSeek","Claude","Locale","ChatGPT Plus"})
         provider->addItem(displayProvider(id),id);
     connect(provider,&QComboBox::currentTextChanged,this,[this]{fillModels();});
     connect(model,&QComboBox::currentIndexChanged,this,[this]{fillLevels();});
@@ -1111,7 +1111,8 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     const bool openai=service=="OpenAI";
     const bool plus=service=="ChatGPT Plus";
     const bool deepseek=service=="DeepSeek";
-    if(!markdownPreview && ((!local && !openai && !plus && !deepseek) || (localOnly->isChecked() && !local))){
+    const bool claude=service=="Claude";
+    if(!markdownPreview && ((!local && !openai && !plus && !deepseek && !claude) || (localOnly->isChecked() && !local))){
         skipAuxiliary("Provider incompatible with the configuration | "+service);return;
     }
     if(!markdownPreview && local && !modelId.isEmpty() && !localModelIds.contains(modelId)){
@@ -1163,7 +1164,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 modelId=models.first().toString();
         } else {
             key=record.value("key").toString().trimmed().toUtf8();
-            if(key.isEmpty()) key=qgetenv(openai?"OPENAI_API_KEY":"DEEPSEEK_API_KEY").trimmed();
+            if(key.isEmpty()) key=qgetenv(openai?"OPENAI_API_KEY":claude?"ANTHROPIC_API_KEY":"DEEPSEEK_API_KEY").trimmed();
             if(key.isEmpty()){
                 skipAuxiliary("Chiave "+service+" missing. Open API credentials.");return;
             }
@@ -1727,9 +1728,9 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     }
     ProviderRequestSpec spec;
     spec.service=service; spec.model=modelId; spec.actor=actor; spec.runActor=runActor;
-    spec.local=local; spec.openai=openai; spec.deepseek=deepseek; spec.plus=plus; spec.coder=coder;
+    spec.local=local; spec.openai=openai; spec.deepseek=deepseek; spec.plus=plus; spec.claude=claude; spec.coder=coder;
     spec.localPort=port->value(); spec.messages=messages; spec.tools=tools; spec.maxOutput=maxOutput;
-    spec.profileEffort=lengthRetry && deepseek?QString("low"):profile.value("effort").toString();
+    spec.profileEffort=lengthRetry && (deepseek || claude)?QString("low"):profile.value("effort").toString();
     if(local){
         QSettings settings("AgentSwarmManager","Locale");
         if(settings.contains("temp"))spec.localSampling["temperature"]=settings.value("temp").toDouble();
@@ -1742,7 +1743,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     }
     spec.cacheAffinity=runProfile.value("promptCacheAffinity").toBool(); spec.cacheSeed=protocolSeed;
     spec.key=key; spec.toResponses=&ProjectPanel::plusBody;
-    spec.replayServer=testDeepSeekUrl();
+    spec.replayServer=claude?testClaudeUrl():testDeepSeekUrl();
     for(auto it=commands.cbegin();it!=commands.cend();++it)spec.operations.append(it.key()+"="+it.value());
     const ProviderRequest built=buildProviderRequest(spec);
     const QNetworkRequest &req=built.request;
@@ -1796,11 +1797,12 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     if(streamChat)connect(reply,&QNetworkReply::readyRead,this,[reply,stream,isStream]{
         if(isStream())stream->feed(reply->readAll());
     });
-    connect(reply,&QNetworkReply::finished,this,[this,reply,id,actor,tools,commands,recipients,eligibleCoders,payload,start,plus,local,deepseek,deepSeekRetry,lengthRetry,diary,projectMemory,localMaster,memory,actionDiaryEnabled,reviewMemory,condensing,condenserSummaryBytes,historyScope,isolatedReview,live,activity,runActor,maxOutput,stream,isStream,previous=snapshot["attachmentActor"].toString(actor)==actor?attachment:QString()]{
+    connect(reply,&QNetworkReply::finished,this,[this,reply,id,actor,tools,commands,recipients,eligibleCoders,payload,start,plus,local,deepseek,claude,deepSeekRetry,lengthRetry,diary,projectMemory,localMaster,memory,actionDiaryEnabled,reviewMemory,condensing,condenserSummaryBytes,historyScope,isolatedReview,live,activity,runActor,maxOutput,stream,isStream,previous=snapshot["attachmentActor"].toString(actor)==actor?attachment:QString()]{
         auto bytes=reply->readAll();
         const bool streamed=isStream();
         if(streamed)stream->feed(bytes,true);
-        auto data = streamed ? stream->result() : plus ? plusResponse(bytes) : QJsonDocument::fromJson(bytes).object();
+        auto data = streamed ? stream->result() : plus ? plusResponse(bytes) :
+            claude ? claudeChatResult(QJsonDocument::fromJson(bytes).object()) : QJsonDocument::fromJson(bytes).object();
         auto choices = data["choices"].toArray();
         QString answer;
         auto choice = choices.isEmpty()?QJsonObject():choices.first().toObject();
@@ -1839,6 +1841,16 @@ void ProjectPanel::dispatch(QString actor, QString payload){
                 const QString service=plus?"ChatGPT Plus":"OpenAI";
                 owner->providerTokenStatus[service+" rate limit"]=QString("%1 · Remaining tokens at last response (%2): %3")
                     .arg(service,QTime::currentTime().toString("HH:mm:ss"),QLocale().toString(left));
+                owner->renderTokenStatus();
+            }
+        }
+        if(claude && reply->url().host()=="api.anthropic.com"){
+            bool valid=false;
+            const auto left=reply->rawHeader("anthropic-ratelimit-input-tokens-remaining").toLongLong(&valid);
+            if(valid && left>=0){
+                auto owner=coordinator?coordinator:this;
+                owner->providerTokenStatus["Claude rate limit"]=QString("Claude · Remaining input tokens per minute at last response (%1): %2")
+                    .arg(QTime::currentTime().toString("HH:mm:ss"),QLocale().toString(left));
                 owner->renderTokenStatus();
             }
         }
@@ -2010,6 +2022,11 @@ void ProjectPanel::dispatch(QString actor, QString payload){
             if(requested && calls.size()!=1 && !readOnlyBatch)answer="Expected one operational call, received "+QString::number(calls.size());
             else if(requested && !toolFinish)answer="Invalid tool-call finish reason: "+choice["finish_reason"].toString();
             log("Rejected message | "+actor+" | "+id+" | "+answer);
+        }
+        if(http==200 && choice["finish_reason"]=="content_filter"){
+            ok=false;
+            answer="Response declined by the provider's safety classifier | "+message.value("refusal").toString("refusal");
+            log("Declined response | "+runActor+" | "+id+" | "+answer);
         }
         if(http==200 && choice["finish_reason"]=="length"){
             ok=false;
@@ -2813,6 +2830,7 @@ void ProjectPanel::compileSource(QString run, QString source){
     env.insert("PATH",bin+";"+env.value("PATH"));
     env.remove("OPENAI_API_KEY");
     env.remove("DEEPSEEK_API_KEY");
+    env.remove("ANTHROPIC_API_KEY");
     env.remove("OPENAI_ADMIN_KEY");
     proc->setProcessEnvironment(env);
     proc->setWorkingDirectory(folder);

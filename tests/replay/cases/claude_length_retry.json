@@ -1,0 +1,80 @@
+{
+  "title": "Claude provider: stop_reason max_tokens with no answer or call counts as the output limit spent reasoning, and the request is retried once with effort low",
+  "settings": {
+    "provider": "Claude",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "markdown": "Scrivi capitolo_01.md con una frase. Rispondi FATTO.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "stop_reason": "max_tokens",
+      "reject_body": [
+        "output_config"
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "reached the output limit while reasoning",
+        "choose the next single operation"
+      ],
+      "expect_body": {
+        "output_config": {
+          "effort": "low"
+        },
+        "thinking": {
+          "type": "adaptive"
+        }
+      },
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "capitolo_01.md",
+            "text": "Il faro era spento da anni."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "reject_prompt": [
+        "reached the output limit while reasoning"
+      ],
+      "reject_body": [
+        "output_config"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "api.length_retry"
+    ],
+    "event_counts": [
+      {
+        "type": "api.length_retry",
+        "count": 1
+      }
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/capitolo_01.md",
+        "contains": [
+          "Il faro"
+        ]
+      }
+    ]
+  }
+}

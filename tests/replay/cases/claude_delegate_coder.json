@@ -1,0 +1,78 @@
+{
+  "title": "Claude provider: the Master delegates to the Coder, the Coder's Python tool runs and its output reaches the Master as a tool result",
+  "settings": {
+    "provider": "Claude",
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "markdown": "Crea conta.py che stampa CONTA=3 e usalo.",
+  "timeout_s": 240,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "Create conta.py: print CONTA=3."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "expect_body": {
+        "thinking": {
+          "type": "adaptive"
+        }
+      },
+      "reject_body": [
+        "tool_choice"
+      ],
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "conta.py",
+            "source": "print('CONTA=3')\n",
+            "usage_md": "## Purpose\nPrints a count.\n\n**Input.** None.\n\n**Output.** Prints `CONTA=3`.\n\n**Example.** run_tool name=conta.py prints `CONTA=3`."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "run_tool",
+          "args": {
+            "name": "conta.py"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "CONTA=3"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "CONTA=3"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "absent_events": [
+      "assignment.failed",
+      "task.blocked"
+    ]
+  }
+}

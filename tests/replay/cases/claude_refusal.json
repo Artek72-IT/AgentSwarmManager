@@ -1,0 +1,13 @@
+{
+  "title": "Claude provider: a response still declined after the server-side fallback (stop_reason refusal) is not taken as an answer: its partial text is discarded and the task ends with the reason",
+  "settings": {"provider": "Claude", "coder": false, "inspector": false, "master_limit": 3},
+  "markdown": "Scrivi capitolo_01.md con una frase. Rispondi FATTO.",
+  "responses": [
+    {"actor": "AgentMaster", "content": "Inizio a scri", "stop_reason": "refusal"}
+  ],
+  "expect": {
+    "state": "failed",
+    "absent_events": ["file.created", "api.length_retry"],
+    "event_details": [{"type": "task.finished", "contains": "safety classifier"}]
+  }
+}

@@ -122,6 +122,83 @@ int main(int argc,char **argv){
         expect(!buildProviderRequest(openai).replay,"replay server only for DeepSeek");
     }
 
+    {   // Claude: Messages API, x-api-key and version headers, system blocks with a cache breakpoint, Anthropic tools.
+        auto spec=base(); spec.service="Claude"; spec.deepseek=false; spec.claude=true; spec.model="claude-opus-5-5";
+        spec.messages=QJsonArray{QJsonObject{{"role","system"},{"content","rules"}},QJsonObject{{"role","user"},{"content","hello"}}};
+        spec.tools=QJsonArray{QJsonObject{{"type","function"},{"function",QJsonObject{{"name","cmd_abc"},{"description","does"},
+            {"parameters",QJsonObject{{"type","object"},{"properties",QJsonObject{}}}}}}}};
+        spec.profileEffort="high";
+        const auto r=buildProviderRequest(spec);
+        expect(r.request.url()==QUrl("https://api.anthropic.com/v1/messages"),"Claude endpoint: "+r.request.url().toString());
+        expect(r.request.rawHeader("x-api-key")=="test_key" && !r.request.hasRawHeader("Authorization"),"Claude key in x-api-key");
+        expect(r.request.rawHeader("anthropic-version")==claudeApiVersion,"Claude anthropic-version header");
+        expect(r.stream && r.body["stream"].toBool() && !r.body.contains("stream_options"),"Claude always streams");
+        expect(r.body["max_tokens"].toInt()==4096,"Claude max_tokens");
+        expect(json(r.body["system"])=="[{\"cache_control\":{\"type\":\"ephemeral\"},\"text\":\"rules\",\"type\":\"text\"}]",
+               "system block with cache breakpoint: "+json(r.body["system"]));
+        expect(json(r.body["messages"])=="[{\"content\":[{\"text\":\"hello\",\"type\":\"text\"}],\"role\":\"user\"}]",
+               "messages without the system turn: "+json(r.body["messages"]));
+        const auto tool=r.body["tools"].toArray().first().toObject();
+        expect(tool["name"]=="cmd_abc" && tool["description"]=="does" && tool["input_schema"].toObject()["type"]=="object" &&
+               tool["eager_input_streaming"].toBool() && !tool.contains("function"),"Anthropic tool shape: "+json(tool));
+        expect(json(r.body["tool_choice"])=="{\"type\":\"auto\"}","Master tool choice auto: "+json(r.body["tool_choice"]));
+        expect(json(r.body["thinking"])=="{\"type\":\"adaptive\"}","adaptive thinking");
+        expect(json(r.body["output_config"])=="{\"effort\":\"high\"}" && r.effort=="high","effort in output_config");
+        expect(!r.body.contains("reasoning_effort") && !r.body.contains("temperature"),"no OpenAI or sampling fields");
+        expect(r.body["fallbacks"]=="default" && r.request.rawHeader("anthropic-beta")=="server-side-fallback-2026-07-01",
+               "refusal fallback on Claude Opus 5.5");
+        auto haiku=spec; haiku.model="claude-haiku-4-5"; haiku.profileEffort.clear();
+        const auto h=buildProviderRequest(haiku);
+        expect(!h.body.contains("thinking") && !h.body.contains("output_config") && !h.body.contains("fallbacks") &&
+               !h.request.hasRawHeader("anthropic-beta"),"Claude Haiku 4.5: no adaptive thinking, effort or fallback");
+        auto worker=spec; worker.actor="AgentWorker";
+        expect(!buildProviderRequest(worker).body.contains("tool_choice"),"Claude worker: default tool choice");
+        auto replay=spec; replay.replayServer=QUrl("http://127.0.0.1:40001"); replay.operations={"read_file=cmd_1"};
+        const auto rr=buildProviderRequest(replay);
+        expect(rr.replay && rr.request.url()==QUrl("http://127.0.0.1:40001/v1/messages") &&
+               rr.request.rawHeader("X-ASM-Test-Operations")=="read_file=cmd_1","Claude replay server endpoint");
+    }
+    {   // Claude: tool calls and results become tool_use / tool_result blocks; same-role turns merge; ends on a user turn.
+        auto spec=base(); spec.claude=true; spec.deepseek=false; spec.model="claude-sonnet-5-5";
+        spec.messages=QJsonArray{
+            QJsonObject{{"role","system"},{"content","a"}},QJsonObject{{"role","system"},{"content","b"}},
+            QJsonObject{{"role","user"},{"content","task"}},
+            QJsonObject{{"role","assistant"},{"content",""},{"tool_calls",QJsonArray{QJsonObject{{"id","call_1"},{"type","function"},
+                {"function",QJsonObject{{"name","cmd_r"},{"arguments","{\"name\":\"x.md\"}"}}}}}}},
+            QJsonObject{{"role","tool"},{"tool_call_id","call_1"},{"content","file text"}},
+            QJsonObject{{"role","user"},{"content","next"}},
+            QJsonObject{{"role","assistant"},{"content","draft"}}};
+        const auto r=buildProviderRequest(spec);
+        const auto messages=r.body["messages"].toArray();
+        expect(r.body["system"].toArray().size()==2,"two system blocks");
+        expect(messages.size()==5,"user, assistant, user (tool result + text), assistant, user: "+json(messages));
+        expect(json(messages.at(1).toObject()["content"])==
+               "[{\"id\":\"call_1\",\"input\":{\"name\":\"x.md\"},\"name\":\"cmd_r\",\"type\":\"tool_use\"}]","tool_use block: "+json(messages.at(1)));
+        expect(json(messages.at(2).toObject()["content"])==
+               "[{\"content\":\"file text\",\"tool_use_id\":\"call_1\",\"type\":\"tool_result\"},{\"text\":\"next\",\"type\":\"text\"}]",
+               "tool_result and text merged in one user turn: "+json(messages.at(2)));
+        expect(messages.last().toObject()["role"]=="user","no assistant prefill at the end");
+    }
+    {   // Claude replies in the chat-completions shape: text, tool calls, finish reason, usage with cached tokens.
+        const QJsonObject reply{{"type","message"},{"role","assistant"},{"stop_reason","max_tokens"},
+            {"content",QJsonArray{QJsonObject{{"type","thinking"},{"thinking",""}},QJsonObject{{"type","text"},{"text","hi"}},
+                QJsonObject{{"type","tool_use"},{"id","toolu_1"},{"name","cmd_x"},{"input",QJsonObject{{"a",1}}}}}},
+            {"usage",QJsonObject{{"input_tokens",10},{"cache_creation_input_tokens",20},{"cache_read_input_tokens",30},{"output_tokens",5}}}};
+        const auto chat=claudeChatResult(reply);
+        const auto choice=chat["choices"].toArray().first().toObject();
+        expect(choice["finish_reason"]=="length","max_tokens is length");
+        expect(choice["message"].toObject()["content"]=="hi","text content");
+        expect(json(choice["message"].toObject()["tool_calls"])==
+               "[{\"function\":{\"arguments\":\"{\\\"a\\\":1}\",\"name\":\"cmd_x\"},\"id\":\"toolu_1\",\"type\":\"function\"}]","tool call");
+        const auto usage=chat["usage"].toObject();
+        expect(usage["prompt_tokens"].toInt()==60 && usage["completion_tokens"].toInt()==5 && usage["total_tokens"].toInt()==65 &&
+               usage["prompt_tokens_details"].toObject()["cached_tokens"].toInt()==30,"usage: "+json(usage));
+        expect(claudeFinishReason("tool_use")=="tool_calls" && claudeFinishReason("end_turn")=="stop" &&
+               claudeFinishReason("refusal")=="content_filter","finish reasons");
+        const QJsonObject error{{"type","error"},{"error",QJsonObject{{"type","overloaded_error"},{"message","Overloaded"}}}};
+        expect(claudeChatResult(error)==error,"errors pass through");
+    }
+
     std::printf("%d/%d checks passed\n",passed,passed+failed);
     return failed?1:0;
 }

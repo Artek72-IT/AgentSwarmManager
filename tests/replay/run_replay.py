@@ -4,14 +4,19 @@ Each fixture in tests/replay/cases/*.json describes a task, the project settings
 (one per request the Manager sends) and the expected outcome. The script:
 
 1. creates a throw-away project in a temporary folder;
-2. starts AgentSwarmManager.exe --api-only with ASM_TEST_DEEPSEEK_URL pointing at a local replay server, so no request
-   reaches DeepSeek and no tokens are spent;
+2. starts AgentSwarmManager.exe --api-only with ASM_TEST_DEEPSEEK_URL and ASM_TEST_CLAUDE_URL pointing at a local replay
+   server, so no request reaches DeepSeek or Anthropic and no tokens are spent;
 3. submits the task through the HTTP API and waits for a terminal state;
 4. checks the task state, the events in the project database and the prompts the Manager sent.
 
 A case with "crash": {"at": "<point>"} starts the Manager with ASM_TEST_CRASH_AT=<point> (see TestHooks.h): the Manager
 ends abruptly there, as on a power loss. The script then starts it again, checks that the task is interrupted, resumes
 it as the dashboard does and waits for the outcome, so the expectations describe the task after the resume.
+
+A case with "settings": {"provider": "Claude"} runs its agents on Claude: the replay server then answers on /v1/messages
+in the Anthropic Messages format, streamed as server-sent events, and checks the x-api-key and anthropic-version headers.
+Its steps may use "finish_reason" ("length" is stop_reason max_tokens) or "stop_reason" directly, and
+"fallback_after": "<text>" to stream that text from a declined model, then a fallback block, before the scripted answer.
 
 Usage (from the repository root):
     py -I tests/replay/run_replay.py                 run every case
@@ -50,7 +55,8 @@ def free_port():
 
 
 class ReplayServer:
-    """OpenAI-compatible /chat/completions endpoint that answers with the fixture's scripted responses in order."""
+    """OpenAI-compatible /chat/completions endpoint, and Anthropic-compatible /v1/messages endpoint, that answer with
+    the fixture's scripted responses in order."""
 
     def __init__(self, steps):
         self.steps = list(steps)
@@ -69,10 +75,14 @@ class ReplayServer:
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length) or b"{}")
-                status, payload = server.answer(self.headers, body)
-                data = json.dumps(payload).encode("utf-8")
+                claude = self.path.startswith("/v1/messages")
+                status, payload = server.answer(self.headers, body, claude)
+                if claude and status == 200 and body.get("stream"):
+                    data, kind = claude_events(payload).encode("utf-8"), "text/event-stream"
+                else:
+                    data, kind = json.dumps(payload).encode("utf-8"), "application/json"
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -93,14 +103,18 @@ class ReplayServer:
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def answer(self, headers, body):
+    def answer(self, headers, body, claude=False):
         with self.lock:
             actor = headers.get("X-ASM-Test-Actor", "")
             operations = {}
             for pair in filter(None, headers.get("X-ASM-Test-Operations", "").split(",")):
                 alias, _, operation = pair.partition("=")
                 operations[operation] = alias
-            prompt = "\n".join(str(m.get("content", "")) for m in body.get("messages", []))
+            if claude:
+                prompt = "\n".join([b.get("text", "") for b in body.get("system", [])] +
+                                    [claude_text(m.get("content", "")) for m in body.get("messages", [])])
+            else:
+                prompt = "\n".join(str(m.get("content", "")) for m in body.get("messages", []))
             self.requests.append({"actor": actor, "operations": sorted(operations), "prompt": prompt,
                                   "aliases": {alias: operation for operation, alias in operations.items()},
                                   "body": body})
@@ -110,6 +124,11 @@ class ReplayServer:
                 return 500, {"error": {"message": "replay: no scripted response left"}}
             step = self.steps[index]
             self.position += 1
+            if claude:
+                if not headers.get("x-api-key") or headers.get("Authorization"):
+                    self.failures.append(f"step {index + 1} ({actor}): Claude key must be sent in x-api-key only")
+                if not headers.get("anthropic-version"):
+                    self.failures.append(f"step {index + 1} ({actor}): missing anthropic-version header")
             expected = step.get("actor", "")
             if expected and not actor.startswith(expected):
                 self.failures.append(f"step {index + 1}: request from {actor}, expected {expected}")
@@ -126,8 +145,11 @@ class ReplayServer:
             for key in step.get("reject_body", []):
                 if key in body:
                     self.failures.append(f"step {index + 1} ({actor}): request unexpectedly has {key}={body[key]!r}")
-            schemas = {t["function"]["name"]: t["function"].get("parameters", {}).get("properties", {})
-                       for t in body.get("tools", [])}
+            if claude:
+                schemas = {t["name"]: t.get("input_schema", {}).get("properties", {}) for t in body.get("tools", [])}
+            else:
+                schemas = {t["function"]["name"]: t["function"].get("parameters", {}).get("properties", {})
+                           for t in body.get("tools", [])}
             calls = []
             for number, call in enumerate(step.get("calls", []), 1):
                 alias = operations.get(call["op"], call.get("alias"))
@@ -140,6 +162,8 @@ class ReplayServer:
                     args["resoconto"] = f"Replay step {index + 1}: {call['op']}."
                 calls.append({"id": f"call_{index + 1}_{number}", "type": "function",
                               "function": {"name": alias, "arguments": json.dumps(args, ensure_ascii=False)}})
+            if claude:
+                return 200, claude_message(index, body, step, calls)
             message = {"role": "assistant", "content": step.get("content", "")}
             if calls:
                 message["tool_calls"] = calls
@@ -147,6 +171,79 @@ class ReplayServer:
             return 200, {"id": f"replay-{index + 1}", "object": "chat.completion", "model": body.get("model", ""),
                          "choices": [{"index": 0, "finish_reason": finish, "message": message}],
                          "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}}
+
+
+def claude_text(content):
+    """The text of an Anthropic message content: text blocks and tool results."""
+    if isinstance(content, str):
+        return content
+    parts = []
+    for block in content:
+        if block.get("type") == "text":
+            parts.append(block.get("text", ""))
+        elif block.get("type") == "tool_result":
+            parts.append(claude_text(block.get("content", "")))
+    return "\n".join(parts)
+
+
+CLAUDE_STOP = {"stop": "end_turn", "length": "max_tokens", "tool_calls": "tool_use"}
+
+
+def claude_message(index, body, step, calls):
+    """The scripted step as an Anthropic Messages response."""
+    content = [{"type": "thinking", "thinking": "", "signature": "replay"}]
+    if step.get("fallback_after"):
+        content += [{"type": "text", "text": step["fallback_after"]},
+                    {"type": "fallback", "from": {"model": body.get("model", "")}, "to": {"model": "claude-opus-4-8"}}]
+    if step.get("content"):
+        content.append({"type": "text", "text": step["content"]})
+    for call in calls:
+        content.append({"type": "tool_use", "id": "toolu_" + call["id"], "name": call["function"]["name"],
+                        "input": json.loads(call["function"]["arguments"])})
+    stop = step.get("stop_reason") or CLAUDE_STOP.get(step.get("finish_reason", "tool_calls" if calls else "stop"))
+    message = {"id": f"msg_replay_{index + 1}", "type": "message", "role": "assistant", "model": body.get("model", ""),
+               "content": content, "stop_reason": stop, "stop_sequence": None,
+               "usage": {"input_tokens": 40, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 60,
+                         "output_tokens": 50}}
+    if stop == "refusal":
+        message["stop_details"] = {"type": "refusal", "category": "cyber", "explanation": "replay refusal"}
+    return message
+
+
+def claude_events(message):
+    """An Anthropic Messages response as the server-sent events of a streamed reply."""
+    events = []
+
+    def event(kind, data):
+        events.append(f"event: {kind}\ndata: {json.dumps(dict(type=kind, **data), ensure_ascii=False)}\n\n")
+
+    start = dict(message, content=[], stop_reason=None, usage=dict(message["usage"], output_tokens=1))
+    event("message_start", {"message": start})
+    event("ping", {})
+    for number, block in enumerate(message["content"]):
+        kind = block["type"]
+        if kind == "text":
+            event("content_block_start", {"index": number, "content_block": {"type": "text", "text": ""}})
+            text = block["text"]
+            for piece in (text[:len(text) // 2], text[len(text) // 2:]):
+                event("content_block_delta", {"index": number, "delta": {"type": "text_delta", "text": piece}})
+        elif kind == "tool_use":
+            event("content_block_start", {"index": number, "content_block": dict(block, input={})})
+            arguments = json.dumps(block["input"], ensure_ascii=False)
+            for piece in (arguments[:len(arguments) // 2], arguments[len(arguments) // 2:]):
+                event("content_block_delta", {"index": number, "delta": {"type": "input_json_delta", "partial_json": piece}})
+        elif kind == "thinking":
+            event("content_block_start", {"index": number, "content_block": {"type": "thinking", "thinking": ""}})
+            event("content_block_delta", {"index": number, "delta": {"type": "signature_delta", "signature": "replay"}})
+        else:
+            event("content_block_start", {"index": number, "content_block": block})
+        event("content_block_stop", {"index": number})
+    delta = {"stop_reason": message["stop_reason"], "stop_sequence": None}
+    if "stop_details" in message:
+        delta["stop_details"] = message["stop_details"]
+    event("message_delta", {"delta": delta, "usage": {"output_tokens": message["usage"]["output_tokens"]}})
+    event("message_stop", {})
+    return "".join(events)
 
 
 class Manager:
@@ -210,8 +307,10 @@ def configure(database, settings):
         con.execute("UPDATE flow_approval_options SET enabled=?", (int(settings.get("flow_approval", False)),))
         con.execute("UPDATE memory_options SET condenser=0")
         con.execute("UPDATE manager_pause_options SET enabled=0")
-        con.execute("UPDATE agents SET provider='DeepSeek', model=? WHERE id<>'AgentManager'",
-                    (settings.get("model", "deepseek-v4-flash"),))
+        provider = settings.get("provider", "DeepSeek")
+        default_model = "claude-opus-5-5" if provider == "Claude" else "deepseek-v4-flash"
+        con.execute("UPDATE agents SET provider=?, model=? WHERE id<>'AgentManager'",
+                    (provider, settings.get("model", default_model)))
         for agent, tokens in settings.get("context_tokens", {}).items():
             con.execute("INSERT OR REPLACE INTO agent_cloud_context(id, max_tokens) VALUES(?, ?)", (agent, tokens))
     con.close()
@@ -313,11 +412,13 @@ def run_case(path, exe, keep, record=None):
     env = dict(os.environ)
     env.update({"ASM_API_TOKEN": secrets.token_urlsafe(32).replace("-", "_")[:40],
                 "DEEPSEEK_API_KEY": "replay_test_key_not_valid_0000",
-                "ASM_TEST_DEEPSEEK_URL": ""})
+                "ANTHROPIC_API_KEY": "replay_test_key_not_valid_0000",
+                "ASM_TEST_DEEPSEEK_URL": "", "ASM_TEST_CLAUDE_URL": ""})
     env.pop("OPENAI_API_KEY", None)
     replay = ReplayServer(case["responses"])
     replay.start()
     env["ASM_TEST_DEEPSEEK_URL"] = f"http://127.0.0.1:{replay.port}"
+    env["ASM_TEST_CLAUDE_URL"] = f"http://127.0.0.1:{replay.port}"
     manager = Manager(exe, project, env, folder)
     task, failures, types = {}, [], []
     try:
