@@ -55,7 +55,8 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
 ### Local and cloud models
 
 - **Local models** run with llama.cpp on GGUF files: each model is loaded on demand, with an optional draft model for faster generation.
-- **Cloud providers** are DeepSeek, OpenAI, and the ChatGPT sign-in path available in the app.
+- **Cloud providers** are DeepSeek, OpenAI, Claude, and the ChatGPT sign-in path available in the app.
+  - **Claude** works only with an Anthropic API key from the Claude Console. A Claude Pro or Max subscription cannot be used: Anthropic's terms do not allow third-party apps to use claude.ai sign-in or subscription credentials.
 - **Provider and model per agent.** You can, for example, run a cloud model as Master and a local model as Worker.
 - **Budgets.** Each task has a token budget, the project has an overall ceiling, and each profile has a maximum response size.
 
