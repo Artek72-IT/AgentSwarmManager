@@ -295,6 +295,25 @@ class Manager:
             raise RuntimeError(f"{method} {path}: HTTP {error.code} {error.read().decode('utf-8', 'replace')}")
 
 
+def check_page(port, action):
+    """Fetch a page the Manager serves without the token (dashboard, web add-ons) and compare it with the action."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{action['get']}")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status, headers, body = response.status, response.headers, response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        status, headers, body = error.code, error.headers, error.read().decode("utf-8", "replace")
+    failures = []
+    if status != action.get("status", 200):
+        failures.append(f"GET {action['get']}: HTTP {status}, expected {action.get('status', 200)}")
+    for header, wanted in action.get("headers", {}).items():
+        if wanted not in (headers.get(header) or ""):
+            failures.append(f"GET {action['get']}: header {header} is {headers.get(header)!r}, lacks {wanted!r}")
+    failures += [f"GET {action['get']}: body lacks {wanted!r}" for wanted in action.get("body_contains", []) if wanted not in body]
+    failures += [f"GET {action['get']}: body contains {unwanted!r}" for unwanted in action.get("body_absent", []) if unwanted in body]
+    return failures
+
+
 def configure(database, settings):
     """Apply the fixture's project settings directly in the project database (the Manager is stopped)."""
     con = sqlite3.connect(database)
@@ -460,12 +479,23 @@ def run_case(path, exe, keep, record=None):
             label = f"task {number}: " if len(tasks) > 1 else ""
             # Dashboard calls made before the task, as the user would in the Flow view: {"method", "path", "body",
             # "expect_error"}; "{project}" in a body string is the project name.
+            # "expect_json" lists texts the JSON answer must contain. {"get": "/addons/..."} instead fetches a page as
+            # the browser does, without the token, and checks "status", "headers" (texts each header must contain),
+            # "body_contains" and "body_absent".
             for action in step.get("before", []):
+                if "get" in action:
+                    failures += [label + f for f in check_page(manager.port, action)]
+                    continue
                 body = json.loads(json.dumps(action.get("body", {})).replace("{project}", name))
                 try:
-                    manager.call(action["method"], action["path"], body)
+                    answer = manager.call(action["method"], action["path"], None if action["method"] == "GET" else body)
                     if action.get("expect_error"):
                         failures.append(f"{label}{action['method']} {action['path']} succeeded, expected an error")
+                    text = json.dumps(answer, ensure_ascii=False)
+                    failures += [f"{label}{action['path']} answer lacks {wanted!r}: {text[:300]}"
+                                 for wanted in action.get("expect_json", []) if wanted not in text]
+                    failures += [f"{label}{action['path']} answer contains {unwanted!r}"
+                                 for unwanted in action.get("reject_json", []) if unwanted in text]
                 except RuntimeError as error:
                     if action.get("expect_error", "\0") not in str(error):
                         failures.append(f"{label}{error}")

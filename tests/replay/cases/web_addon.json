@@ -1,0 +1,106 @@
+{
+  "title": "Web add-on: the Manager lists the project's add-ons, serves their files without the token inside a sandbox CSP, refuses files outside the add-on, and returns only the data files the add-on declares",
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 2
+  },
+  "task_files": {
+    "report_1.json": "{\"valore\": 1}",
+    "report_2.json": "{\"valore\": 2}",
+    "altro.json": "{\"non\": \"dichiarato\"}"
+  },
+  "project_files": {
+    "WebAddons/pannello/addon.json": {
+      "title": "Pannello",
+      "data": ["TaskFiles/report_*.json", "Dati/stato.csv", "Dati/*.sqlite", "../fuori.json"]
+    },
+    "WebAddons/pannello/index.html": "<!doctype html><html><head><script defer src=\"app.js\"></script></head><body>PANNELLO</body></html>",
+    "WebAddons/pannello/app.js": "parent.postMessage({type: 'asm-addon-ready'}, '*');",
+    "WebAddons/pannello/note.exe": "MZ",
+    "WebAddons/rotto/addon.json": "not json",
+    "WebAddons/rotto/index.html": "x",
+    "Dati/stato.csv": "giorno,valore\n1,10\n",
+    "Dati/progetto.sqlite": "SQLite format"
+  },
+  "tasks": [
+    {
+      "markdown": "Rispondi FATTO.",
+      "before": [
+        {
+          "method": "GET",
+          "path": "/web/addons",
+          "expect_json": ["\"name\": \"pannello\"", "\"title\": \"Pannello\"", "\"entry\": \"index.html\""],
+          "reject_json": ["rotto", "fuori.json"]
+        },
+        {
+          "method": "GET",
+          "path": "/web/addons/data?name=pannello",
+          "expect_json": ["TaskFiles/report_1.json", "TaskFiles/report_2.json", "{\\\"valore\\\": 2}", "Dati/stato.csv", "giorno,valore"],
+          "reject_json": ["altro.json", "sqlite", "SQLite format"]
+        },
+        {
+          "method": "GET",
+          "path": "/web/addons/data?name=rotto",
+          "expect_error": "Add-on not found"
+        },
+        {
+          "get": "/addons/pannello/",
+          "headers": {
+            "Content-Type": "text/html",
+            "Content-Security-Policy": "sandbox allow-scripts"
+          },
+          "body_contains": ["PANNELLO"]
+        },
+        {
+          "get": "/addons/pannello",
+          "body_contains": ["PANNELLO"]
+        },
+        {
+          "get": "/addons/pannello/app.js",
+          "headers": {
+            "Content-Type": "text/javascript",
+            "Content-Security-Policy": "frame-ancestors 'self'"
+          },
+          "body_contains": ["asm-addon-ready"]
+        },
+        {
+          "get": "/addons/pannello/note.exe",
+          "status": 404
+        },
+        {
+          "get": "/addons/pannello/../rotto/index.html",
+          "status": 404
+        },
+        {
+          "get": "/addons/pannello/%2E%2E/rotto/index.html",
+          "status": 404
+        },
+        {
+          "get": "/addons/rotto/",
+          "status": 404
+        },
+        {
+          "get": "/",
+          "body_contains": ["addonFrame", "sandbox=\"allow-scripts\""]
+        }
+      ],
+      "expect": {
+        "state": "completed"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ]
+}

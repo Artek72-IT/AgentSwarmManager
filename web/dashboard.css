@@ -362,3 +362,4 @@ form.card button:not(.link){margin-top:6px}
 .flow-issues{margin:10px 0 0;padding-left:18px;color:var(--critical-ink);font:13px/1.5 Consolas,monospace}
 .ok-ink{color:var(--good-ink)}
 @media (max-width:1100px){.flow-layout{grid-template-columns:1fr}.flow-head{grid-template-columns:1fr}}
+.addon-panel iframe{display:block;width:100%;height:calc(100vh - 170px);min-height:520px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}

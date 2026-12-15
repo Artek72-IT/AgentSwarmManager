@@ -11,7 +11,8 @@ const S = {
   bearer:'', folder:'', project:'', tab:'overview', selected:'', tasks:[], task:null,
   seenSeq:0, seenTask:'', eventFilter:'', taskFilter:'', pending:null, timer:0, epoch:0,
   lastOverview:0, lastProgress:0, lastFlow:0, spans:new Set(), drawnTokens:'', history:[],
-  flow:null, flowNode:'', flowSignature:''
+  flow:null, flowNode:'', flowSignature:'',
+  addons:[], addonSignature:'', addonShown:'', lastAddons:0, lastAddon:0, addonAsked:0, wantedTab:''
 };
 
 /* ---------- formatting ---------- */
@@ -163,28 +164,84 @@ document.addEventListener('focusin', e => {
 document.addEventListener('focusout', () => { tip.hidden = true; });
 
 /* ---------- tabs ---------- */
+// A tab is a section name, or addon:<name> for a web add-on of the project (all add-ons share the addon section).
+const tabKey = button => button.dataset.addon ? 'addon:' + button.dataset.addon : button.dataset.tab;
 function setTab(name) {
-  if (!['overview', 'tasks', 'flusso', 'progress', 'settings'].includes(name)) name = 'overview';
+  const addon = name.startsWith('addon:') && S.addons.some(a => 'addon:' + a.name === name);
+  if (name.startsWith('addon:') && !addon) S.wantedTab = name;  // add-ons not loaded yet: shown when they are
+  if (!addon && !['overview', 'tasks', 'flusso', 'progress', 'settings'].includes(name)) name = 'overview';
   S.tab = name;
   for (const button of document.querySelectorAll('.tabs [role=tab]')) {
-    const on = button.dataset.tab === name;
+    const on = tabKey(button) === name;
     button.setAttribute('aria-selected', String(on));
     button.tabIndex = on ? 0 : -1;
-    $(button.dataset.tab).hidden = !on;
   }
+  for (const id of ['overview', 'tasks', 'flusso', 'progress', 'settings', 'addon']) $(id).hidden = id !== (addon ? 'addon' : name);
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   S.lastOverview = S.lastProgress = S.lastFlow = 0; S.flowSignature = '';
   if (name === 'settings') loadSettings();
+  if (addon) showAddon(name.slice(6));
   refresh();
 }
-for (const button of document.querySelectorAll('.tabs [role=tab]')) {
-  button.onclick = () => setTab(button.dataset.tab);
+function bindTab(button) {
+  button.onclick = () => setTab(tabKey(button));
   button.onkeydown = e => {
     const tabs = [...document.querySelectorAll('.tabs [role=tab]')], i = tabs.indexOf(button);
     const next = e.key === 'ArrowRight' ? tabs[(i + 1) % tabs.length] : e.key === 'ArrowLeft' ? tabs[(i + tabs.length - 1) % tabs.length] : null;
-    if (next) { next.focus(); setTab(next.dataset.tab); }
+    if (next) { next.focus(); setTab(tabKey(next)); }
   };
 }
+for (const button of document.querySelectorAll('.tabs [role=tab]')) bindTab(button);
+
+/* ---------- web add-ons ---------- */
+// Pages the project installs in WebAddons/<name>/ (WebAddons.h). Each runs in a sandboxed frame with an opaque origin,
+// so it can neither read the token nor call the API: the dashboard reads the files the add-on declares in addon.json
+// and posts them to the frame, with the project's tasks, the language and the theme.
+function renderAddonTabs(addons) {
+  const signature = JSON.stringify(addons.map(a => [a.name, a.title]));
+  if (signature === S.addonSignature) return;
+  S.addonSignature = signature; S.addons = addons;
+  for (const button of document.querySelectorAll('.tabs [data-addon]')) button.remove();
+  const nav = document.querySelector('.tabs');
+  for (const addon of addons) {
+    const button = make('button', 'addon-tab', addon.title);
+    button.setAttribute('role', 'tab'); button.setAttribute('aria-controls', 'addon');
+    button.dataset.tab = 'addon'; button.dataset.addon = addon.name; button.tabIndex = -1;
+    button.setAttribute('aria-selected', 'false');
+    bindTab(button);
+    nav.append(button);
+  }
+  const wanted = S.wantedTab || S.tab;
+  if (wanted.startsWith('addon:')) { S.wantedTab = ''; setTab(addons.some(a => 'addon:' + a.name === wanted) ? wanted : 'overview'); }
+}
+function showAddon(name) {
+  if (S.addonShown === name) return;
+  S.addonShown = name; S.lastAddon = 0;
+  const frame = $('addonFrame');
+  frame.title = S.addons.find(a => a.name === name)?.title || name;
+  frame.src = '/addons/' + encodeURIComponent(name) + '/';
+}
+function addonTheme() {
+  const chosen = localStorage.getItem('asm-theme') || '';
+  return chosen || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+async function postAddonData() {
+  const name = S.addonShown, frame = $('addonFrame');
+  if (!name || !S.tab.startsWith('addon:')) return;
+  S.lastAddon = Date.now();
+  const data = await request('/web/addons/data?name=' + encodeURIComponent(name));
+  if (S.addonShown !== name || !frame.contentWindow) return;
+  // The frame's origin is opaque, so no target origin can name it: the data are only what the add-on declared.
+  frame.contentWindow.postMessage({type: 'asm-addon-data', addon: name, project: S.project, lang: LANG, theme: addonTheme(),
+    files: data.files || [], truncated: !!data.truncated, tasks: S.tasks}, '*');
+}
+$('addonFrame').addEventListener('load', () => { S.lastAddon = 0; postAddonData().catch(e => message(e.message)); });
+addEventListener('message', e => {
+  if (e.source !== $('addonFrame').contentWindow || !['asm-addon-ready', 'asm-addon-refresh'].includes(e.data?.type)) return;
+  if (Date.now() - S.addonAsked < 2000) return;  // at most one read every 2 s on the add-on's request
+  S.addonAsked = Date.now();
+  postAddonData().catch(err => message(err.message));
+});
 for (const link of document.querySelectorAll('[data-goto]')) link.onclick = () => setTab(link.dataset.goto);
 for (const link of document.querySelectorAll('[data-table]')) link.onclick = () => { const t = $(link.dataset.table); t.hidden = !t.hidden; link.textContent = t.hidden ? window.t('Tabella') : window.t('Nascondi tabella'); };
 
@@ -198,6 +255,7 @@ $('theme').onclick = () => {
   const order = ['', 'dark', 'light'], next = order[(order.indexOf(localStorage.getItem('asm-theme') || '') + 1) % 3];
   localStorage.setItem('asm-theme', next);
   applyTheme(next);
+  S.lastAddon = 0;
 };
 
 /* ---------- refresh loop ---------- */
@@ -241,6 +299,12 @@ async function refresh() {
         const flow = await request('/web/flow');
         if (generation === S.epoch) renderFlow(flow);
       }
+      if (now - S.lastAddons > 10000) {
+        S.lastAddons = now;
+        const {addons} = await request('/web/addons');
+        if (generation === S.epoch) renderAddonTabs(addons);
+      }
+      if (S.tab.startsWith('addon:') && now - S.lastAddon > 15000) await postAddonData();
       if (S.tab === 'progress' && now - S.lastProgress > 8000) {
         S.lastProgress = now;
         renderProgress(await request('/web/progress'));
@@ -256,7 +320,10 @@ async function refresh() {
 }
 function resetProject() {
   S.selected = ''; S.task = null; S.pending = null; S.seenSeq = 0; S.seenTask = ''; S.spans.clear(); S.drawnTokens = '';
-  S.lastOverview = S.lastProgress = S.lastFlow = S.lastSchedules = 0; settingsLoaded = '';
+  S.lastOverview = S.lastProgress = S.lastFlow = S.lastSchedules = S.lastAddons = 0; settingsLoaded = '';
+  // The add-on tabs of the new project come with the next refresh; an add-on tab still selected is chosen again then.
+  for (const button of document.querySelectorAll('.tabs [data-addon]')) button.remove();
+  S.addons = []; S.addonSignature = ''; S.addonShown = ''; $('addonFrame').removeAttribute('src');
   S.schedules = []; $('scheduleList').replaceChildren(); $('scheduleCount').textContent = ''; scheduleForm(null);
   S.flow = null; S.flowNode = ''; S.flowSignature = ''; $('flowBadge').hidden = true;
   $('flowEditForm').hidden = $('flowReviseForm').hidden = true;
@@ -1322,5 +1389,6 @@ $('lang').onclick = () => {
   if (S.selected && !form.dirty) { form.loadedFor = ''; fillFromTask(S.selected, false); }
   if (keys && $('keyStatus').textContent) keyStatus();
   if (!S.bearer) $('connection').textContent = t('Disconnesso');
+  S.lastAddon = 0;
   refresh();
 };

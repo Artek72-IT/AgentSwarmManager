@@ -1,11 +1,14 @@
 #include "ManagerApi.h"
 #include "RecurringSchedule.h"
+#include "WebAddons.h"
 #include "ManagerCommandQueue.h"
 #include "ExperimentChecks.h"
 #include "ManagerMcpScope.h"
 #include "ProjectPanel.h"
 #include "ui_ManagerApiSettings.h"
 #include <QMessageAuthenticationCode>
+#include <QUrl>
+#include <QUrlQuery>
 #include <utility>
 
 namespace {
@@ -340,6 +343,34 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 socket->disconnectFromHost();
                 return;
             }
+            // A web add-on of the open project (WebAddons.h): installed by the user, served like the dashboard files but
+            // inside a sandbox (opaque origin), so its scripts cannot reach the dashboard or call the API.
+            if(path.startsWith("/addons/")){
+                const QByteArray route=path.indexOf('?')<0?path:path.left(path.indexOf('?'));
+                const QString rest=QString::fromUtf8(QByteArray::fromPercentEncoding(route.mid(8)));
+                const auto slash=rest.indexOf('/');
+                const QString name=slash<0?rest:rest.left(slash);
+                const bool open=project.apiProjectReady && project.db.isOpen() && project.isEnabled();
+                QByteArray bytes,mime;
+                if(slash<0 && WebAddons::validName(name)){  // /addons/<name> without the final slash
+                    socket->write("HTTP/1.1 308 Permanent Redirect\r\nLocation: /addons/"+name.toUtf8()+
+                                  "/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    socket->disconnectFromHost();
+                    return;
+                }
+                if(!open || !WebAddons::asset(QFileInfo(project.db.databaseName()).absolutePath(),name,rest.mid(slash+1),
+                                              bytes,mime)){
+                    reject(*socket,{404,"Not Found"},"Add-on file not found.");
+                    return;
+                }
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: "+mime+"\r\nCache-Control: no-store\r\n"
+                    "Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'self'; "
+                    "object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts\r\n"
+                    "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: "+
+                    QByteArray::number(bytes.size())+"\r\n\r\n"+bytes);
+                socket->disconnectFromHost();
+                return;
+            }
         }
         const auto authorization=headers.value("authorization");
         const bool admin=!token.isEmpty() && authorization=="Bearer "+token;
@@ -599,6 +630,19 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             const QByteArray route=path.indexOf('?')<0?path:path.left(path.indexOf('?'));
             if(method=="GET" && route=="/api/v1/web/flow"){send({200,"OK"},project.flowOverview());return;}
             if(method=="GET" && route=="/api/v1/web/flow/revisions"){send({200,"OK"},{{"revisions",project.flowRevisionList()}});return;}
+            if(method=="GET" && route=="/api/v1/web/addons"){
+                send({200,"OK"},{{"addons",WebAddons::list(QFileInfo(project.db.databaseName()).absolutePath())}});return;
+            }
+            if(method=="GET" && route=="/api/v1/web/addons/data"){
+                const QUrlQuery query(QString::fromUtf8(path.mid(route.size()+1)));
+                QJsonObject out;
+                QString error;
+                if(!WebAddons::data(QFileInfo(project.db.databaseName()).absolutePath(),
+                                    query.queryItemValue("name",QUrl::FullyDecoded),out,error)){
+                    reject(*socket,{404,"Not Found"},error);return;
+                }
+                send({200,"OK"},out);return;
+            }
             if(method=="GET" && route=="/api/v1/web/schedules"){
                 send({200,"OK"},{{"schedules",project.recurringTaskList()},{"minimum_minutes",Recurring::minimumMinutes}});return;
             }

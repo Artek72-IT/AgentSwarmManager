@@ -72,6 +72,7 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
   - **Flow:** the project flow as a diagram of nodes, with each node's state, executor, goal and end clauses, the tokens of the flow's tasks, JSON editing and revision requests, and the answers to nodes that wait for the user.
   - **Progress:** the project's progress journal.
   - **Settings:** task options, agent profiles, API keys, the project token limit and the document index.
+  - **Project add-ons:** a project can add its own tabs, such as charts or reports of its results, from `WebAddons/<name>/`. Each runs sandboxed and sees only the project files it declares.
 - **Reproducible test runs:** tasks submitted through the API record a manifest, an execution log, their artifacts and automatic acceptance checks (`summary_equals`, `artifact_exists`, `csv_number`).
 
 ### Long-running projects
