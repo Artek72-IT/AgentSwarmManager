@@ -6,6 +6,7 @@
 #include <limits>
 
 // The visible coordinator owns the project. Each active task uses a hidden instance with its own snapshot and pending operations.
+class LocalChatStream;
 class ProjectPanel : public QWidget {
 public:
     explicit ProjectPanel(std::function<void(QString)> audit, std::function<bool(QString)> openLog = {}, std::function<bool()> clearLog = {});
@@ -132,6 +133,43 @@ private:
     void refresh();
     void send();
     void dispatch(QString actor, QString payload);
+    // What one agent turn decided before its request was sent: dispatch (AgentDispatch.cpp) fills it, and
+    // handleAgentReply (AgentReply.cpp) handles the answer with it.
+    struct AgentTurn{
+        QNetworkReply * reply;
+        QString id;
+        QString actor;
+        QJsonArray tools;
+        QHash<QString,QString> commands;
+        QJsonArray recipients;
+        QStringList eligibleCoders;
+        QString payload;
+        qint64 start;
+        bool plus;
+        bool local;
+        bool deepseek;
+        bool claude;
+        bool deepSeekRetry;
+        bool lengthRetry;
+        QString diary;
+        QString projectMemory;
+        bool localMaster;
+        bool memory;
+        bool actionDiaryEnabled;
+        bool reviewMemory;
+        bool condensing;
+        qsizetype condenserSummaryBytes;
+        QString historyScope;
+        bool isolatedReview;
+        std::function<void(QString,QString,QString,QString)> live;
+        std::function<void(QString,QString,QString)> activity;
+        QString runActor;
+        int maxOutput;
+        std::shared_ptr<LocalChatStream> stream;
+        std::function<bool()> isStream;
+        QString previous;
+    };
+    void handleAgentReply(const AgentTurn &turn);
     bool taskConfiguration(QJsonObject &data,QString &error);
     QString initialAgentMarkdown(const QString &actor,const QJsonObject &data);
     QString *markdownPreview=nullptr;

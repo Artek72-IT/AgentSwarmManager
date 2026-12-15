@@ -142,7 +142,7 @@ GitHub Actions runs the same script on every push and pull request ([.github/wor
 
 | Path | Contents |
 |---|---|
-| `*.cpp`, `*.h` | Application sources. The task loop is in `ProjectPanel.cpp`, agent operations in `TaskTools.cpp`, API in `ManagerApi.cpp`. |
+| `*.cpp`, `*.h` | Application sources. An agent turn is in `AgentDispatch.cpp` (the request) and `AgentReply.cpp` (the answer), the operations the Manager runs for the agents in `LocalTool.cpp`, the API in `ManagerApi.cpp`. |
 | `forms/` | Qt Designer UI files. |
 | `templates/` | Default agent prompts, the per-role operation list (`TOOL_AGENTI.json`) and the document import script. |
 | `web/` | Local web dashboard. |

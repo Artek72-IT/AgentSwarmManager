@@ -328,10 +328,13 @@ I template degli agenti stanno in `templates/` nei sorgenti e vengono copiati in
 | Punto di ingresso | Da leggere per |
 |---|---|
 | [main.cpp](main.cpp), [ProjectPanel.h](ProjectPanel.h) | Avvio GUI/API, interfaccia e stato del pannello. |
-| [ProjectPanel.cpp](ProjectPanel.cpp), [Scheduler.cpp](Scheduler.cpp) | Ciclo del task, prompt, routing, checkpoint, review e compilazione. |
+| [ProjectPanel.cpp](ProjectPanel.cpp), [ProjectOpen.cpp](ProjectOpen.cpp), [Scheduler.cpp](Scheduler.cpp) | Pannello del progetto, apertura e chiusura del progetto, catalogo dei modelli, coda dei task. |
+| [AgentDispatch.cpp](AgentDispatch.cpp), [AgentReply.cpp](AgentReply.cpp) | Un turno di agente: prompt, strumenti, contesto e richiesta al modello (`dispatch`); risposta, operazioni richieste e turno successivo (`handleAgentReply`). |
+| [TaskControl.cpp](TaskControl.cpp), [TaskTimeline.cpp](TaskTimeline.cpp) | Passaggi fra agenti, fallimenti e blocchi, review e compilazione dei tool; eventi del task, token e cronologia. |
 | [ProviderRequest.cpp](ProviderRequest.cpp), [OperationCatalog.cpp](OperationCatalog.cpp), [PromptContext.cpp](PromptContext.cpp), [PromptHistory.cpp](PromptHistory.cpp), [CallValidation.cpp](CallValidation.cpp), [ReadTools.cpp](ReadTools.cpp) | Richiesta per ogni provider; alias e catalogo delle operazioni offerte a un agente; prompt salvato, budget del contesto, testi aggiunti a un turno e cronologia dei passi; regole sulle chiamate della risposta; regole testuali delle letture. |
 | [DecisionModels.cpp](DecisionModels.cpp) | Contratto locale, alternative, osservazione, prefetch e fallback. |
-| [TaskTools.cpp](TaskTools.cpp), [ExperimentChecks.cpp](ExperimentChecks.cpp) | Operazioni autorizzate, artefatti, memoria, verifica e riproducibilità. |
+| [LocalTool.cpp](LocalTool.cpp), [TaskFiles.cpp](TaskFiles.cpp), [ToolPublishing.cpp](ToolPublishing.cpp) | Operazioni autorizzate eseguite dal Manager (`localTool`), file del task e formati, pubblicazione e revisioni dei tool. |
+| [ProjectDocuments.cpp](ProjectDocuments.cpp), [ApiTasks.cpp](ApiTasks.cpp), [ExperimentChecks.cpp](ExperimentChecks.cpp) | Documenti e avanzamento del progetto; task inviati via API e MCP, verifica e riproducibilità. |
 | [ProjectWiki.cpp](ProjectWiki.cpp), [DocumentImport.cpp](DocumentImport.cpp), [DocumentOcr.cpp](DocumentOcr.cpp), [import_project_documents.py](templates/import_project_documents.py) | Importazione, OCR, indicizzazione, Wiki e note di origine. |
 | [ManagerApi.cpp](ManagerApi.cpp), [ManagerMcpBridge.cpp](ManagerMcpBridge.cpp), [ManagerMcpScope.h](ManagerMcpScope.h) | Confini HTTP e MCP, progetto di collaudo e operazioni esposte. |
 | [PrivateAgents.cpp](PrivateAgents.cpp), [Credentials.cpp](Credentials.cpp), [ChatGPTPlus.cpp](ChatGPTPlus.cpp), [LocalSettings.cpp](LocalSettings.cpp) | Markdown, checkpoint, credenziali, accesso ChatGPT e inferenza locale. |
