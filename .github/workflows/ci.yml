@@ -23,21 +23,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Qt and its MinGW compiler under C:\Qt, the paths the Manager also uses to compile the agents' C++ tools.
-      - name: Install Qt 6.12.0 (MinGW 64-bit)
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.12.0'
-          host: windows
-          target: desktop
-          arch: win64_mingw
-          dir: 'C:\'
-          tools: 'tools_mingw1310 tools_ninja'
-          cache: true
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      # Qt, its MinGW compiler and Ninja under C:\Qt, the paths the Manager also uses to compile the agents' C++ tools.
+      # Installed from the official Qt repository by a small script (aqtinstall cannot read Qt 6.12's layout) and
+      # cached between runs.
+      - name: Cache Qt
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\Qt
+          key: qt-6.12.0-mingw1310-${{ hashFiles('.github/scripts/install_qt.py') }}
+
+      - name: Install Qt 6.12.0 (MinGW 64-bit)
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: python -I .github/scripts/install_qt.py C:\Qt
 
       - name: Configure
         shell: pwsh
