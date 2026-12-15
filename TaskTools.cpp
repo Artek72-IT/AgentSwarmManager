@@ -794,11 +794,12 @@ bool ProjectPanel::toolFileManifest(const QJsonObject &files,QByteArray &input,Q
     return true;
 }
 
-// Compile Python source with the system interpreter, without running it. Returns the error, or an empty string when
-// the source compiles or no interpreter is available (the review and the run still catch problems then).
-QString ProjectPanel::pythonSyntaxError(const QString &name,const QString &source){
+// Compile Python source with the system interpreter, without running it, and call done with the error, or with an empty
+// string when the source compiles or the check cannot run (the review and the run still catch problems then). The check
+// runs as pendingProcess, so the Manager keeps answering meanwhile and cancelling the task stops it.
+void ProjectPanel::checkPythonSyntax(const QString &name,const QString &source,std::function<void(QString)> done){
     const QString python=pythonExecutable();
-    if(python.isEmpty())return {};
+    if(python.isEmpty()){done({});return;}
     static const char *check=
         "import sys\n"
         "source=sys.stdin.buffer.read().decode('utf-8')\n"
@@ -809,25 +810,43 @@ QString ProjectPanel::pythonSyntaxError(const QString &name,const QString &sourc
         "    text=(getattr(error,'text',None) or '').rstrip()\n"
         "    print(('line %s: ' % line if line else '')+str(getattr(error,'msg',error))+('\\n    '+text if text else ''))\n"
         "    sys.exit(3)\n";
-    QProcess process;
+    auto process=new QProcess(this);
     QProcessEnvironment environment;
     for(const auto &key:{"SystemRoot","WINDIR","TEMP","TMP"}){
         const QString value=qEnvironmentVariable(key);
         if(!value.isEmpty())environment.insert(key,value);
     }
-    process.setProcessEnvironment(environment);
-    process.setWorkingDirectory(QDir::tempPath());
-    process.setProgram(python);
-    process.setArguments({"-I","-S","-B","-X","utf8","-c",QString::fromLatin1(check),name});
+    process->setProcessEnvironment(environment);
+    process->setWorkingDirectory(QDir::tempPath());
+    process->setProgram(python);
+    process->setArguments({"-I","-S","-B","-X","utf8","-c",QString::fromLatin1(check),name});
     QString jobError;
-    if(!confineToJob(&process,ProcessJobPresets::tool,jobError)){log("Python syntax check not confined | "+jobError);return {};}
-    process.start();
-    if(!process.waitForStarted(10000))return {};
-    process.write(source.toUtf8());
-    process.closeWriteChannel();
-    if(!process.waitForFinished(20000)){process.kill();process.waitForFinished(2000);return {};}
-    if(process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=3)return {};
-    return QString::fromUtf8(process.readAllStandardOutput()).trimmed().left(1000);
+    if(!confineToJob(process,ProcessJobPresets::tool,jobError)){
+        log("Python syntax check not confined | "+jobError);
+        process->deleteLater();done({});return;
+    }
+    // done runs once: after the process ends, or if it cannot start.
+    auto called=std::make_shared<bool>(false);
+    auto complete=[process,done,called](const QString &result){
+        if(*called)return;
+        *called=true;
+        process->deleteLater();
+        done(result);
+    };
+    connect(process,&QProcess::errorOccurred,this,[complete](QProcess::ProcessError error){
+        if(error==QProcess::FailedToStart)complete({});
+    });
+    connect(process,&QProcess::started,process,[process,source]{
+        process->write(source.toUtf8());
+        process->closeWriteChannel();
+    });
+    connect(process,&QProcess::finished,this,[process,complete](int code,QProcess::ExitStatus status){
+        complete(status==QProcess::NormalExit && code==3?
+                 QString::fromUtf8(process->readAllStandardOutput()).trimmed().left(1000):QString());
+    });
+    QTimer::singleShot(30000,process,[process]{if(process->state()!=QProcess::NotRunning)process->kill();});
+    pendingProcess=process;
+    process->start();
 }
 
 // Save into TaskFiles the files a tool created in its working folder: plain names, enabled text formats, at most 16.
@@ -2089,8 +2108,18 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
             finish(false,"Source empty or invalid: "+name);return;
         }
         if(python){
-            // Compile without running it: a syntax error goes back to the author before it reaches the Inspector.
-            const QString syntax=pythonSyntaxError(publicName,source);
+            // Compile without running it: a syntax error goes back to the author before it reaches the Inspector. The
+            // check runs in the background; when it ends, this same call is handled again with its result ready.
+            const QByteArray key=QCryptographicHash::hash((publicName+'\n'+source).toUtf8(),QCryptographicHash::Sha256);
+            if(!pythonSyntaxResults.contains(key)){
+                checkPythonSyntax(publicName,source,[=](const QString &result){
+                    if(cancelled){finish(false,"Task cancelled during the Python syntax check");return;}
+                    pythonSyntaxResults.insert(key,result);
+                    localTool(action,actor,id,args,payload);
+                });
+                return;
+            }
+            const QString syntax=pythonSyntaxResults.take(key);
             if(!syntax.isEmpty()){
                 timeline("review.syntax_error",actor,id,{{"file",publicName}});
                 finish(false,"Python syntax check failed for "+publicName+" (the source was compiled, not run):\n"+syntax+

@@ -174,7 +174,8 @@ private:
     bool taskFile(QString name,QString &text,bool write,QString &error,bool projectInput=false,
                   QString *createdName=nullptr,bool allowDocuments=false,
                   const QString *expected=nullptr,QByteArray *raw=nullptr,bool draft=false,int maxTextBytes=0);
-    QString pythonSyntaxError(const QString &name,const QString &source);
+    void checkPythonSyntax(const QString &name,const QString &source,std::function<void(QString)> done);
+    QHash<QByteArray,QString> pythonSyntaxResults;  // results of finished checks, taken by the resumed call
     // Flow mode (Flow.cpp, docs/FlowChartAgent_Progetto.md): FlowChartAgent writes the project flow, the Manager validates
     // and saves it, then runs it one node at a time.
     bool flowModeActive() const;
