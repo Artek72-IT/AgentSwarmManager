@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
 project(AgentSwarmManager VERSION 0.2 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
-find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Network Sql)
-find_package(Qt6CorePrivate 6.12.0 EXACT REQUIRED)
+# The Qt release the build uses: 6.12.0 for the published builds; the CI passes the release it can install.
+set(ASM_QT_VERSION 6.12.0 CACHE STRING "Exact Qt 6 release to build with")
+find_package(Qt6 ${ASM_QT_VERSION} EXACT REQUIRED COMPONENTS Widgets Network Sql)
+find_package(Qt6CorePrivate ${ASM_QT_VERSION} EXACT REQUIRED)
 qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp PrivateAgents.cpp TaskTools.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
 target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp ProviderRequest.cpp OperationCatalog.cpp PromptContext.cpp PromptHistory.cpp CallValidation.cpp ReadTools.cpp TestHooks.cpp RecurringSchedule.cpp RecurringTasks.cpp McpFiles.cpp ManagerMcpConfig.cpp WebAddons.cpp)
 set_target_properties(AgentSwarmManager PROPERTIES AUTOUIC ON

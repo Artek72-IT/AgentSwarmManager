@@ -16,6 +16,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  QT_VERSION: '6.10.2'
+
 jobs:
   build-and-test:
     runs-on: windows-latest
@@ -27,26 +30,25 @@ jobs:
         with:
           python-version: '3.12'
 
-      # Qt, its MinGW compiler and Ninja under C:\Qt, the paths the Manager also uses to compile the agents' C++ tools.
-      # Installed from the official Qt repository by a small script (aqtinstall cannot read Qt 6.12's layout) and
-      # cached between runs.
-      - name: Cache Qt
-        id: qt-cache
-        uses: actions/cache@v4
+      # Qt, its MinGW compiler and Ninja under C:\Qt (the compiler path is the one the Manager uses to compile the agents'
+      # C++ tools). 6.10.2 is the newest release aqtinstall can read: Qt 6.11 moved to one repository per compiler. The
+      # published builds use 6.12.0; CMakeLists.txt takes the release from ASM_QT_VERSION.
+      - name: Install Qt ${{ env.QT_VERSION }} (MinGW 64-bit)
+        uses: jurplel/install-qt-action@v4
         with:
-          path: C:\Qt
-          key: qt-6.12.0-mingw1310-${{ hashFiles('.github/scripts/install_qt.py') }}
-
-      - name: Install Qt 6.12.0 (MinGW 64-bit)
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: python -I .github/scripts/install_qt.py C:\Qt
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          dir: 'C:\'
+          tools: 'tools_mingw1310 tools_ninja'
+          cache: true
 
       - name: Configure
         shell: pwsh
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
+          -DCMAKE_PREFIX_PATH=C:/Qt/${{ env.QT_VERSION }}/mingw_64 -DASM_QT_VERSION=${{ env.QT_VERSION }}
           -DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw1310_64/bin/c++.exe
           -DCMAKE_MAKE_PROGRAM=C:/Qt/Tools/Ninja/ninja.exe
 
@@ -62,7 +64,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $env:Path = "C:\Qt\6.12.0\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;$env:Path"
+          $env:Path = "C:\Qt\$env:QT_VERSION\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;$env:Path"
           $env:ASM_PYTHON = (Get-Command python).Source
           python -I -u tests/run_all.py --build build
 
