@@ -47,10 +47,10 @@ jobs:
       - name: Configure
         shell: pwsh
         run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_PREFIX_PATH=C:/Qt/${{ env.QT_VERSION }}/mingw_64 -DASM_QT_VERSION=${{ env.QT_VERSION }}
-          -DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw1310_64/bin/c++.exe
-          -DCMAKE_MAKE_PROGRAM=C:/Qt/Tools/Ninja/ninja.exe
+          cmake -S . -B build -G Ninja "-DCMAKE_BUILD_TYPE=Release"
+          "-DCMAKE_PREFIX_PATH=C:/Qt/${{ env.QT_VERSION }}/mingw_64" "-DASM_QT_VERSION=${{ env.QT_VERSION }}"
+          "-DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw1310_64/bin/c++.exe"
+          "-DCMAKE_MAKE_PROGRAM=C:/Qt/Tools/Ninja/ninja.exe"
 
       - name: Build
         shell: pwsh
