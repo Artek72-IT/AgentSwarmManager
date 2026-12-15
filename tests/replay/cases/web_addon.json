@@ -48,9 +48,15 @@
           "get": "/addons/pannello/",
           "headers": {
             "Content-Type": "text/html",
-            "Content-Security-Policy": "sandbox allow-scripts"
+            "Content-Security-Policy": "frame-ancestors http://127.0.0.1:"
           },
           "body_contains": ["PANNELLO"]
+        },
+        {
+          "get": "/addons/pannello/",
+          "headers": {
+            "Content-Security-Policy": "sandbox allow-scripts"
+          }
         },
         {
           "get": "/addons/pannello",
@@ -60,7 +66,7 @@
           "get": "/addons/pannello/app.js",
           "headers": {
             "Content-Type": "text/javascript",
-            "Content-Security-Policy": "frame-ancestors 'self'"
+            "Content-Security-Policy": "default-src http://127.0.0.1:"
           },
           "body_contains": ["asm-addon-ready"]
         },

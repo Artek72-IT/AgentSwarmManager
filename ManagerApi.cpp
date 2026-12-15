@@ -363,8 +363,11 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                     reject(*socket,{404,"Not Found"},"Add-on file not found.");
                     return;
                 }
+                // The page has an opaque origin, which 'self' never matches in Firefox: the CSP names the address
+                // instead (host is the dashboard's own loopback address, checked above).
+                const QByteArray self="http://"+host;
                 socket->write("HTTP/1.1 200 OK\r\nContent-Type: "+mime+"\r\nCache-Control: no-store\r\n"
-                    "Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'self'; "
+                    "Content-Security-Policy: default-src "+self+"; img-src "+self+" data:; frame-ancestors "+self+"; "
                     "object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts\r\n"
                     "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: "+
                     QByteArray::number(bytes.size())+"\r\n\r\n"+bytes);
