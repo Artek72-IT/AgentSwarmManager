@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(AgentSwarmManager VERSION 0.2 LANGUAGES CXX)
+project(AgentSwarmManager VERSION 0.3 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 # The Qt release the build uses: 6.12.0 for the published builds; the CI passes the release it can install.
 set(ASM_QT_VERSION 6.12.0 CACHE STRING "Exact Qt 6 release to build with")
