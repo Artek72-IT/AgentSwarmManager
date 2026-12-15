@@ -5,6 +5,7 @@
 #include "ExperimentChecks.h"
 #include "ToolIndex.h"
 #include "ProcessJob.h"
+#include "Toolchain.h"
 #include <QPdfWriter>
 #include <QTextDocument>
 #include <QTextDocumentFragment>
@@ -2321,8 +2322,11 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
     if(run){
         QProcessEnvironment minimal;
         for(const auto &key:{"SystemRoot","WINDIR","TEMP","TMP"})if(environment.contains(key))minimal.insert(key,environment.value(key));
-        if(native)minimal.insert("PATH","C:/Qt/Tools/mingw1310_64/bin;"+QCoreApplication::applicationDirPath()+";"+
-            QDir(minimal.value("SystemRoot")).filePath("System32"));
+        if(native){  // a C++ tool finds Qt6Core.dll and the MinGW runtime beside the Manager, or in the compiler's folder
+            const QString compiler=Toolchain::compilerBin(QCoreApplication::applicationDirPath());
+            minimal.insert("PATH",(compiler.isEmpty()?QString():QDir::toNativeSeparators(compiler)+";")+
+                QDir::toNativeSeparators(QCoreApplication::applicationDirPath())+";"+QDir(minimal.value("SystemRoot")).filePath("System32"));
+        }
         environment=minimal;
     }
     environment.remove("OPENAI_API_KEY");environment.remove("DEEPSEEK_API_KEY");

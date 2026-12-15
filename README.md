@@ -108,7 +108,12 @@ What is not there yet: a Windows job controls resources and process lifetime, no
 
 ## Download
 
-A prebuilt Windows x64 package, with the Qt runtime included, is on the [Releases](https://github.com/Artek72-IT/AgentSwarmManager/releases) page. Unzip it and start `AgentSwarmManager.exe`; projects are created in the `Progetti` folder beside it. Python 3 on `PATH` is needed for Python tools, and MinGW-w64 in `C:\Qt\Tools\mingw1310_64` for C++ tools. `THIRD_PARTY.txt` in the package lists the bundled components and their licenses.
+Prebuilt Windows x64 packages, with the Qt runtime included, are on the [Releases](https://github.com/Artek72-IT/AgentSwarmManager/releases) page:
+
+- `AgentSwarmManager-<version>-win64.zip` (about 30 MB): the agents write their tools in Python.
+- `AgentSwarmManager-<version>-win64-full.zip` (about 170 MB): also includes the MinGW 13.1 compiler, so the agents can write C++ tools too.
+
+Unzip one anywhere and start `AgentSwarmManager.exe`; projects are created in the `Progetti` folder beside it. Python 3 on `PATH` (or `ASM_PYTHON` set to `python.exe`) is needed for Python tools. With the smaller package, set `ASM_MINGW_BIN` to the `bin` folder of a MinGW 13.1 installation to enable C++ tools; without a compiler the Manager tells the agents to use Python. `THIRD_PARTY.txt` in the package lists the bundled components and their licenses.
 
 ## Building
 
@@ -127,7 +132,11 @@ py -I tests\run_all.py
 
 This runs every automatic check: the unit tests (the `*Test` targets, built on request), the replay suite and the MCP configuration check. The replay suite plays scripted model responses through a local fake server, so nothing costs tokens or needs a key. See [tests/replay/README.md](tests/replay/README.md); `py -I tests\replay\run_replay.py <filter>` runs single cases.
 
-GitHub Actions runs the same script on every push and pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on a clean Windows machine with Qt 6.12.0 MinGW installed under `C:\Qt`.
+GitHub Actions runs the same script on every push and pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on a clean Windows machine with Qt MinGW under `C:\Qt`. The CI uses Qt 6.10.2, the newest release its installer supports, so the code must also build with it; the published packages come from the CI.
+
+### Releases
+
+`py -I packaging\package_release.py --version <version> --qt C:/Qt/6.12.0/mingw_64 --mingw C:/Qt/Tools/mingw1310_64` builds both packages in `dist\` from a finished build. Pushing a tag `v<version>` makes the CI build, check, package and publish them as the GitHub release of that tag.
 
 ## Repository layout
 

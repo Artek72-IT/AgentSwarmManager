@@ -12,3 +12,6 @@ CommandQueue/
 # Copie compresse dei sorgenti e file Python compilati
 *.zip
 __pycache__/
+
+# Pacchetti di rilascio (packaging/package_release.py)
+dist/

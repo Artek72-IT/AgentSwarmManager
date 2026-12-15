@@ -6,7 +6,7 @@ set(ASM_QT_VERSION 6.12.0 CACHE STRING "Exact Qt 6 release to build with")
 find_package(Qt6 ${ASM_QT_VERSION} EXACT REQUIRED COMPONENTS Widgets Network Sql)
 find_package(Qt6CorePrivate ${ASM_QT_VERSION} EXACT REQUIRED)
 qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp PrivateAgents.cpp TaskTools.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
-target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp ProviderRequest.cpp OperationCatalog.cpp PromptContext.cpp PromptHistory.cpp CallValidation.cpp ReadTools.cpp TestHooks.cpp RecurringSchedule.cpp RecurringTasks.cpp McpFiles.cpp ManagerMcpConfig.cpp WebAddons.cpp)
+target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp ProviderRequest.cpp OperationCatalog.cpp PromptContext.cpp PromptHistory.cpp CallValidation.cpp ReadTools.cpp TestHooks.cpp RecurringSchedule.cpp RecurringTasks.cpp McpFiles.cpp ManagerMcpConfig.cpp Toolchain.cpp WebAddons.cpp)
 set_target_properties(AgentSwarmManager PROPERTIES AUTOUIC ON
     AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/forms")
 target_sources(AgentSwarmManager PRIVATE
@@ -57,12 +57,19 @@ set_target_properties(RecurringScheduleTest PROPERTIES EXCLUDE_FROM_ALL ON)
 qt_add_executable(McpFilesTest tests/provider/McpFilesTest.cpp McpFiles.cpp)
 target_link_libraries(McpFilesTest PRIVATE Qt6::Core)
 set_target_properties(McpFilesTest PROPERTIES EXCLUDE_FROM_ALL ON)
+# Checks of where the C++ tool compiler and Qt SDK are found (Toolchain.cpp): build it and run build/ToolchainTest.exe.
+qt_add_executable(ToolchainTest tests/provider/ToolchainTest.cpp Toolchain.cpp)
+target_link_libraries(ToolchainTest PRIVATE Qt6::Core)
+set_target_properties(ToolchainTest PROPERTIES EXCLUDE_FROM_ALL ON)
 # Checks of the web add-on rules (WebAddons.cpp): build it and run build/WebAddonsTest.exe.
 qt_add_executable(WebAddonsTest tests/provider/WebAddonsTest.cpp WebAddons.cpp)
 target_link_libraries(WebAddonsTest PRIVATE Qt6::Core)
 set_target_properties(WebAddonsTest PROPERTIES EXCLUDE_FROM_ALL ON)
 get_filename_component(asm_qt_sdk "${Qt6Core_DIR}/../../.." ABSOLUTE)
-set_property(SOURCE ProjectPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS ASM_QT_SDK="${asm_qt_sdk}")
+# The compiler and Qt this build used: the fallback for the agents' C++ tools when no sdk/ or mingw64/ folder sits
+# beside the executable (Toolchain.cpp; release packages carry their own).
+get_filename_component(asm_build_cxx_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+set_property(SOURCE Toolchain.cpp APPEND PROPERTY COMPILE_DEFINITIONS ASM_QT_SDK="${asm_qt_sdk}" ASM_BUILD_CXX_BIN="${asm_build_cxx_bin}")
 if(WIN32 AND EXISTS "${asm_qt_sdk}/bin/windeployqt.exe")
     get_filename_component(asm_compiler_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
     add_custom_command(TARGET AgentSwarmManager POST_BUILD

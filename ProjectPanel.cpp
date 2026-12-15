@@ -11,6 +11,7 @@
 #include "ToolIndex.h"
 #include "TestHooks.h"
 #include "ProcessJob.h"
+#include "Toolchain.h"
 #include <QScopeGuard>
 
 using namespace Prompt;
@@ -2838,6 +2839,9 @@ void ProjectPanel::compileSource(QString run, QString source){
     if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()){
         finish(false,file.errorString());return;
     }
+    const QString bin=Toolchain::compilerBin(QCoreApplication::applicationDirPath());
+    const QString qtSdk=Toolchain::qtSdk(QCoreApplication::applicationDirPath());
+    if(bin.isEmpty() || qtSdk.isEmpty()){finish(false,Toolchain::unavailableMessage());return;}
     auto proc = new QProcess(this);
     {
         // The compiler runs in a Windows job like every process started for an agent.
@@ -2847,7 +2851,6 @@ void ProjectPanel::compileSource(QString run, QString source){
         }
     }
     pendingProcess=proc;
-    QString bin="C:/Qt/Tools/mingw1310_64/bin";
     auto env=QProcessEnvironment::systemEnvironment();
     env.insert("PATH",bin+";"+env.value("PATH"));
     env.remove("OPENAI_API_KEY");
@@ -2907,7 +2910,6 @@ void ProjectPanel::compileSource(QString run, QString source){
         finish(success,success?detail:QString("codice %1 | %2").arg(code).arg(jobNote.isEmpty()?diagnostics->trimmed():jobNote+"\n"+diagnostics->trimmed()));
     });
     log(run+" | compile_cpp | "+folder);
-    const QString qtSdk=QString::fromUtf8(ASM_QT_SDK);
     proc->start(bin+"/g++.exe",{"-std=c++17","-isystem",qtSdk+"/include","-isystem",qtSdk+"/include/QtCore",
         "main.cpp","-o","tool.exe","-L"+qtSdk+"/lib","-lQt6Core"});
 }

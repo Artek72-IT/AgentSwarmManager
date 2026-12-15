@@ -1,11 +1,14 @@
 # Builds the Manager on Windows and runs every automatic check (tests/run_all.py): unit tests, the replay suite and
 # the MCP configuration check. No secrets are used and no model provider is reached: the replay suite answers in the
 # providers' place from recorded responses.
+# A pushed tag v<version> also packages the two release zips (packaging/package_release.py) and, once every check has
+# passed, publishes them as the GitHub release of that tag.
 name: CI
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -57,7 +60,7 @@ jobs:
         run: >
           cmake --build build --parallel 4 --target AgentSwarmManager ManagerMcpBridge
           ProviderRequestTest OperationCatalogTest PromptContextTest PromptHistoryTest CallValidationTest
-          ReadToolsTest RecurringScheduleTest McpFilesTest WebAddonsTest FlowSpecTest ProcessJobTest
+          ReadToolsTest RecurringScheduleTest McpFilesTest WebAddonsTest ToolchainTest FlowSpecTest ProcessJobTest
           -- -k 0
 
       - name: Run checks
@@ -84,3 +87,42 @@ jobs:
             !C:/Users/runneradmin/AppData/Local/Temp/asm-replay-*/**/PythonEnvs/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Package the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: >
+          python -I packaging/package_release.py --version ("${{ github.ref_name }}".TrimStart('v'))
+          --qt "C:/Qt/${{ env.QT_VERSION }}/mingw_64" --mingw "C:/Qt/Tools/mingw1310_64" --out dist
+
+      - name: Keep the release packages
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-packages
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only this job may write to the repository, and only for a tag: it publishes what build-and-test packaged and checked.
+  release:
+    needs: build-and-test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-packages
+          path: dist
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}" dist/*.zip --repo "${{ github.repository }}"
+          --title "AgentSwarmManager ${{ github.ref_name }}" --generate-notes
+          --notes "Two packages for Windows x64: AgentSwarmManager-<version>-win64.zip (Python tools; C++ tools need
+          MinGW 13.1) and AgentSwarmManager-<version>-win64-full.zip (MinGW 13.1 included, C++ tools work at once).
+          Unzip and start AgentSwarmManager.exe; see THIRD_PARTY.txt in the package. Built with Qt ${{ env.QT_VERSION }}."
