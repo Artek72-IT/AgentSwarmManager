@@ -22,6 +22,9 @@ Usage (from the repository root):
     py -I tests/replay/run_replay.py                 run every case
     py -I tests/replay/run_replay.py nonzero_exit    run the cases whose file name contains the text
     py -I tests/replay/run_replay.py --keep          keep the temporary projects for inspection
+
+ASM_REPLAY_HTTP_TIMEOUT sets how many seconds one request to the Manager may take (default 10); the CI raises it because
+its machines are slower. Failed cases keep their project in the temporary folder.
 """
 
 import argparse
@@ -47,6 +50,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent / "cases"
 DEFAULT_EXE = ROOT / "build" / "AgentSwarmManager.exe"
+HTTP_TIMEOUT = float(os.environ.get("ASM_REPLAY_HTTP_TIMEOUT") or 10)
 
 
 def free_port():
@@ -289,7 +293,7 @@ class Manager:
         if data is not None:
             request.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
                 return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as error:
             raise RuntimeError(f"{method} {path}: HTTP {error.code} {error.read().decode('utf-8', 'replace')}")
@@ -299,7 +303,7 @@ def check_page(port, action):
     """Fetch a page the Manager serves without the token (dashboard, web add-ons) and compare it with the action."""
     request = urllib.request.Request(f"http://127.0.0.1:{port}{action['get']}", headers=action.get("request_headers", {}))
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
             status, headers, body = response.status, response.headers, response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         status, headers, body = error.code, error.headers, error.read().decode("utf-8", "replace")

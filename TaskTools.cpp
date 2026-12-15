@@ -2249,7 +2249,8 @@ sys.stdin = io.TextIOWrapper(io.BytesIO(input_text.encode('utf-8')), encoding='u
 if input_text in inputs:
     sys.argv.append(input_text)
 real_open = open
-working = os.path.normcase(os.path.abspath(os.getcwd()))
+# realpath gives one spelling of a folder: a short 8.3 name (C:\Users\RUNNER~1) and its long name compare equal.
+working = os.path.normcase(os.path.realpath(os.getcwd()))
 def plain_name(file):
     name = os.fspath(file) if not isinstance(file, int) else ''
     name = name.decode('utf-8') if isinstance(name, bytes) else str(name)
@@ -2260,7 +2261,7 @@ def plain_name(file):
     # A path to a file of the working folder itself, absolute or built from the script's folder, names that file.
     full = os.path.abspath(name)
     base = os.path.basename(full)
-    return base if os.path.normcase(os.path.dirname(full)) == working and base not in ('', '.', '..') else ''
+    return base if os.path.normcase(os.path.realpath(os.path.dirname(full))) == working and base not in ('', '.', '..') else ''
 def input_name(file):
     name = str(os.fspath(file)).replace('\\', '/') if not isinstance(file, int) else ''
     if name in inputs:

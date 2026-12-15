@@ -64,6 +64,7 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
+          ASM_REPLAY_HTTP_TIMEOUT: '30'
         run: |
           $env:Path = "C:\Qt\$env:QT_VERSION\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;$env:Path"
           $env:ASM_PYTHON = (Get-Command python).Source
@@ -74,8 +75,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
+          # The Manager's logs, and the projects of failed replay cases (kept in the temporary folder) without their
+          # Python environments.
           path: |
             build/Progetti/**/*.log
             build/*.log
+            C:/Users/runneradmin/AppData/Local/Temp/asm-replay-*/
+            !C:/Users/runneradmin/AppData/Local/Temp/asm-replay-*/**/PythonEnvs/
           if-no-files-found: ignore
           retention-days: 7
