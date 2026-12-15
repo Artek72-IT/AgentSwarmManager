@@ -1,5 +1,7 @@
 # AgentSwarmManager
 
+[![CI](https://github.com/Artek72-IT/AgentSwarmManager/actions/workflows/ci.yml/badge.svg)](https://github.com/Artek72-IT/AgentSwarmManager/actions/workflows/ci.yml)
+
 **A deterministic manager for teams of AI agents, built to work on large projects for long periods without putting your PC at risk.**
 
 AgentSwarmManager is a Windows desktop application (Qt 6 / C++17) that coordinates a team of AI agents on a local project folder. The agents plan, write code, review it, read documents and build a knowledge base. They never touch your system directly: every file read, file write, compilation and program launch goes through the **Manager**. The Manager is plain, deterministic code that checks permissions, validates arguments and records everything it does.
@@ -120,12 +122,12 @@ The targets are `AgentSwarmManager` and `ManagerMcpBridge`.
 ### Regression tests
 
 ```powershell
-py -I tests\replay\run_replay.py
+py -I tests\run_all.py
 ```
 
-The tests replay scripted model responses through a local fake server, so they cost no tokens and need no network. See [tests/replay/README.md](tests/replay/README.md).
+This runs every automatic check: the unit tests (the `*Test` targets, built on request), the replay suite and the MCP configuration check. The replay suite plays scripted model responses through a local fake server, so nothing costs tokens or needs a key. See [tests/replay/README.md](tests/replay/README.md); `py -I tests\replay\run_replay.py <filter>` runs single cases.
 
-The `ProcessJobTest` target checks the Windows job one limit at a time: build it, then run `build\ProcessJobTest.exe`.
+GitHub Actions runs the same script on every push and pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on a clean Windows machine with Qt 6.12.0 MinGW installed under `C:\Qt`.
 
 ## Repository layout
 

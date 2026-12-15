@@ -1,0 +1,75 @@
+# Builds the Manager on Windows and runs every automatic check (tests/run_all.py): unit tests, the replay suite and
+# the MCP configuration check. No secrets are used and no model provider is reached: the replay suite answers in the
+# providers' place from recorded responses.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Qt and its MinGW compiler under C:\Qt, the paths the Manager also uses to compile the agents' C++ tools.
+      - name: Install Qt 6.12.0 (MinGW 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.0'
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          dir: 'C:\'
+          tools: 'tools_mingw1310 tools_ninja'
+          cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
+          -DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw1310_64/bin/c++.exe
+          -DCMAKE_MAKE_PROGRAM=C:/Qt/Tools/Ninja/ninja.exe
+
+      - name: Build
+        shell: pwsh
+        run: >
+          cmake --build build --parallel 4 --target AgentSwarmManager ManagerMcpBridge
+          ProviderRequestTest OperationCatalogTest PromptContextTest PromptHistoryTest CallValidationTest
+          ReadToolsTest RecurringScheduleTest McpFilesTest WebAddonsTest FlowSpecTest ProcessJobTest
+
+      - name: Run checks
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:Path = "C:\Qt\6.12.0\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;$env:Path"
+          $env:ASM_PYTHON = (Get-Command python).Source
+          python -I -u tests/run_all.py --build build
+
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: |
+            build/Progetti/**/*.log
+            build/*.log
+          if-no-files-found: ignore
+          retention-days: 7

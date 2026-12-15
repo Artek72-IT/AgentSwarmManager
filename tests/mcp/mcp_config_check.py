@@ -5,9 +5,10 @@ with test hooks so it runs beside the user's own Manager and can reach no model:
 9090 and ASM_TEST_DEEPSEEK_URL / ASM_TEST_CLAUDE_URL point at a closed local port. No task is submitted, so no tokens are
 spent. Then drives the bridge over STDIO, checks each tool and the refused paths, stops both and deletes the experiment.
 
-Usage (from the repository root):  py -I tests/mcp/mcp_config_check.py
+Usage (from the repository root):  py -I tests/mcp/mcp_config_check.py [--build DIR]
 """
 
+import argparse
 import hashlib
 import hmac
 import json
@@ -22,8 +23,6 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXE = ROOT / "build" / "AgentSwarmManager.exe"
-BRIDGE = ROOT / "build" / "ManagerMcpBridge.exe"
 CONTEXT = b"AgentSwarmManager/MCP/12-TestDeepSeekFlash/v1"
 
 
@@ -57,11 +56,16 @@ class Bridge:
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--build", default=str(ROOT / "build"), help="build folder (default: build)")
+    build = Path(parser.parse_args().build).resolve()
+    global BRIDGE
+    EXE, BRIDGE = build / "AgentSwarmManager.exe", build / "ManagerMcpBridge.exe"
     for exe in (EXE, BRIDGE):
         if not exe.is_file():
             sys.exit(f"Missing {exe}: build AgentSwarmManager and ManagerMcpBridge first.")
     name = "zz-mcpcheck-" + secrets.token_hex(4)
-    folder = ROOT / "build" / "Progetti" / "McpExperiments" / name
+    folder = build / "Progetti" / "McpExperiments" / name
     folder.mkdir(parents=True)
     admin = secrets.token_hex(32)
     api_port, closed_port = free_port(), free_port()
