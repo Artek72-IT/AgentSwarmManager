@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Network Sql)
 find_package(Qt6CorePrivate 6.12.0 EXACT REQUIRED)
 qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp PrivateAgents.cpp TaskTools.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
-target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp ProviderRequest.cpp OperationCatalog.cpp PromptContext.cpp PromptHistory.cpp CallValidation.cpp ReadTools.cpp TestHooks.cpp RecurringSchedule.cpp RecurringTasks.cpp WebAddons.cpp)
+target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp ProviderRequest.cpp OperationCatalog.cpp PromptContext.cpp PromptHistory.cpp CallValidation.cpp ReadTools.cpp TestHooks.cpp RecurringSchedule.cpp RecurringTasks.cpp McpFiles.cpp ManagerMcpConfig.cpp WebAddons.cpp)
 set_target_properties(AgentSwarmManager PROPERTIES AUTOUIC ON
     AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/forms")
 target_sources(AgentSwarmManager PRIVATE
@@ -51,6 +51,10 @@ set_target_properties(ReadToolsTest PROPERTIES EXCLUDE_FROM_ALL ON)
 qt_add_executable(RecurringScheduleTest tests/provider/RecurringScheduleTest.cpp RecurringSchedule.cpp)
 target_link_libraries(RecurringScheduleTest PRIVATE Qt6::Core)
 set_target_properties(RecurringScheduleTest PROPERTIES EXCLUDE_FROM_ALL ON)
+# Checks of the project file rules for MCP clients (McpFiles.cpp): build it and run build/McpFilesTest.exe.
+qt_add_executable(McpFilesTest tests/provider/McpFilesTest.cpp McpFiles.cpp)
+target_link_libraries(McpFilesTest PRIVATE Qt6::Core)
+set_target_properties(McpFilesTest PROPERTIES EXCLUDE_FROM_ALL ON)
 # Checks of the web add-on rules (WebAddons.cpp): build it and run build/WebAddonsTest.exe.
 qt_add_executable(WebAddonsTest tests/provider/WebAddonsTest.cpp WebAddons.cpp)
 target_link_libraries(WebAddonsTest PRIVATE Qt6::Core)

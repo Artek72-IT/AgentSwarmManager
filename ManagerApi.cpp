@@ -381,7 +381,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
         }
         const auto authorization=headers.value("authorization");
         const bool admin=!token.isEmpty() && authorization=="Bearer "+token;
-        const bool mcpRequest=!admin && !headers.contains("origin") && !token.isEmpty() && socket->localPort()==managerMcpPort &&
+        const bool mcpRequest=!admin && !headers.contains("origin") && !token.isEmpty() && socket->localPort()==managerMcpListenPort() &&
             socket->localAddress().isLoopback() && socket->peerAddress().isLoopback() &&
             authorization=="Bearer "+mcpToken(token);
         if(!admin && !mcpRequest){
@@ -392,7 +392,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
         const auto &path=request[1];
         const bool acceptsBody=(method=="POST" &&
             (path=="/api/v1/projects" || path=="/api/v1/projects/open" || path=="/api/v1/projects/close" ||
-             path=="/api/v1/tasks" || path==managerMcpCreatePath)) ||
+             path=="/api/v1/tasks" || path.startsWith("/api/v1/mcp/"))) ||
             (method=="PUT" && (path=="/api/v1/agents" || path=="/api/v1/credentials/deepseek" ||
              (dashboardLocal && (path=="/api/v1/web/credential" || path=="/api/v1/web/budget" || path=="/api/v1/web/options" ||
                                  path=="/api/v1/web/flow" || path=="/api/v1/web/schedules")))) ||
@@ -828,10 +828,11 @@ void ManagerApi::handleScopedRequest(const QByteArray &method,const QByteArray &
     static const QRegularExpression taskPath(R"(\A/api/v1/tasks/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z)");
     const auto validTaskPath=[&](const QByteArray &value){return taskPath.match(QString::fromLatin1(value)).hasMatch();};
     const bool create=method=="POST" && path==managerMcpCreatePath;
-    const bool allowed=create || (method=="POST" && path=="/api/v1/tasks") || (method=="GET" && validTaskPath(path)) ||
+    const bool config=method=="POST" && path.startsWith("/api/v1/mcp/") && !create;
+    const bool allowed=create || config || (method=="POST" && path=="/api/v1/tasks") || (method=="GET" && validTaskPath(path)) ||
         (method=="POST" && path.endsWith("/cancel") && validTaskPath(path.chopped(7)));
     if(!allowed){
-        send({403,"Forbidden"},{{"error","Only experiment creation and test tasks are allowed."}});
+        send({403,"Forbidden"},{{"error","Only experiment creation, configuration and test tasks are allowed."}});
         return;
     }
     const bool projectOpen=project.apiProjectReady && project.db.isOpen() && project.isEnabled();
@@ -841,6 +842,7 @@ void ManagerApi::handleScopedRequest(const QByteArray &method,const QByteArray &
         send({409,"Conflict"},{{"error",QString("Call create_project or open %1 in Manager first.").arg(managerMcpProject)}});
         return;
     }
+    if(config){handleMcpConfigRequest(path,body,send);return;}
     handleTestingRequest(method,path,body,projectOpen,true,false,send);
 }
 

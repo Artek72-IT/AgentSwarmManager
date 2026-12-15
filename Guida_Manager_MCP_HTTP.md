@@ -10,7 +10,7 @@ Per il collaudo da Codex usa il ponte MCP locale. Per amministrare Manager, apri
 | HTTP su TCP | `http://127.0.0.1:9090/api/v1` | Token amministrativo, oppure token MCP per le sole chiamate ammesse |
 | Impostazione della chiave DeepSeek | Manager locale, via API amministrativa | Token amministrativo su loopback |
 
-## I cinque comandi MCP
+## I comandi MCP per i test
 
 Il ponte crea progetti sotto `build\Progetti\McpExperiments` e può usare il progetto storico `build\Progetti\12-TestDeepSeekFlash`. Una sola istanza di Manager può tenere aperto lo stesso progetto.
 
@@ -21,6 +21,24 @@ Il ponte crea progetti sotto `build\Progetti\McpExperiments` e può usare il pro
 | `get_status` | `{"task_id":"<id>"}` | Restituisce `state`, `terminal`, `tokens_used` e `progress`. A fine esecuzione include `elapsed_ms`. |
 | `get_result` | `{"task_id":"<id>"}` | A fine esecuzione aggiunge esito, verdetto, criteri, artefatti e percorsi dei metadati. Durante l’esecuzione restituisce lo stato corrente. |
 | `cancel_task` | `{"task_id":"<id>"}` | Richiede l’annullamento. Verifica lo stato effettivo con `get_status`. |
+
+### Comandi MCP di configurazione
+
+Con questi comandi un client MCP, per esempio un agente come Claude, prepara da solo l'esperimento aperto prima di inviare i test. Valgono solo per l'esperimento MCP aperto (sotto `McpExperiments` o `12-TestDeepSeekFlash`); `project`, facoltativo in ognuno, deve essere il suo nome. Non leggono né scrivono chiavi, il database, `PrivateAgents` o `PrivateJobs`, e non raggiungono altri progetti.
+
+| Comando | Argomenti | Effetto |
+|---|---|---|
+| `get_project` | nessuno | Opzioni dei task, agenti e profili (provider, modello, ragionamento, token), catalogo dei modelli e livelli, quali provider hanno una chiave (solo `true`/`false`), task ciclici, task in corso. |
+| `set_options` | `{"options":{"inspector":true,"master_limit":4}}` | Cambia le opzioni come la scheda Impostazioni della dashboard; un valore fuori intervallo non cambia nulla. |
+| `set_agents` | `{"agents":[{"id":"AgentMaster","provider":"Claude","model":"claude-opus-5-5","reasoning":"high"}]}` | Profili degli agenti dal catalogo, come `PUT /api/v1/agents`; `max_output_tokens` e `context_tokens` facoltativi. |
+| `read_instructions` / `write_instructions` | `{"agent":"AgentCoder1"}` / più `"markdown"` | Legge o sostituisce le istruzioni Markdown di un agente (al massimo 60.000 caratteri). Rifiutato se l'agente ha modifiche non salvate nella finestra. |
+| `list_tasks` | nessuno | Task recenti dell'esperimento con lo stato. |
+| `get_flow` / `set_flow` / `approve_flow` | — / `{"flow":{...}}` / `{"revision":N}` | Legge, sostituisce (non mentre un task è in corso; un flusso non valido torna con i codici in `issues`) e approva il flusso. |
+| `list_schedules` / `save_schedule` / `run_schedule` / `delete_schedule` | `save_schedule`: `name`, `markdown`, `every_minutes` (minimo 5), facoltativi `id`, `start`, `enabled`, `token_budget` | Task ciclici, come nella dashboard. `run_schedule` restituisce `task_id`. |
+| `list_files` / `read_file` | `{"folder":"TaskFiles"}` / `{"path":"TaskFiles/report.csv"}` | File di testo sotto `TaskFiles`, `ProjectDocuments`, `WebAddons` e `Flusso`; letture fino a 256 KiB (oltre, `truncated`). |
+| `write_file` | `{"path":"WebAddons/classifica/index.html","text":"..."}` | Documenti `.md .txt .csv .tsv .json` in `ProjectDocuments` (l'indice dei documenti si aggiorna) e file di un addon web in `WebAddons/<nome>/` (`.html .js .css .json .svg .md .txt .csv`). Collegamenti e giunzioni non vengono seguiti; massimo 60.000 caratteri. |
+
+Le regole sui percorsi sono in [McpFiles.cpp](McpFiles.cpp) con `McpFilesTest`; [tests/mcp/mcp_config_check.py](tests/mcp/mcp_config_check.py) prova tutti i comandi attraverso il ponte su un esperimento temporaneo, senza inviare task.
 
 `submit_task` sostituisce la sezione `## Project assignment` di AgentMaster per la singola esecuzione. Manager archivia il testo in `TestRuns/<id>/Task.md` e l’esito in `TestRuns/<id>/Result.md`. Attendi `terminal: true`, poi verifica `state` e il risultato atteso. Uno stato terminale può indicare completamento, blocco, errore, interruzione o annullamento.
 
@@ -112,7 +130,10 @@ multi_agent = false
 command = 'C:\AgentSwarmManager1.0\build\ManagerMcpBridge.exe'
 env = { ASM_MANAGER_MCP_TOKEN = "<incolla qui il token MCP>" }
 required = true
-enabled_tools = ["create_project", "submit_task", "get_status", "get_result", "cancel_task"]
+enabled_tools = ["create_project", "submit_task", "get_status", "get_result", "cancel_task",
+  "get_project", "set_options", "set_agents", "read_instructions", "write_instructions", "list_tasks",
+  "get_flow", "set_flow", "approve_flow", "list_schedules", "save_schedule", "run_schedule", "delete_schedule",
+  "list_files", "read_file", "write_file"]
 ```
 
 Il blocco `env` salva il valore in chiaro nella configurazione locale. In alternativa, fai arrivare al ponte tramite l’ambiente del processo desktop: imposta `ASM_MANAGER_MCP_TOKEN` prima di avviare l’app e sostituisci la riga `env` con `env_vars = ["ASM_MANAGER_MCP_TOKEN"]`. In entrambi i casi usa solo il token MCP e tienilo fuori da chat e repository. [Riferimento alla configurazione Codex](https://learn.chatgpt.com/docs/config-file/config-reference)

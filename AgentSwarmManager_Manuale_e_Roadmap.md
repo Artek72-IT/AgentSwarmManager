@@ -148,7 +148,7 @@ Lo stato del progetto usa SQLite. I checkpoint e il materiale del protocollo usa
 
 L'interfaccia HTTP di Manager opera sotto `/api/v1` e richiede un bearer token. **Manager API** configura l'ascolto dalla GUI. La modalità `--api-only` usa `ASM_API_TOKEN` e parte senza finestra visibile. Accetta `--project`, `--api-listen` e `--api-port`; i valori di ascolto predefiniti per questa modalità sono `127.0.0.1:52000`. Il ponte MCP usa il proprio indirizzo fisso `127.0.0.1:9090`. Per collegarlo a un avvio senza GUI, imposta esplicitamente la porta corrispondente e usa il token di collaudo nel ponte.
 
-L'API amministrativa gestisce progetti, profili, task, autorizzazione di comandi in pausa e OCR. Il ponte `ManagerMcpBridge.exe` espone via STDIO la creazione di esperimenti e quattro operazioni sui task. Il token del ponte si configura via `ASM_MANAGER_MCP_TOKEN`. Manager consente i task nei progetti sotto `Progetti/McpExperiments` e nel progetto storico `12-TestDeepSeekFlash`.
+L'API amministrativa gestisce progetti, profili, task, autorizzazione di comandi in pausa e OCR. Il ponte `ManagerMcpBridge.exe` espone via STDIO la creazione di esperimenti, quattro operazioni sui task e la configurazione dell'esperimento aperto (opzioni, profili e istruzioni degli agenti, flusso, task ciclici, documenti e addon web). Il token del ponte si configura via `ASM_MANAGER_MCP_TOKEN`. Manager consente i task nei progetti sotto `Progetti/McpExperiments` e nel progetto storico `12-TestDeepSeekFlash`.
 
 ### Dashboard web
 
@@ -191,6 +191,7 @@ Il client avvia il ponte come processo figlio e invia messaggi JSON-RPC, uno per
 | `get_status` | Legge stato, fase, agente attivo, token ed eventuale attesa. |
 | `get_result` | Restituisce riepilogo, verdetto, criteri, artefatti e metadati quando disponibili. A task terminale, `decisions` riporta le decisioni locali registrate per quel task. |
 | `cancel_task` | Richiede l'annullamento; `get_status` permette di osservare lo stato raggiunto. |
+| Configurazione | `get_project`, `set_options`, `set_agents`, `read_instructions`/`write_instructions`, `list_tasks`, `get_flow`/`set_flow`/`approve_flow`, i task ciclici (`list_schedules`, `save_schedule`, `run_schedule`, `delete_schedule`) e i file del progetto (`list_files`, `read_file`, `write_file` in `ProjectDocuments` e `WebAddons/<nome>/`): un client MCP prepara da solo l'esperimento aperto. Mai chiavi, database o file privati; dettagli in [Guida_Manager_MCP_HTTP.md](Guida_Manager_MCP_HTTP.md). |
 
 Per un primo collaudo, chiama `create_project` con `{"name":"D1-Prova01"}`. Il risultato include `created` e `deepseek_configured`. Manager imposta gli agenti del nuovo progetto su `deepseek-v4-flash` e disattiva il ragionamento dei Coder. Usa la credenziale DeepSeek disponibile per Manager oppure recupera quella del progetto di collaudo storico. Un progetto estraneo al collaudo già aperto, modifiche pendenti o task in corso impediscono il cambio.
 
@@ -313,6 +314,8 @@ Fatto: la forma della richiesta per provider (endpoint, header, streaming, effor
 Rendere la vista **Progress** leggibile per task e fase. Mostrare scelta effettiva, alternativa proposta, tempo del modello, evidenza usata e motivo di fallback. Evitare di replicare nel log i contenuti completi dei documenti. Dare priorità ai casi di regressione già emersi: riletture ripetute, ricerca senza hit utile, consegna dei documenti a Worker e chiusure prive di verifica.
 
 ## 7. Manutenzione e diagnosi
+
+Il catalogo dei modelli e dei livelli di ragionamento è nei file `ModelliAI.json` e `LivelliCalcolo.json` accanto all'eseguibile, che puoi modificare. A ogni avvio il Manager vi aggiunge i provider, i modelli e i livelli nuovi della versione compilata (per esempio Claude) e annota l'aggiunta nel log (`Catalog updated`), senza cambiare le voci già presenti.
 
 Il progetto usa C++17, Qt 6.12.0, CMake, MinGW e Ninja. In Qt Creator apri `CMakeLists.txt` con il kit Windows corrispondente. `CMakePresets.json` contiene il preset `qtcreator-mingw-debug`; verifica i percorsi Qt e MinGW sulla macchina. I target sono `AgentSwarmManager` e `ManagerMcpBridge`. Il primo usa `windeployqt` nella build configurata. Questa compilazione riguarda l'applicazione; la compilazione dei tool proposti dagli agenti passa dal Manager.
 

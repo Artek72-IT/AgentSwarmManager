@@ -2996,6 +2996,29 @@ bool ProjectPanel::readCatalog(){
         auto doc=QJsonDocument::fromJson(file.readAll(),&error);
         if(!doc.isObject()){log("Invalid catalog | "+path+" | "+error.errorString());return false;}
         objects[i]=doc.object();
+        file.close();
+        // The file next to the executable is the user's copy: add what a newer build ships (a provider, a model, a
+        // reasoning level) without changing the entries already there.
+        QFile defaults(":/"+files[i]);
+        if(defaults.open(QIODevice::ReadOnly)){
+            const auto shipped=QJsonDocument::fromJson(defaults.readAll()).object();
+            QStringList added;
+            for(auto group=shipped.begin();group!=shipped.end();++group){
+                auto local=objects[i].value(group.key()).toObject();
+                if(!objects[i].value(group.key()).isObject() && objects[i].contains(group.key()))continue;
+                const auto entries=group.value().toObject();
+                for(auto entry=entries.begin();entry!=entries.end();++entry)
+                    if(!local.contains(entry.key())){local.insert(entry.key(),entry.value());added.append(group.key()+"/"+entry.key());}
+                objects[i][group.key()]=local;
+            }
+            if(!added.isEmpty()){
+                QSaveFile update(path);
+                const auto bytes=QJsonDocument(objects[i]).toJson(QJsonDocument::Indented);
+                if(update.open(QIODevice::WriteOnly) && update.write(bytes)==bytes.size() && update.commit())
+                    log("Catalog updated | "+files[i]+" | added "+added.join(", "));
+                else log("Could not update | "+path);
+            }
+        }
         for(auto group:objects[i]){
             if(!group.isObject()){log("Invalid group | "+path);return false;}
             for(auto value:group.toObject())if(!value.isString() || value.toString().trimmed().isEmpty()){

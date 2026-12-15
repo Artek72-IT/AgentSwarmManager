@@ -30,6 +30,9 @@ private:
     void handleScopedRequest(const QByteArray &method,const QByteArray &path,const QByteArray &body,const RequestReply &send);
     bool handleTestingRequest(const QByteArray &method,const QByteArray &path,const QByteArray &body,
                               bool projectOpen,bool scoped,bool loopback,const RequestReply &send);
+    // MCP experiment configuration (ManagerMcpConfig.cpp): POST /api/v1/mcp/<operation>, from handleScopedRequest.
+    bool handleMcpConfigRequest(const QByteArray &path,const QByteArray &body,const RequestReply &send);
+    using Status=std::pair<int,QByteArray>;
     QJsonObject executeQueuedCommand(const QString &id,const QJsonObject &command);
     // Task options of the open project, as shown and edited in the dashboard Settings tab.
     QJsonObject webOptions() const;

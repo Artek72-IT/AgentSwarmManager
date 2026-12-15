@@ -20,6 +20,64 @@ QJsonObject tool(const QString &name,const QString &description,const QJsonObjec
     return {{"name",name},{"description",description},{"inputSchema",input}};
 }
 
+// Configuration tools: each one is POST /api/v1/mcp/<route> on the open MCP experiment, with the arguments as body.
+struct ConfigTool{const char *name,*route,*description;QJsonObject properties;QStringList required;};
+
+QJsonObject stringField(const QString &description){return {{"type","string"},{"description",description}};}
+
+const QList<ConfigTool> &configTools(){
+    static const QList<ConfigTool> tools{
+        {"get_project","project","Read the open experiment's configuration: task options, agent ids and profiles (provider, model, "
+            "reasoning, output and context tokens), the model catalog and reasoning levels, which providers have a key "
+            "(true/false only), recurring tasks and running tasks.",{},{}},
+        {"set_options","options","Change task options of the experiment. Keys: coder, inspector, pause_requests, local_only, condenser, "
+            "markdown_memory, flow, flow_approval (true/false); task_budget, review_threshold, review_limit, master_limit, slots (numbers "
+            "within the ranges get_project shows).",{{"options",QJsonObject{{"type","object"}}}},{"options"}},
+        {"set_agents","agents","Set agent profiles. Each entry: id, provider and model from the catalog, reasoning (a level of the model "
+            "or \"\" for the model default); optional max_output_tokens and context_tokens (8192-262144).",
+            {{"agents",QJsonObject{{"type","array"},{"items",QJsonObject{{"type","object"}}}}}},{"agents"}},
+        {"read_instructions","instructions/read","Read an agent's Markdown instructions.",{{"agent",stringField("Agent id, e.g. AgentMaster.")}},{"agent"}},
+        {"write_instructions","instructions/write","Replace an agent's Markdown instructions (at most 60000 characters). "
+            "AgentMaster's '## Project assignment' section is replaced by submit_task anyway.",
+            {{"agent",stringField("Agent id, e.g. AgentCoder1.")},{"markdown",stringField("The complete instructions.")}},{"agent","markdown"}},
+        {"list_tasks","tasks","List the experiment's recent tasks with their state.",{},{}},
+        {"get_flow","flow","Read the experiment's flow (Flusso/flusso.json), its revision, approval and node states.",{},{}},
+        {"set_flow","flow/set","Replace the flow with a complete definition; invalid flows are refused with the issue codes. "
+            "Not while a task runs.",{{"flow",QJsonObject{{"type","object"}}}},{"flow"}},
+        {"approve_flow","flow/approve","Approve a flow revision so tasks can run it.",
+            {{"revision",QJsonObject{{"type","integer"},{"description","The revision get_flow shows."}}}},{"revision"}},
+        {"list_schedules","schedules","List the recurring tasks: name, assignment, interval, next and last run, last outcome.",{},{}},
+        {"save_schedule","schedules/save","Create or update a recurring task that submits an AgentMaster assignment every N minutes "
+            "while the experiment is open. Without id it creates one. start: ISO 8601 first run (time without offset is local), "
+            "default now; on update, leave it out to keep the next run.",
+            {{"id",stringField("Existing recurring task id, to update it.")},{"name",stringField("1-80 characters.")},
+             {"markdown",stringField("The assignment for AgentMaster.")},
+             {"every_minutes",QJsonObject{{"type","integer"},{"minimum",5},{"maximum",527040}}},
+             {"start",stringField("First run, ISO 8601.")},{"enabled",QJsonObject{{"type","boolean"}}},
+             {"token_budget",QJsonObject{{"type","integer"},{"minimum",0},{"description","Per run; 0 = project budget."}}}},
+            {"name","markdown","every_minutes"}},
+        {"run_schedule","schedules/run","Start one run of a recurring task now, without moving its schedule. Returns the task id.",
+            {{"id",stringField("Recurring task id.")}},{"id"}},
+        {"delete_schedule","schedules/delete","Delete a recurring task; tasks it started are kept.",{{"id",stringField("Recurring task id.")}},{"id"}},
+        {"list_files","files/list","List files under TaskFiles, ProjectDocuments, WebAddons or Flusso, or a folder inside them.",
+            {{"folder",stringField("For example TaskFiles or WebAddons/classifica.")}},{"folder"}},
+        {"read_file","files/read","Read a text file under TaskFiles, ProjectDocuments, WebAddons or Flusso (at most 256 KiB, "
+            "longer files are cut and marked truncated).",{{"path",stringField("Relative path, e.g. TaskFiles/report.csv.")}},{"path"}},
+        {"write_file","files/write","Write a text file: a document under ProjectDocuments (.md .txt .csv .tsv .json; the document "
+            "index is refreshed) or a web add-on file under WebAddons/<name>/ (.html .js .css .json .svg .md .txt .csv; an add-on "
+            "needs addon.json with title, entry and data). At most 60000 characters.",
+            {{"path",stringField("Relative path, e.g. WebAddons/classifica/index.html.")},{"text",stringField("File content.")}},{"path","text"}},
+    };
+    return tools;
+}
+
+QJsonObject configSchema(const ConfigTool &tool){
+    auto properties=tool.properties;
+    properties["project"]=stringField("Optional experiment name. Defaults to the last project created or opened in this MCP session.");
+    return {{"type","object"},{"properties",properties},{"required",QJsonArray::fromStringList(tool.required)},
+            {"additionalProperties",false}};
+}
+
 // The bridge exposes experiment creation and test operations within the Manager's MCP scope.
 QJsonArray availableTools(){
     const auto taskId=schema("task_id","Task ID returned by submit_task.");
@@ -50,6 +108,12 @@ QJsonArray availableTools(){
     };
 }
 
+QJsonArray allTools(){
+    auto tools=availableTools();
+    for(const auto &config:configTools())tools.append(tool(config.name,config.description,configSchema(config)));
+    return tools;
+}
+
 void send(const QJsonValue &id,const QString &key,const QJsonObject &value){
     const QByteArray bytes=QJsonDocument(QJsonObject{{"jsonrpc","2.0"},{"id",id},{key,value}})
         .toJson(QJsonDocument::Compact);
@@ -65,16 +129,28 @@ QJsonObject toolResult(const QJsonObject &data,bool error=false){
     return {{"content",QJsonArray{QJsonObject{{"type","text"},{"text",text}}}},{"isError",error}};
 }
 
-// Translate a call without granting access to the Manager's administrative operations.
+// Translate a call without granting access to the Manager's administrative operations: keys, other projects and
+// private files stay out of reach.
 QJsonObject callTool(QNetworkAccessManager &network,const QByteArray &token,const QString &name,const QJsonObject &args,
                      QString &selectedProject){
     const auto failure=[](const QString &message){return toolResult({{"error",message}},true);};
     const bool create=name=="create_project",submit=name=="submit_task",status=name=="get_status",
         result=name=="get_result",cancel=name=="cancel_task";
-    if(!create && !submit && !status && !result && !cancel)return failure("Unknown MCP tool.");
+    const ConfigTool *config=nullptr;
+    for(const auto &candidate:configTools())if(name==candidate.name)config=&candidate;
+    if(!create && !submit && !status && !result && !cancel && !config)return failure("Unknown MCP tool.");
     QString path="/api/v1/tasks";
     QByteArray payload;
-    if(create){
+    if(config){
+        for(const auto &key:config->required)if(!args.contains(key))return failure("Missing argument: "+key+".");
+        for(auto it=args.begin();it!=args.end();++it)
+            if(it.key()!="project" && !config->properties.contains(it.key()))return failure("Unknown argument: "+it.key()+".");
+        auto body=args;
+        if(!body.contains("project"))body["project"]=selectedProject;
+        path=QString("/api/v1/mcp/")+config->route;
+        payload=QJsonDocument(body).toJson(QJsonDocument::Compact);
+        if(payload.size()>65536)return failure("The arguments exceed Manager's 65536-byte JSON body limit.");
+    }else if(create){
         const auto project=args.value("name").toString();
         static const QRegularExpression projectName(QString("\\A(?:%1)\\z").arg(managerMcpProjectNamePattern));
         if(args.size()!=1 || !projectName.match(project).hasMatch())return failure("Supply a valid experiment name.");
@@ -104,14 +180,14 @@ QJsonObject callTool(QNetworkAccessManager &network,const QByteArray &token,cons
     QUrl url;
     url.setScheme("http");
     url.setHost("127.0.0.1");
-    url.setPort(managerMcpPort);
+    url.setPort(managerMcpListenPort());
     url.setPath(path);
     QNetworkRequest request(url);
     request.setRawHeader("Authorization","Bearer "+token);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
     request.setTransferTimeout(8000);
-    if(create || submit)request.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
-    auto reply=create || submit || cancel?network.post(request,payload):network.get(request);
+    if(create || submit || config)request.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
+    auto reply=create || submit || cancel || config?network.post(request,payload):network.get(request);
     QEventLoop wait;
     QObject::connect(reply,&QNetworkReply::finished,&wait,&QEventLoop::quit);
     if(!reply->isFinished())wait.exec();
@@ -124,9 +200,13 @@ QJsonObject callTool(QNetworkAccessManager &network,const QByteArray &token,cons
         {"network_error",int(networkError)},{"network_detail",networkDetail}},true);
     if(httpStatus==401)return toolResult({{"error","Manager rejected the MCP test token. Copy the current test token from Manager."},
         {"http_status",httpStatus}},true);
-    if(httpStatus<200 || httpStatus>=300)
-        return toolResult({{"error",data.value("error").toString(QString("Manager returned HTTP %1.").arg(httpStatus))},
-            {"http_status",httpStatus}},true);
+    if(httpStatus<200 || httpStatus>=300){
+        QJsonObject failed{{"error",data.value("error").toString(QString("Manager returned HTTP %1.").arg(httpStatus))},
+            {"http_status",httpStatus}};
+        if(data.contains("issues"))failed["issues"]=data.value("issues");
+        return toolResult(failed,true);
+    }
+    if(config)return toolResult(data);
     if(create){
         if(data.value("name").toString()!=args.value("name").toString())
             return failure("Manager returned an unexpected experiment name.");
@@ -202,14 +282,15 @@ int main(int argc,char **argv){
             send(id,"result",{{"protocolVersion",versions.contains(requested)?requested:versions.first()},
                 {"capabilities",QJsonObject{{"tools",QJsonObject{}}}},
                 {"serverInfo",QJsonObject{{"name","manager-test"},{"version","1.0"}}},
-                {"instructions","Use create_project to open a scoped experiment, then submit and monitor tests. "
-                                "The original 12-TestDeepSeekFlash project remains available when opened in Manager."}});
+                {"instructions","Use create_project to open a scoped experiment. Configure it with get_project, set_options, "
+                                "set_agents, read_instructions/write_instructions, the flow, schedule and file tools, then submit "
+                                "and monitor tests. The original 12-TestDeepSeekFlash project remains available when opened in Manager."}});
         }else if(method=="ping"){
             send(id,"result",{});
         }else if(!initialized){
             rpcError(id,-32000,"Initialize the MCP session first.");
         }else if(method=="tools/list"){
-            send(id,"result",{{"tools",availableTools()}});
+            send(id,"result",{{"tools",allTools()}});
         }else if(method=="tools/call"){
             send(id,"result",callTool(network,token,params.value("name").toString(),
                 params.value("arguments").toObject(),selectedProject));
