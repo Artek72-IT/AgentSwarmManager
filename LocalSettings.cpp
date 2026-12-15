@@ -108,7 +108,7 @@ void ProjectPanel::localSettings(){
             {"topP",topP.value()},{"minP",minP.value()},{"seed",seed.value()},{"maxOutput",maxOutput.value()},
             {"draftFile",draftFile},{"draftMode",draftMode.currentData().toString()},{"draftTokens",draftTokens.value()}};
         settings.setValue(profileKey(path),values);
-        for(auto it=values.cbegin();it!=values.cend();++it)settings.setValue(it.key(),it.value());
+        for(auto it=values.constBegin();it!=values.constEnd();++it)settings.setValue(it.key(),it.value());
         settings.setValue("modelPath",path);
         settings.sync();
         if(settings.status()!=QSettings::NoError){QMessageBox::warning(&dialog,"Local profile","Could not save the profile.");return false;}

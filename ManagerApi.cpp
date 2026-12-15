@@ -587,7 +587,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                     {"task_budget",project.budget->value()}};
                 // Provider figures the Manager already polls: DeepSeek balance, OpenAI usage and costs, rate-limit headroom.
                 QJsonArray credit;
-                for(auto it=project.providerTokenStatus.cbegin();it!=project.providerTokenStatus.cend();++it){
+                for(auto it=project.providerTokenStatus.constBegin();it!=project.providerTokenStatus.constEnd();++it){
                     const QString text=it.value();
                     const auto split=text.indexOf(" · ");
                     credit.append(QJsonObject{{"label",it.key()},{"value",split<0?text:text.mid(split+3)}});
@@ -804,7 +804,7 @@ bool ManagerApi::applyWebOptions(const QJsonObject &options,QString &error){
     const QHash<QString,QSpinBox*> spins{{"task_budget",project.budget},{"review_threshold",project.reviewThreshold},
         {"review_limit",project.reviewLimit},{"master_limit",project.masterLimit},{"slots",project.slotLimit}};
     // Validate everything first, then apply: a rejected request changes nothing.
-    for(auto it=options.cbegin();it!=options.cend();++it){
+    for(auto it=options.constBegin();it!=options.constEnd();++it){
         if(checks.contains(it.key())){
             if(!it.value().isBool()){error="Valore non valido per "+it.key()+".";return false;}
         }else if(auto *box=spins.value(it.key())){
@@ -815,7 +815,7 @@ bool ManagerApi::applyWebOptions(const QJsonObject &options,QString &error){
             }
         }else{error="Impostazione sconosciuta: "+it.key()+".";return false;}
     }
-    for(auto it=options.cbegin();it!=options.cend();++it){
+    for(auto it=options.constBegin();it!=options.constEnd();++it){
         if(auto *box=checks.value(it.key()))box->setChecked(it.value().toBool());
         else spins.value(it.key())->setValue(int(it.value().toInteger()));
     }

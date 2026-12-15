@@ -58,6 +58,7 @@ jobs:
           cmake --build build --parallel 4 --target AgentSwarmManager ManagerMcpBridge
           ProviderRequestTest OperationCatalogTest PromptContextTest PromptHistoryTest CallValidationTest
           ReadToolsTest RecurringScheduleTest McpFilesTest WebAddonsTest FlowSpecTest ProcessJobTest
+          -- -k 0
 
       - name: Run checks
         shell: pwsh

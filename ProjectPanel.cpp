@@ -961,13 +961,13 @@ QString ProjectPanel::selectCoder(const QStringList &eligibleCoders) const{
         if(worker!=this && !worker->cancelled && worker->delegated)
             ++assignments[worker->snapshot.value("delegatedAgent").toString()];
     }
-    const auto selected=std::min_element(eligibleCoders.cbegin(),eligibleCoders.cend(),[&](const QString &left,const QString &right){
+    const auto selected=std::min_element(eligibleCoders.constBegin(),eligibleCoders.constEnd(),[&](const QString &left,const QString &right){
         const int leftCount=assignments.value(left),rightCount=assignments.value(right);
         if(leftCount!=rightCount)return leftCount<rightCount;
         if(left.size()!=right.size())return left.size()<right.size();
         return left<right;
     });
-    return selected==eligibleCoders.cend()?QString():*selected;
+    return selected==eligibleCoders.constEnd()?QString():*selected;
 }
 
 // Build and send one role's turn. The current role, project permissions and tool schemas define the allowed operations.
@@ -1250,7 +1250,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         }
         tools.append(functionTool("list_tools","List project tools",{}));
         tools.append(functionTool("tool_guide","Read the guide for a tool by name",{{"name",stringType}}));
-        for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+        for(auto it=profiles.constBegin();it!=profiles.constEnd();++it){
             if(hasCoder && coderId.match(it.key()).hasMatch() &&
                (!localOnly->isChecked() || it.value().toObject()["provider"]=="Locale"))
                 eligibleCoders.append(it.key());
@@ -1766,7 +1766,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
     spec.cacheAffinity=runProfile.value("promptCacheAffinity").toBool(); spec.cacheSeed=protocolSeed;
     spec.key=key; spec.toResponses=&ProjectPanel::plusBody;
     spec.replayServer=claude?testClaudeUrl():testDeepSeekUrl();
-    for(auto it=commands.cbegin();it!=commands.cend();++it)spec.operations.append(it.key()+"="+it.value());
+    for(auto it=commands.constBegin();it!=commands.constEnd();++it)spec.operations.append(it.key()+"="+it.value());
     const ProviderRequest built=buildProviderRequest(spec);
     const QNetworkRequest &req=built.request;
     const QJsonObject &body=built.body;

@@ -57,7 +57,7 @@ QString progressQuote(QString text){
 }
 
 bool progressText(const QString &text){
-    return std::all_of(text.cbegin(),text.cend(),[](QChar ch){
+    return std::all_of(text.constBegin(),text.constEnd(),[](QChar ch){
         return ch.category()!=QChar::Other_Control || ch=='\n' || ch=='\t';
     });
 }
@@ -469,7 +469,7 @@ QString ProjectPanel::projectReadPath(const QString &name) const{
             if(entry.compare(file,Qt::CaseInsensitive)==0)return "TaskFiles/"+entry;
     }
     const auto aliases=projectFileAliases();
-    for(auto file=aliases.cbegin();file!=aliases.cend();++file){
+    for(auto file=aliases.constBegin();file!=aliases.constEnd();++file){
         if(file.key().compare(name,Qt::CaseInsensitive)==0 || file.value().compare(name,Qt::CaseInsensitive)==0)
             return file.value();
     }
@@ -758,7 +758,7 @@ bool ProjectPanel::toolFileManifest(const QJsonObject &files,QByteArray &input,Q
     static const QRegularExpression key(R"(\A[A-Za-z][A-Za-z0-9_-]{0,63}\z)");
     QJsonObject contents,names;
     QSet<QString> stagedNames{QStringLiteral("tool.exe")};
-    for(auto file=files.cbegin();file!=files.cend();++file){
+    for(auto file=files.constBegin();file!=files.constEnd();++file){
         if(!key.match(file.key()).hasMatch()){
             error="Invalid manifest key. Start with a letter, then use letters, digits, hyphens or underscores (up to 64 characters).";
             return false;
@@ -1682,7 +1682,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         int &searched=counts.searched,&unreadable=counts.unreadable,&eligible=counts.eligible;
         bool &truncated=counts.truncated;
         auto add=[&](const QString &label,const QDir &dir,const QMap<QString,QString> &names,bool project){
-            for(auto file=names.cbegin();file!=names.cend();++file){
+            for(auto file=names.constBegin();file!=names.constEnd();++file){
                 const QString shown=file.key(),relative=file.value();
                 const QString searchPath=project?relative:"TaskFiles/"+relative;
                 if(!shown.contains(filter,Qt::CaseInsensitive) && !relative.contains(filter,Qt::CaseInsensitive) &&
@@ -2229,7 +2229,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
                 if(experiment)inputHashes.insert("TaskFiles/"+file,sha256(value.toUtf8()));
             }
             const auto aliases=projectFileAliases();
-            for(auto file=aliases.cbegin();file!=aliases.cend();++file){
+            for(auto file=aliases.constBegin();file!=aliases.constEnd();++file){
                 if(!QDir::match(patterns,file.value()))continue;
                 QString value;
                 if(!taskFile(file.value(),value,false,error,true)){finish(false,"Input rejected | "+file.key()+" | "+error);return;}
@@ -2296,7 +2296,7 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
     // Copy the declared input files into the working folder, read-only, so the tool can open them by plain name.
     QSet<QString> stagedNames{QStringLiteral("tool.exe")};
     if(run && staging){
-        for(auto file=stagedFiles.cbegin();file!=stagedFiles.cend();++file){
+        for(auto file=stagedFiles.constBegin();file!=stagedFiles.constEnd();++file){
             const QByteArray bytes=file.value().toString().toUtf8();
             QFile copy(staging->filePath(file.key()));
             if(!copy.open(QIODevice::WriteOnly|QIODevice::NewOnly) || copy.write(bytes)!=bytes.size()){

@@ -67,7 +67,7 @@ void ProjectPanel::startDocumentImport(bool manualOcr,QJsonObject options,QByteA
     if(!manualOcr){
         options=loadOcrSettings();
         const auto files=projectFiles();
-        native=std::any_of(files.cbegin(),files.cend(),[&](const QString &path){
+        native=std::any_of(files.constBegin(),files.constEnd(),[&](const QString &path){
             return path.startsWith(prefix,Qt::CaseInsensitive) && importableDocument(path) &&
                 !QFileInfo(path).fileName().startsWith("~$");
         });

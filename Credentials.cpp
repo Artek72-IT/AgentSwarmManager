@@ -87,7 +87,7 @@ void ProjectPanel::pollProviderStatus(bool deepSeek,bool openai){
                     totals[currency]+=amount.value("value").toDouble();
             }
         QStringList values;
-        for(auto it=totals.cbegin();it!=totals.cend();++it)
+        for(auto it=totals.constBegin();it!=totals.constEnd();++it)
             values.append(QLocale().toString(it.value(),'f',4)+" "+it.key());
         return "Organization, today (UTC): "+(values.isEmpty()?QString("No costs reported"):values.join(" / "));
     });

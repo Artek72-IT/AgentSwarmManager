@@ -44,7 +44,7 @@ Selection select(const QJsonArray &calls,const QHash<QString,QString> &commands,
     Selection out;
     out.calls=calls;
     out.readOnlyBatch=!local && !isolatedReview && calls.size()>1 &&
-        std::all_of(calls.cbegin(),calls.cend(),[&](const QJsonValue &entry){return readOnly(operationOf(entry,commands));});
+        std::all_of(calls.constBegin(),calls.constEnd(),[&](const QJsonValue &entry){return readOnly(operationOf(entry,commands));});
     if(actor=="AgentMaster" && !local && calls.size()>1 && !out.readOnlyBatch){
         QJsonValue runCall;
         for(const auto &entry:calls){
@@ -123,13 +123,13 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
             return value.isString();
         };
         bool valid=args.keys()==properties.keys();
-        for(auto field=args.cbegin();field!=args.cend();++field)
+        for(auto field=args.constBegin();field!=args.constEnd();++field)
             valid=valid && fieldType(field.key(),field.value());
         if(valid)out.action=name;
         else{
             QStringList missing,unexpected,wrongType;
             for(const QString &key:properties.keys())if(!args.contains(key))missing.append(key);
-            for(auto field=args.cbegin();field!=args.cend();++field){
+            for(auto field=args.constBegin();field!=args.constEnd();++field){
                 if(!properties.contains(field.key())){unexpected.append(field.key());continue;}
                 if(!fieldType(field.key(),field.value()))wrongType.append(field.key());
             }

@@ -59,7 +59,7 @@ bool ManagerApi::handleMcpConfigRequest(const QByteArray &path,const QByteArray 
         capture("GET","/api/v1/agents",{},agents);
         QJsonObject credentials;
         const QHash<QString,QByteArray> variables{{"OpenAI","OPENAI_API_KEY"},{"DeepSeek","DEEPSEEK_API_KEY"},{"Claude","ANTHROPIC_API_KEY"}};
-        for(auto it=variables.cbegin();it!=variables.cend();++it){
+        for(auto it=variables.constBegin();it!=variables.constEnd();++it){
             QJsonObject record;
             const bool stored=project.credentials(it.key(),record) && !record.value("key").toString().trimmed().isEmpty();
             credentials[it.key()]=stored || !qgetenv(it.value()).trimmed().isEmpty();
