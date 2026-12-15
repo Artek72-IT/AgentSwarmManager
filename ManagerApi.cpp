@@ -320,7 +320,11 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
         const auto suffix=socket->localPort()==80?QByteArray{}:":"+port;
         const bool dashboardLocal=address.isLoopback() && socket->peerAddress().isLoopback() &&
             (host==ip+suffix || host=="localhost"+suffix);
-        if(headers.contains("origin") && (!dashboardLocal || headers.value("origin")!="http://"+host)){
+        // A web add-on page has an opaque origin, and Firefox sends "Origin: null" when it loads the add-on's own
+        // files: those are served without the token anyway, so that origin is accepted for them and nothing else.
+        const bool addonFile=dashboardLocal && request[0]=="GET" && request[1].startsWith("/addons/") &&
+            headers.value("origin")=="null";
+        if(headers.contains("origin") && !addonFile && (!dashboardLocal || headers.value("origin")!="http://"+host)){
             reject(*socket,{403,"Forbidden"},"Browser origins are denied.");
             return;
         }

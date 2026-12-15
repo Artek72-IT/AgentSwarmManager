@@ -297,7 +297,7 @@ class Manager:
 
 def check_page(port, action):
     """Fetch a page the Manager serves without the token (dashboard, web add-ons) and compare it with the action."""
-    request = urllib.request.Request(f"http://127.0.0.1:{port}{action['get']}")
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{action['get']}", headers=action.get("request_headers", {}))
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             status, headers, body = response.status, response.headers, response.read().decode("utf-8", "replace")
@@ -480,7 +480,8 @@ def run_case(path, exe, keep, record=None):
             # Dashboard calls made before the task, as the user would in the Flow view: {"method", "path", "body",
             # "expect_error"}; "{project}" in a body string is the project name.
             # "expect_json" lists texts the JSON answer must contain. {"get": "/addons/..."} instead fetches a page as
-            # the browser does, without the token, and checks "status", "headers" (texts each header must contain),
+            # the browser does, without the token and with "request_headers" if given, and checks "status", "headers" (texts
+    # each header must contain),
             # "body_contains" and "body_absent".
             for action in step.get("before", []):
                 if "get" in action:
