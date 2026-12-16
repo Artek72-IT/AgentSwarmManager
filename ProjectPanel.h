@@ -389,6 +389,9 @@ private:
     QString searchKey(const QString &service);
     QStringList researchNotePaths() const;
     void unlock(bool success=false);
+    // Per-task working folders (PythonEnvs/<task>, asm-build/<task>) of a task that can no longer resume.
+    void removeTaskFolders(const QString &task);
+    void removeFinishedTaskFolders();
     QTabWidget *tabs = nullptr;
     QComboBox *history = nullptr;
     QTableWidget *historyRows = nullptr;

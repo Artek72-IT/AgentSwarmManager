@@ -1,5 +1,5 @@
 {
-  "title": "A Python tool runs inside the Manager's Windows job: its venv is created, the job has the tool limits and the leftover child is terminated",
+  "title": "A Python tool runs inside the Manager's Windows job: its venv is created, the job has the tool limits and the leftover child is terminated; when the task ends its venv and its empty build folder are removed",
   "settings": {"coder": true, "inspector": false, "master_limit": 3},
   "markdown": "Crea job_probe.py che riporti i limiti del Job Object di Windows in cui gira, poi eseguilo.",
   "timeout_s": 240,
@@ -25,6 +25,7 @@
   "expect": {
     "state": "completed",
     "absent_events": ["assignment.failed", "task.blocked"],
-    "terminated_child_pattern": "CHILD=(\\d+)"
+    "terminated_child_pattern": "CHILD=(\\d+)",
+    "absent_files": ["PythonEnvs/*", "asm-build/*"]
   }
 }

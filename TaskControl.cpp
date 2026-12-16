@@ -13,6 +13,7 @@
 #include "TestHooks.h"
 #include "ProcessJob.h"
 #include "Toolchain.h"
+#include "TaskToolsShared.h"
 #include <QScopeGuard>
 
 using namespace Prompt;
@@ -84,6 +85,7 @@ void ProjectPanel::unlock(bool success){
         owner->showTaskOutcome(taskId,state,reason);
         if(coordinator){
             sql("UPDATE jobs SET state=? WHERE id=?",{state,taskId});
+            coordinator->removeTaskFolders(taskId);
             if(snapshot.contains("apiAssignment"))coordinator->saveApiTaskResult(taskId);
             coordinator->active.remove(taskId);
             coordinator->scheduleTokenStatus();
@@ -309,4 +311,38 @@ void ProjectPanel::compileSource(QString run, QString source){
     log(run+" | compile_cpp | "+folder);
     proc->start(bin+"/g++.exe",{"-std=c++17","-isystem",qtSdk+"/include","-isystem",qtSdk+"/include/QtCore",
         "main.cpp","-o","tool.exe","-L"+qtSdk+"/lib","-lQt6Core"});
+}
+
+// Per-task working folders: PythonEnvs/<task> holds the task's virtual environment, asm-build/<task> its tool runs and
+// drafts. Once the task is over (it is not resumed) they are of no use: the environment is removed, and the build folder
+// too when it holds no file (a compiled tool kept there is still needed to publish it).
+void ProjectPanel::removeTaskFolders(const QString &task){
+    if(QUuid::fromString(task).isNull() || !db.isOpen())return;
+    const QString root=QFileInfo(db.databaseName()).absolutePath();
+    const QString environment=root+"/PythonEnvs/"+task;
+    if(TaskToolsShared::safeDirectory(root+"/PythonEnvs") && TaskToolsShared::safeDirectory(environment) && !QDir(environment).removeRecursively())
+        log("Could not remove the Python environment of task "+task);
+    const QString build=root+"/asm-build/"+task;
+    if(TaskToolsShared::safeDirectory(root+"/asm-build") && TaskToolsShared::safeDirectory(build) &&
+       !QDirIterator(build,QDir::Files|QDir::Hidden|QDir::System,QDirIterator::Subdirectories).hasNext())
+        QDir(build).removeRecursively();
+}
+
+// At project open: the folders left by tasks that ended before this cleanup existed, by tasks removed from the history,
+// or while the Manager was stopping. Folders of queued, running or interrupted tasks stay.
+void ProjectPanel::removeFinishedTaskFolders(){
+    if(!db.isOpen())return;
+    const QString root=QFileInfo(db.databaseName()).absolutePath();
+    QSet<QString> names;
+    for(const QString folder:{QString("PythonEnvs"),QString("asm-build")})
+        if(TaskToolsShared::safeDirectory(root+"/"+folder))
+            for(const auto &name:QDir(root+"/"+folder).entryList(QDir::Dirs|QDir::NoDotAndDotDot))names.insert(name);
+    QSqlQuery q(db);
+    for(const auto &name:names){
+        if(QUuid::fromString(name).isNull() ||
+           !sql("SELECT 1 FROM jobs WHERE id=? AND state IN ('in coda','attivo','interrotto')",{name},&q))continue;
+        const bool pending=q.next();
+        q.finish();
+        if(!pending)removeTaskFolders(name);
+    }
 }

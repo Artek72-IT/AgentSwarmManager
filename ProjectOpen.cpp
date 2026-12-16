@@ -351,6 +351,7 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
     {QSignalBlocker guard(slotLimit);slotLimit->setValue(q.value(0).toInt());}
     q.finish();
     updateJobs();
+    if(!coordinator)removeFinishedTaskFolders();
     startDocumentImport();
     QTimer::singleShot(0,this,[this]{pump();});
     log("Opened project | " + folder);

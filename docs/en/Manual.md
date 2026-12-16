@@ -74,7 +74,7 @@ For the standard path, Master delegates the programming work to the Coder, the C
 | `Wiki/Index.md` and the Wiki notes | Index and published sources, which can be consulted from the GUI or by authorised agents. `Wiki/Argomenti/` and `Wiki/Web/` hold the topic notes and the pages read by the [web research](#wiki-web-research). |
 | `TaskFiles/` | Outputs and published tools. Saving ordinary outputs may number the name to avoid overwriting. |
 | `GuideTool/` and `Revisions/` subfolders | Tool guides and version history; artefact revisions are archived under `TaskFiles/Revisions/`. |
-| `asm-build/` and `PythonEnvs/` | Internal sources and builds, drafts and per-task Python environments. |
+| `asm-build/` and `PythonEnvs/` | Internal sources and builds, drafts and Python environments, in one folder per task named with the task id. When the task ends the Manager removes its Python environment and its build folder, if it holds no file; when the project opens it also removes those left by tasks that are not queued, running or interrupted. A compiled tool stays as long as it is needed to publish it. |
 | `PrivateAgents/`, `PrivateJobs/` and `AgentSwarmManager.sqlite` | Role Markdown, protected material, checkpoints and structured project data. |
 | `TestRuns/<id>/` | Inputs, outcomes, artefacts and traceability of HTTP/MCP tests. |
 

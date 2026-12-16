@@ -72,7 +72,7 @@ Per il percorso standard, Master delega il lavoro di programmazione al Coder, il
 | `Wiki/Index.md` e note della Wiki | Indice e fonti pubblicate, consultabili dalla GUI o dagli agenti autorizzati. `Wiki/Argomenti/` e `Wiki/Web/` contengono le note per argomento e le pagine lette dalla [ricerca web](#ricerca-web-della-wiki). |
 | `TaskFiles/` | Output e strumenti pubblicati. Il salvataggio dei normali output può numerare il nome per evitare sovrascritture. |
 | `GuideTool/` e sottocartelle `Revisions/` | Guide dei tool e storico delle versioni; le revisioni degli artefatti sono archiviate sotto `TaskFiles/Revisions/`. |
-| `asm-build/` e `PythonEnvs/` | Sorgenti e build interni, bozze e ambienti Python per task. |
+| `asm-build/` e `PythonEnvs/` | Sorgenti e build interni, bozze e ambienti Python, in una cartella per task con l'id del task. Quando il task finisce il Manager elimina il suo ambiente Python e la sua cartella di build, se non contiene file; all'apertura del progetto toglie anche quelle rimaste da task che non sono in coda, in corso o interrotti. Un tool compilato resta finché serve a pubblicarlo. |
 | `PrivateAgents/`, `PrivateJobs/` e `AgentSwarmManager.sqlite` | Markdown di ruolo, materiale protetto, checkpoint e dati strutturati del progetto. |
 | `TestRuns/<id>/` | Input, esiti, artefatti e tracciabilità dei test HTTP/MCP. |
 
