@@ -269,8 +269,9 @@ void ProjectPanel::showWikiSettings(){
     connect(startResearch,&QPushButton::clicked,&dialog,[&]{
         if(!store())return;
         if(!save())return;
-        QString error;
-        if(!queueWikiResearch(settings.researchBrief,0,error)){QMessageBox::warning(&dialog,"Web research",error);return;}
+        QString error,brief;
+        error=expandFilePlaceholders(settings.researchBrief,brief);
+        if(!error.isEmpty() || !queueWikiResearch(brief,0,error)){QMessageBox::warning(&dialog,"Web research",error);return;}
         dialog.accept();
     });
     dialog.exec();

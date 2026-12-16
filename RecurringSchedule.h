@@ -2,6 +2,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <QString>
+#include <functional>
 
 // Recurring tasks: an assignment the Manager queues by itself every N minutes while the project is open in the Manager.
 // The rules here read no database and start nothing, so they can be checked on their own
@@ -34,5 +35,14 @@ QString parse(const QJsonObject &input,const QDateTime &now,Schedule &out);
 
 // "every 2 h", "every day"...: the interval for logs and lists.
 QString describe(int everyMinutes);
+
+// {{file TaskFiles/name.md}} in an assignment is replaced, at each run, by that file as it is then, so one task (for
+// example a survey) can choose what a later run works on. At most maximumIncludes placeholders; each file is text of
+// at most maximumIncludeCharacters, named inside TaskFiles (subfolders allowed, nothing above it). `read` gets the name
+// relative to TaskFiles and returns false when the file is missing or cannot be read. Returns an error message, empty
+// when `out` holds the assignment to send; a missing or empty file is an error, and the run is not started.
+inline constexpr int maximumIncludes=5;
+inline constexpr int maximumIncludeCharacters=20000;
+QString includeFiles(const QString &markdown,const std::function<bool(const QString &name,QString &text)> &read,QString &out);
 
 }

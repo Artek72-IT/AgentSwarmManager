@@ -65,6 +65,7 @@ Il caso fallisce se il Manager chiede più risposte di quelle scritte, ne chiede
 | `claude_refusal.json` | Provider Claude: una risposta rifiutata anche dopo il fallback (`stop_reason` `refusal`) non vale come risposta; il task finisce con il motivo. |
 | `claude_delegate_coder.json` | Provider Claude: delega al Coder, tool Python, risultato rimandato al Master. |
 | `recurring_task.json` | Task ciclico: un intervallo troppo breve è rifiutato; un task ciclico in scadenza viene avviato dal Manager da solo e la prossima esecuzione si sposta di un intervallo; *Esegui ora* avvia un'altra esecuzione senza spostarla. |
+| `recurring_task_file.json` | Task ciclico con `{{file TaskFiles/...}}`: a ogni esecuzione il Manager sostituisce il segnaposto con il file lasciato da un task precedente, e il Master riceve il contenuto al posto del segnaposto. |
 | `reasoning_length_retry.json` | Dalla prova reale 19: una risposta che esaurisce l'output ragionando, senza testo né operazione, viene ripetuta una volta con `reasoning_effort` basso e la nota di scegliere la prossima operazione; la richiesta successiva torna normale. I campi `expect_body` e `reject_body` controllano i campi della richiesta. |
 | `recall_repeated_warning.json` | Dalla prova reale 21: il quarto `recall` dello stesso passo viene rifiutato con l'indicazione di lavorare con ciò che l'agente ha; l'agente può ancora concludere. |
 | `recall_loop_blocked.json` | Con un limite di tentativi alto, dopo cinque `recall` rifiutati il task viene bloccato per ciclo di recall prima della richiesta successiva. |

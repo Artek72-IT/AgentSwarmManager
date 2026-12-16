@@ -2,6 +2,7 @@
 // Usage: RecurringScheduleTest.exe   (prints one line per failed check and the count of passed checks)
 #include "../../RecurringSchedule.h"
 #include <QCoreApplication>
+#include <QMap>
 #include <cstdio>
 
 namespace{
@@ -69,6 +70,29 @@ int main(int argc,char **argv){
     {   // Interval descriptions.
         expect(describe(30)=="every 30 min" && describe(60)=="every hour" && describe(180)=="every 3 h" &&
                describe(1440)=="every day" && describe(2880)=="every 2 days" && describe(10080)=="every week","describe");
+    }
+
+    {   // {{file TaskFiles/...}}: replaced by the file at each run; missing, empty, outside TaskFiles or too many refused.
+        const QMap<QString,QString> files{{"titoli.md","AAA\nBBB\n"},{"vuoto.md"," \n"},{"sub/a.md","x"},
+                                         {"lungo.md",QString(maximumIncludeCharacters+1,'a')}};
+        const auto read=[&](const QString &name,QString &text){
+            if(!files.contains(name))return false;
+            text=files[name];return true;
+        };
+        QString out;
+        expect(includeFiles("Documenta:\n{{file TaskFiles/titoli.md}}\nFine.",read,out).isEmpty() &&
+               out=="Documenta:\nAAA\nBBB\nFine.","file included: "+out);
+        expect(includeFiles("{{ file TaskFiles/sub/a.md }} e {{file TaskFiles/titoli.md}}",read,out).isEmpty() &&
+               out=="x e AAA\nBBB","two files, spaces and a subfolder: "+out);
+        expect(includeFiles("Nessun segnaposto {{altro}}.",read,out).isEmpty() && out=="Nessun segnaposto {{altro}}.","no placeholder");
+        expect(includeFiles("{{file TaskFiles/manca.md}}",read,out).contains("missing"),"missing file refused");
+        expect(includeFiles("{{file TaskFiles/vuoto.md}}",read,out).contains("empty"),"empty file refused");
+        expect(includeFiles("{{file TaskFiles/lungo.md}}",read,out).contains("longer"),"long file refused");
+        expect(!includeFiles("{{file TaskFiles/../db.sqlite}}",read,out).isEmpty(),"parent folder refused");
+        expect(!includeFiles("{{file TaskFiles/.hidden}}",read,out).isEmpty(),"hidden name refused");
+        expect(!includeFiles("{{file C:/x.md}}",read,out).isEmpty(),"path outside TaskFiles refused");
+        expect(!includeFiles("{{file TaskFiles\\x.md}}",read,out).isEmpty(),"backslash refused");
+        expect(!includeFiles(QString("{{file TaskFiles/titoli.md}}").repeated(maximumIncludes+1),read,out).isEmpty(),"too many placeholders");
     }
 
     std::printf("%d/%d checks passed\n",passed,passed+failed);

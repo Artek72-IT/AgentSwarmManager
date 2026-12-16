@@ -4,6 +4,7 @@
 // Recurring tasks: schedules stored in the project database (recurring_tasks). While the project is open, the Manager
 // checks them every few seconds and queues each one that is due as an AgentMaster task with its assignment, as the
 // dashboard does. A run that comes due while the previous run of the same schedule is still queued or running is skipped.
+// {{file TaskFiles/name.md}} in the assignment is replaced by that file at each run (Recurring::includeFiles).
 
 namespace{
 const QString isoUtc(const QDateTime &time){return time.toUTC().toString(Qt::ISODate);}
@@ -33,7 +34,7 @@ bool ProjectPanel::startRecurringTask(const QString &id,bool manual,QString &err
         error="Could not read the recurring task.";return false;
     }
     if(!q.next()){error="Recurring task not found.";return false;}
-    const QString name=q.value(0).toString(),markdown=q.value(1).toString(),last=q.value(5).toString(),agent=q.value(6).toString();
+    const QString name=q.value(0).toString(),source=q.value(1).toString(),last=q.value(5).toString(),agent=q.value(6).toString();
     const int every=q.value(2).toInt(),tokenBudget=q.value(4).toInt();
     const auto next=QDateTime::fromString(q.value(3).toString(),Qt::ISODate);
     q.finish();
@@ -58,6 +59,14 @@ bool ProjectPanel::startRecurringTask(const QString &id,bool manual,QString &err
         }
     }
     if(documentImport){error="Document conversion or OCR already running.";return false;}
+    // {{file TaskFiles/...}} placeholders take the file as it is now: what an earlier task chose for this run.
+    QString markdown;
+    error=expandFilePlaceholders(source,markdown);
+    if(!error.isEmpty()){
+        finish("error: "+error,{});
+        log("Recurring task | "+name+" | not started | "+error);
+        return false;
+    }
     if(agent=="AgentWiki"){
         QString queued;
         if(!queueWikiResearch(markdown,tokenBudget,error,&queued)){
@@ -95,6 +104,21 @@ bool ProjectPanel::startRecurringTask(const QString &id,bool manual,QString &err
     log("Recurring task | "+name+" | "+(manual?QString("started manually"):Recurring::describe(every))+" | task "+queued);
     if(taskId)*taskId=queued;
     return true;
+}
+
+QString ProjectPanel::expandFilePlaceholders(const QString &assignment,QString &out){
+    const QString folder=QFileInfo(db.databaseName()).absolutePath()+"/TaskFiles";
+    const QString root=QFileInfo(folder).canonicalFilePath();
+    return Recurring::includeFiles(assignment,[&](const QString &name,QString &text){
+        const QFileInfo info(folder+"/"+name);
+        const QString real=info.canonicalFilePath();
+        if(root.isEmpty() || real.isEmpty() || !real.startsWith(root+"/") || !info.isFile() ||
+           info.size()>qint64(Recurring::maximumIncludeCharacters)*4)return false;
+        QFile file(real);
+        if(!file.open(QIODevice::ReadOnly))return false;
+        text=QString::fromUtf8(file.readAll());
+        return true;
+    },out);
 }
 
 QJsonArray ProjectPanel::recurringTaskList(){
@@ -225,7 +249,8 @@ void ProjectPanel::recurringTasksDialog(){
         tokens->setSpecialValueText("Project budget for new tasks");
         tokens->setValue(existing["token_budget"].toInt());
         auto markdown=new QPlainTextEdit(existing["markdown"].toString(),&form);
-        markdown->setPlaceholderText("Assignment for AgentMaster: result, input files, constraints and how to check it is done.");
+        markdown->setPlaceholderText("Assignment for AgentMaster: result, input files, constraints and how to check it is done. "
+                                     "{{file TaskFiles/name.md}} is replaced by that file at each run.");
         fields->addRow("Name",name);
         fields->addRow("Every",interval);
         fields->addRow("Next run",start);

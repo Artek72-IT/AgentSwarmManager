@@ -54,6 +54,34 @@ QString parse(const QJsonObject &input,const QDateTime &now,Schedule &out){
     return {};
 }
 
+QString includeFiles(const QString &markdown,const std::function<bool(const QString &name,QString &text)> &read,QString &out){
+    static const QRegularExpression placeholder(R"(\{\{\s*file\s+([^{}\r\n]*?)\s*\}\})");
+    static const QRegularExpression part(R"(\A[A-Za-z0-9_][A-Za-z0-9 _.-]{0,99}\z)");
+    out.clear();
+    int last=0,count=0;
+    auto matches=placeholder.globalMatch(markdown);
+    while(matches.hasNext()){
+        const auto match=matches.next();
+        if(++count>maximumIncludes)return QString("At most %1 {{file ...}} placeholders in an assignment.").arg(maximumIncludes);
+        const QString path=match.captured(1);
+        if(!path.startsWith("TaskFiles/"))return "{{file "+path+"}}: give a file inside TaskFiles, as {{file TaskFiles/name.md}}.";
+        const QString name=path.mid(10);
+        const auto parts=name.split('/');
+        for(const auto &piece:parts)
+            if(!part.match(piece).hasMatch())return "{{file "+path+"}}: invalid file name.";
+        QString text;
+        if(!read(name,text))return path+" is missing or cannot be read: the run was not started.";
+        if(text.contains(QChar::Null))return path+" is not a text file: the run was not started.";
+        if(text.trimmed().isEmpty())return path+" is empty: the run was not started.";
+        if(text.size()>maximumIncludeCharacters)
+            return QString("%1 is longer than %2 characters: the run was not started.").arg(path).arg(maximumIncludeCharacters);
+        out+=markdown.mid(last,match.capturedStart()-last)+text.trimmed();
+        last=match.capturedEnd();
+    }
+    out+=markdown.mid(last);
+    return {};
+}
+
 QString describe(int everyMinutes){
     if(everyMinutes%(7*24*60)==0)return everyMinutes==7*24*60?QString("every week"):QString("every %1 weeks").arg(everyMinutes/(7*24*60));
     if(everyMinutes%(24*60)==0)return everyMinutes==24*60?QString("every day"):QString("every %1 days").arg(everyMinutes/(24*60));

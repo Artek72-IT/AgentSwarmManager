@@ -103,6 +103,8 @@ private:
     void recurringTasksDialog();
     void runDueRecurringTasks();
     bool startRecurringTask(const QString &id,bool manual,QString &error,QString *taskId=nullptr);
+    // {{file TaskFiles/...}} in an assignment replaced by the files as they are now (Recurring::includeFiles).
+    QString expandFilePlaceholders(const QString &assignment,QString &out);
     QJsonArray recurringTaskList();
     bool saveRecurringTask(const QJsonObject &input,QJsonObject &saved,QString &error);
     bool deleteRecurringTask(const QString &id);
