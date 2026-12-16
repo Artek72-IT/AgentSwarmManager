@@ -1,13 +1,14 @@
 # Builds the Manager on Windows and runs every automatic check (tests/run_all.py): unit tests, the replay suite and
 # the MCP configuration check. No secrets are used and no model provider is reached: the replay suite answers in the
 # providers' place from recorded responses.
+# It runs for release tags, pull requests and on request (Run workflow on the Actions page), not for every push to
+# main: the checks run locally with tests/run_all.py while working.
 # A pushed tag v<version> also packages the two release zips (packaging/package_release.py) and, once every check has
 # passed, publishes them as the GitHub release of that tag.
 name: CI
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:

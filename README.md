@@ -132,7 +132,7 @@ py -I tests\run_all.py
 
 This runs every automatic check: the unit tests (the `*Test` targets, built on request), the replay suite and the MCP configuration check. The replay suite plays scripted model responses through a local fake server, so nothing costs tokens or needs a key. See [tests/replay/README.md](tests/replay/README.md); `py -I tests\replay\run_replay.py <filter>` runs single cases.
 
-GitHub Actions runs the same script on every push and pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on a clean Windows machine with Qt MinGW under `C:\Qt`. The CI uses Qt 6.10.2, the newest release its installer supports, so the code must also build with it; the published packages come from the CI.
+GitHub Actions runs the same script for every release tag and pull request, and on request from the Actions page ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on a clean Windows machine with Qt MinGW under `C:\Qt`. The CI uses Qt 6.10.2, the newest release its installer supports, so the code must also build with it; the published packages come from the CI.
 
 ### Releases
 
