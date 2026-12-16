@@ -225,8 +225,10 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
             if(!verdict.rejection.isEmpty())rejectionDetail=verdict.rejection;
         }
         if(readOnlyBatch){
-            if(!toolSenderValid || action.isEmpty() ||
-               (memory && !Calls::validActionNote(actionNote))){
+            // A batch needs an action note per call only where the agent keeps an action diary, as a single call does.
+            const bool missingNote=actionDiaryEnabled && !Calls::validActionNote(actionNote);
+            if(!toolSenderValid || action.isEmpty() || missingNote){
+                if(missingNote && rejectionDetail.isEmpty())rejectionDetail="resoconto field: "+actionNoteInstruction;
                 action.clear();
                 queuedCalls.clear();
                 break;
@@ -512,7 +514,7 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                             blockTask(actor,id,"Could not save queued consultation");return;
                         }
                         const auto step=actionStep(actor,run);
-                        if(!step || (memory && !appendAction(diary,QString("#%1 ").arg(step)+queued.note))){
+                        if(!step || (actionDiaryEnabled && !appendAction(diary,QString("#%1 ").arg(step)+queued.note))){
                             blockTask(actor,id,"Could not record consultation step");return;
                         }
                         log(chatHeader+QString(" | #%1 | richiesta tool\n").arg(step)+renderedCalls.at(i));

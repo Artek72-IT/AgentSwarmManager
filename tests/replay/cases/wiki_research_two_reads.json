@@ -1,0 +1,77 @@
+{
+  "title": "AgentWiki web research that asks for two consultations in one response, without resoconto, as DeepSeek does: the Manager runs both (read_progress and search_wiki) and passes both results; AgentWiki keeps no action diary, so it needs no note per call",
+  "settings": {
+    "wiki": {
+      "webResearch": true,
+      "searchService": "Tavily",
+      "searchesPerRun": 2,
+      "pagesPerRun": 2
+    }
+  },
+  "web": {
+    "search": [],
+    "pages": {}
+  },
+  "project_files": {
+    "Wiki/Index.md": "# Wiki\n\n## Argomenti\n\n- [Acme Servers](Argomenti/Acme Servers.md)\n",
+    "Wiki/Argomenti/Acme Servers.md": "# Acme Servers\n\nAcme builds rack servers.\n"
+  },
+  "tasks": [
+    {
+      "schedule": {
+        "name": "Ricerca Acme",
+        "markdown": "Update the topic note Acme Servers.",
+        "every_minutes": 1440,
+        "agent": "AgentWiki"
+      },
+      "expect": {
+        "state": "completed",
+        "event_counts": [
+          {
+            "type": "tool.batch_queued",
+            "count": 1
+          }
+        ]
+      }
+    }
+  ],
+  "timeout_s": 120,
+  "responses": [
+    {
+      "actor": "AgentWiki",
+      "calls": [
+        {
+          "op": "read_progress",
+          "args": {
+            "da": "AgentWiki",
+            "offset": "0",
+            "resoconto": null
+          }
+        },
+        {
+          "op": "search_wiki",
+          "args": {
+            "da": "AgentWiki",
+            "query": "Acme",
+            "resoconto": null
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentWiki",
+      "expect_prompt": [
+        "Consultation results in order",
+        "Acme Servers.md"
+      ],
+      "calls": [
+        {
+          "op": "finish_research",
+          "args": {
+            "summary": "Acme Servers note published."
+          }
+        }
+      ]
+    }
+  ]
+}

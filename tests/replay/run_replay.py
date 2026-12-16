@@ -200,7 +200,10 @@ class ReplayServer:
                                          f"offered: {', '.join(sorted(operations))}")
                     alias = "cmd_not_offered_" + call["op"]
                 args = json.loads(self.with_address(json.dumps(call.get("args", {}))))
-                if "resoconto" in schemas.get(alias, {}) and "resoconto" not in args:
+                # A null resoconto in the case means the model left the field out: nothing is filled in.
+                if "resoconto" in args and args["resoconto"] is None:
+                    del args["resoconto"]
+                elif "resoconto" in schemas.get(alias, {}) and "resoconto" not in args:
                     args["resoconto"] = f"Replay step {index + 1}: {call['op']}."
                 calls.append({"id": f"call_{index + 1}_{number}", "type": "function",
                               "function": {"name": alias, "arguments": json.dumps(args, ensure_ascii=False)}})
