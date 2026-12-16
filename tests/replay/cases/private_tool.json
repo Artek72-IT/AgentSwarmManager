@@ -1,5 +1,5 @@
 {
-  "title": "A private tool installed by the user in PrivateTools: the Master sees its guide and runs it with run_tool; its files stay hidden from read_file and list_files; it gets only its declared secret, its data folder and the call id, and its output file is saved in TaskFiles",
+  "title": "A private tool installed by the user in PrivateTools: the Master sees its guide and runs it with run_tool; its files stay hidden from read_file and list_files; it gets only its declared secret, its data folder and the call id, its output file is saved in TaskFiles, and it runs in an AppContainer that cannot read the user profile or the project database",
   "settings": {
     "coder": false,
     "inspector": false,
@@ -12,7 +12,7 @@
   "project_files": {
     "PrivateTools/eco/tool.json": "{\"program\": \"eco.py\", \"secrets\": [\"ECO_SECRET\"]}",
     "PrivateTools/eco/GUIDA.md": "## Purpose\nRepeats its input for the private tools test.\n\n**Input.** Any text as `input`.\n\n**Output.** The input on stdout and in eco.txt.\n",
-    "PrivateTools/eco/eco.py": "import json, os, sys\nfrom pathlib import Path\nrequest = sys.stdin.read()\ndata = Path(os.environ[\"ASM_PRIVATE_DIR\"])\n(data / \"stato.txt\").write_text(\"chiamata \" + os.environ.get(\"ASM_CALL_ID\", \"\") + \"\\n\", encoding=\"utf-8\")\nleaks = sorted(k for k in os.environ if \"API_KEY\" in k.upper() or \"DEEPSEEK\" in k.upper() or \"CLAUDE\" in k.upper())\nPath(\"eco.txt\").write_text(\"eco: \" + request + \"\\n\", encoding=\"utf-8\")\nprint(\"SECRET=\" + (\"present\" if os.environ.get(\"ECO_SECRET\") == \"valore-di-prova\" else \"missing\"))\nprint(\"LEAK=\" + (\",\".join(leaks) or \"none\"))\nprint(\"CALL=\" + (\"yes\" if os.environ.get(\"ASM_CALL_ID\") else \"no\"))\nprint(\"ECHO=\" + request)\n"
+    "PrivateTools/eco/eco.py": "import json, os, sys\nfrom pathlib import Path\nrequest = sys.stdin.read()\ndata = Path(os.environ[\"ASM_PRIVATE_DIR\"])\n(data / \"stato.txt\").write_text(\"chiamata \" + os.environ.get(\"ASM_CALL_ID\", \"\") + \"\\n\", encoding=\"utf-8\")\nleaks = sorted(k for k in os.environ if \"API_KEY\" in k.upper() or \"DEEPSEEK\" in k.upper() or \"CLAUDE\" in k.upper())\nPath(\"eco.txt\").write_text(\"eco: \" + request + \"\\n\", encoding=\"utf-8\")\nprint(\"SECRET=\" + (\"present\" if os.environ.get(\"ECO_SECRET\") == \"valore-di-prova\" else \"missing\"))\nprint(\"LEAK=\" + (\",\".join(leaks) or \"none\"))\nprint(\"CALL=\" + (\"yes\" if os.environ.get(\"ASM_CALL_ID\") else \"no\"))\nprint(\"ECHO=\" + request)\ndef blocked(action):\n    try:\n        action()\n        return \"open\"\n    except OSError:\n        return \"denied\"\nprint(\"HOME=\" + blocked(lambda: os.listdir(os.environ[\"USERPROFILE\"])))\nprint(\"PROJECT=\" + blocked(lambda: (data.parents[2] / \"AgentSwarmManager.sqlite\").read_bytes()))\n"
   },
   "markdown": "Esegui eco.py con input ciao e rispondi con il risultato.",
   "timeout_s": 180,
@@ -66,7 +66,9 @@
         "LEAK=none",
         "CALL=yes",
         "ECHO=ciao",
-        "eco.txt"
+        "eco.txt",
+        "HOME=denied",
+        "PROJECT=denied"
       ],
       "reject_prompt": [
         "non-dichiarato"

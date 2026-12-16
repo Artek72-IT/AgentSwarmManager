@@ -14,12 +14,12 @@ target_sources(AgentSwarmManager PRIVATE
     forms/Credentials.ui forms/LocalSettings.ui forms/OcrSettings.ui forms/WikiSettings.ui
     forms/WorkflowProgress.ui forms/WorkflowProgressPage.ui forms/ManagerApiSettings.ui forms/DecisionModels.ui
 )
-target_link_libraries(AgentSwarmManager PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::CorePrivate crypt32 bcrypt advapi32)
+target_link_libraries(AgentSwarmManager PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::CorePrivate crypt32 bcrypt advapi32 userenv)
 qt_add_executable(ManagerMcpBridge ManagerMcpBridge.cpp)
 target_link_libraries(ManagerMcpBridge PRIVATE Qt6::Core Qt6::Network)
 # Checks of the Job Object that confines agent processes: build it and run build/ProcessJobTest.exe.
 qt_add_executable(ProcessJobTest tests/processjob/ProcessJobTest.cpp ProcessJob.cpp)
-target_link_libraries(ProcessJobTest PRIVATE Qt6::Core)
+target_link_libraries(ProcessJobTest PRIVATE Qt6::Core Qt6::Network advapi32 userenv)
 set_target_properties(ProcessJobTest PROPERTIES EXCLUDE_FROM_ALL ON)
 # Checks of the project flow schema and validator: build it and run build/FlowSpecTest.exe from the repository folder.
 qt_add_executable(FlowSpecTest tests/flow/FlowSpecTest.cpp FlowSpec.cpp)

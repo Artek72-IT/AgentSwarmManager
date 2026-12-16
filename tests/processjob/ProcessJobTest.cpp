@@ -8,6 +8,8 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTcpServer>
+#include <QTemporaryDir>
 #include <cstdio>
 #include <functional>
 #include <windows.h>
@@ -21,11 +23,12 @@ struct Outcome{
     qint64 elapsedMs=0;
 };
 
-Outcome runConfined(const QString &python,const QString &script,const ProcessJobLimits &limits){
+Outcome runConfined(const QString &python,const QString &script,const ProcessJobLimits &limits,
+                    const AppContainerAccess *container=nullptr){
     Outcome result;
     QProcess process;
     QString error;
-    if(!confineToJob(&process,limits,error)){
+    if(!confineToJob(&process,limits,error,container)){
         result.err="confineToJob: "+error;
         return result;
     }
@@ -129,6 +132,40 @@ int main(int argc,char **argv){
         const auto o=runConfined(python,
             "import ctypes\nu=ctypes.windll.user32\nok=u.OpenClipboard(None)\nh=u.GetClipboardData(13) if ok else 0\nif ok: u.CloseClipboard()\nprint('read' if h else 'blocked')",normal);
         check("the clipboard cannot be read",o.started && o.out=="blocked",o,o.out);
+    }
+
+    // The AppContainer of private tools: only the granted folders, no loopback, no network unless asked.
+    {
+        QTemporaryDir granted,hidden;
+        QFile secret(hidden.filePath("secret.txt"));
+        secret.open(QIODevice::WriteOnly);secret.write("secret");secret.close();
+        AppContainerAccess access;
+        access.readable={QFileInfo(python).absolutePath()};
+        access.writable={granted.path()};
+        const QString grantedDir=QDir::toNativeSeparators(granted.path()).replace("\\","\\\\");
+        const QString hiddenDir=QDir::toNativeSeparators(hidden.path()).replace("\\","\\\\");
+        auto attempt=[&](const QString &action){
+            return "try:\n"+action+"\n    print('allowed')\nexcept OSError as e:\n    print('denied',type(e).__name__)";
+        };
+        auto o=runConfined(python,attempt("    open(r'"+grantedDir+"\\out.txt','w').write('ok')"),normal,&access);
+        check("the container writes in a granted folder",o.started && o.out=="allowed",o,o.out);
+        o=runConfined(python,attempt("    open(r'"+hiddenDir+"\\secret.txt').read()"),normal,&access);
+        check("the container cannot read a folder it was not given",o.started && o.out.startsWith("denied"),o,o.out);
+        o=runConfined(python,attempt("    open(r'"+hiddenDir+"\\new.txt','w').write('x')"),normal,&access);
+        check("the container cannot write a folder it was not given",o.started && o.out.startsWith("denied"),o,o.out);
+        o=runConfined(python,attempt("    import os; os.listdir(os.path.expanduser('~'))"),normal,&access);
+        check("the container cannot list the user's profile",o.started && o.out.startsWith("denied"),o,o.out);
+        QTcpServer server;
+        server.listen(QHostAddress::LocalHost);
+        const QString loopback=attempt(QString("    import socket; socket.create_connection(('127.0.0.1',%1),timeout=3).close()").arg(server.serverPort()));
+        o=runConfined(python,loopback,normal);
+        check("outside the container, the loopback test server is reachable",o.started && o.out=="allowed",o,o.out);
+        access.network=true;
+        o=runConfined(python,loopback,normal,&access);
+        check("the container cannot reach loopback services, even with network",o.started && o.out.startsWith("denied"),o,o.out);
+        access.network=false;
+        o=runConfined(python,attempt("    import socket; socket.create_connection(('1.1.1.1',443),timeout=3).close()"),normal,&access);
+        check("without network, the container cannot connect out",o.started && o.out.startsWith("denied"),o,o.out);
     }
 
     std::printf("\n%s\n",failures?"Some checks failed.":"All checks passed.");
