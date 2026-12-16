@@ -8,7 +8,7 @@ AgentSwarmManager is a Windows desktop application (Qt 6 / C++17) that coordinat
 
 The models propose; the Manager decides.
 
-![The web dashboard, Flow tab: a five-chapter novel planned by FlowChartAgent and completed node by node](docs/img/dashboard_flusso.png)
+![The web dashboard, Flow tab: a four-chapter short story planned by FlowChartAgent, written node by node and checked by the Inspector](docs/img/dashboard_flow.png)
 
 ## Why it exists
 
