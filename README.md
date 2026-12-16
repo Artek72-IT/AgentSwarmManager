@@ -153,10 +153,10 @@ Working projects are created in `build/Progetti/` next to the executable. Back t
 
 ## Documentation
 
-The detailed documentation is in Italian:
+The detailed documentation is in English in [docs/en](docs/en) and in Italian in the repository root. The Italian files are the reference: when the two differ, the Italian one is up to date.
 
-- [AgentSwarmManager_Manuale_e_Roadmap.md](AgentSwarmManager_Manuale_e_Roadmap.md): user manual, agent flow, documents and wiki, decision model, roadmap, source map and troubleshooting.
-- [Guida_Manager_MCP_HTTP.md](Guida_Manager_MCP_HTTP.md): HTTP contract, MCP commands and PowerShell examples.
+- Manual: [English](docs/en/Manual.md) · [Italian](AgentSwarmManager_Manuale_e_Roadmap.md). User manual, agent flow, documents and wiki, decision model, roadmap, source map and troubleshooting.
+- MCP and HTTP guide: [English](docs/en/MCP_HTTP_Guide.md) · [Italian](Guida_Manager_MCP_HTTP.md). HTTP contract, MCP commands and PowerShell examples.
 - [AgentMaster.proposta.md](AgentMaster.proposta.md): draft of a new AgentMaster prompt, not yet adopted.
 
 ## License
