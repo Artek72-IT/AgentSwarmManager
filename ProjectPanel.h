@@ -392,6 +392,7 @@ private:
     // Per-task working folders (PythonEnvs/<task>, asm-build/<task>) of a task that can no longer resume.
     void removeTaskFolders(const QString &task);
     void removeFinishedTaskFolders();
+    void contextRecallWarning(const QString &actor,const QString &run,qint64 step);
     QTabWidget *tabs = nullptr;
     QComboBox *history = nullptr;
     QTableWidget *historyRows = nullptr;

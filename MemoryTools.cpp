@@ -78,6 +78,7 @@ void ProjectPanel::toolRecall(ToolCall &call){
         finish(false,"Could not read the step archive.");return;
     }
     if(!row.next()){finish(true,"Step unavailable for this agent and task.");return;}
+    contextRecallWarning(actor,id,step);
     // A recalled page does not stay in the agent's prompt: an agent that keeps recalling the same step to assemble a
     // larger picture never gets there. After three recalls of a step the agent is told to work with what it has;
     // each refusal is a failed operation (it counts toward the agent's attempts), and after five refusals the task
@@ -99,4 +100,24 @@ void ProjectPanel::toolRecall(ToolCall &call){
     }
     const QString details="Command: "+row.value(0).toString()+"\n\n"+row.value(1).toString();
     finish(true,Reads::recallPage(details,step,request.offset,request.length));return;
+}
+
+// A recall of a step whose result the last prompt did not show in full means the agent's context could not hold it.
+// From the third such recall in a task the context is too small for the results the agent works with: the Manager
+// says so once per agent and task (timeline event context.too_small and a log line), naming the setting to raise.
+void ProjectPanel::contextRecallWarning(const QString &actor,const QString &run,qint64 step){
+    for(const auto &shown:snapshot.value("visibleSteps").toObject().value(actor).toArray())
+        if(shown.toInteger()==step)return;
+    auto counts=snapshot.value("truncatedRecalls").toObject();
+    const int count=counts.value(actor).toInt()+1;
+    counts[actor]=count;
+    snapshot["truncatedRecalls"]=counts;
+    if(count!=3)return;
+    const auto profile=snapshot.value("profiles").toObject().value(actor).toObject();
+    const bool local=profile.value("provider").toString()=="Locale";
+    const int tokens=profile.value("contextTokens").toInt(defaultCloudContextTokens);
+    timeline("context.too_small",actor,run,{{"recalls",count},{"local",local},{"context_tokens",local?QJsonValue():QJsonValue(tokens)}});
+    log("Context too small | "+actor+" | "+QString::number(count)+" recalls of results the prompt had cut | "+
+        (local?QString("raise the local model context"):
+               QString("raise the agent's context (now %1 tokens) in the agent settings").arg(tokens)));
 }

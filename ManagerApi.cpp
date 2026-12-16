@@ -444,7 +444,10 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 if(!project.sql("SELECT jobs.id,jobs.state,api_test_runs.task_id IS NOT NULL,"
                                 "(SELECT MIN(utc) FROM task_events WHERE task_id=jobs.id),jobs.actor,"
                                 "(SELECT COALESCE(SUM(used),0) FROM runs WHERE task_id=jobs.id),"
-                                "(SELECT MAX(elapsed_ms) FROM task_events WHERE task_id=jobs.id) "
+                                "(SELECT MAX(elapsed_ms) FROM task_events WHERE task_id=jobs.id),"
+                                "COALESCE((SELECT json_extract(details_json,'$.name') FROM task_events "
+                                "WHERE task_id=jobs.id AND type='recurring.started' LIMIT 1),"
+                                "(SELECT title FROM job_titles WHERE task_id=jobs.id),'') "
                                 "FROM jobs LEFT JOIN api_test_runs ON api_test_runs.task_id=jobs.id "
                                 "ORDER BY jobs.rowid DESC LIMIT 50",{},&rows)){
                     reject(*socket,{500,"Error"},"Elenco dei task non disponibile.");return;
@@ -456,6 +459,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                     tasks.append(QJsonObject{{"id",id},{"origin",rows.value(2).toBool()?"api":"manager"},
                         {"started_utc",rows.value(3).toString()},{"role",rows.value(4).toString()},
                         {"tokens",rows.value(5).toLongLong()},{"elapsed_ms",rows.value(6).toLongLong()},
+                        {"title",rows.value(7).toString()},
                         {"state",worker && worker->pausedRequest?"paused":project.displayTaskState(rows.value(1).toString()).toLower()}});
                 }
                 send({200,"OK"},{{"tasks",tasks}});

@@ -98,10 +98,10 @@ const EVENT_NAMES = {
   'task.blocked':'Task bloccato', 'task.finished':'Task terminato', 'manager.request_paused':'In attesa di approvazione',
   'manager.request_continued':'Approvato', 'decision.route':'Scelta di d1-3B', 'decision.prefetch':'Consultazione anticipata',
   'decision.wiki':'Nota Wiki scelta da d1-3B', 'web.started':'Lettura pagina web', 'web.finished':'Pagina web letta',
-  'progress.closed':'Avanzamento aggiornato'
+  'progress.closed':'Avanzamento aggiornato', 'context.too_small':'Contesto dell\'agente troppo piccolo'
 };
 const eventName = type => EVENT_NAMES[type] ? t(EVENT_NAMES[type]) : type;
-const BAD = new Set(['task.blocked', 'assignment.failed', 'tool.nonzero_exit', 'calls.deferred', 'review.revision_requested', 'build.revision_requested', 'review.syntax_error', 'step.check_failed', 'step.refused', 'review.attempts_exhausted', 'file.patch_refused', 'call.retry', 'assignment.consultation_limit', 'flow.invalid', 'node.check_failed', 'node.blocked', 'node.refused', 'node.reopened']);
+const BAD = new Set(['task.blocked', 'assignment.failed', 'tool.nonzero_exit', 'calls.deferred', 'review.revision_requested', 'build.revision_requested', 'review.syntax_error', 'step.check_failed', 'step.refused', 'review.attempts_exhausted', 'file.patch_refused', 'call.retry', 'assignment.consultation_limit', 'flow.invalid', 'node.check_failed', 'node.blocked', 'node.refused', 'node.reopened', 'context.too_small']);
 const eventGroup = type => type.startsWith('api.') || type.startsWith('decision.') ? 'model'
   : type.startsWith('tool.') || type.startsWith('build.') || type.startsWith('file.') || type.startsWith('web.') ? 'tool'
   : type.startsWith('task.delegated') || type.startsWith('message.') || type.startsWith('review.') || type === 'assignment.failed' ? 'flow' : 'other';
@@ -120,6 +120,8 @@ function describe(e) {
   if (d.fallback) parts.push('fallback ' + d.fallback);
   if (d.summary) parts.push(d.summary);
   if (d.reason) parts.push(d.reason);
+  if (e.type === 'context.too_small') parts.push(d.local ? t('{n} richiami di risultati tagliati: alza il contesto del modello locale', {n: d.recalls})
+    : t('{n} richiami di risultati tagliati: alza il contesto dell\'agente (ora {c} token) nelle impostazioni degli agenti', {n: d.recalls, c: int(d.context_tokens)}));
   return parts.join(' · ');
 }
 
@@ -418,9 +420,11 @@ const LIVE = new Set(['queued', 'running', 'paused']), PROBLEM = new Set(['faile
 function taskItem(task) {
   const button = make('button', 'task-item');
   button.type = 'button';
-  const title = make('span', 'id', task.id.slice(0, 8));
+  // A task is known by its title (recurring task name or first line of the assignment); the id stays in the details.
+  const title = make('span', task.title ? 'title' : 'id', task.title || task.id.slice(0, 8));
+  title.title = task.title ? task.id : '';
   title.append(make('small', '', '  ' + (task.role === 'AgentWiki' ? 'Wiki' : 'Master')));
-  const meta = [t(task.origin === 'api' ? 'browser/API' : 'finestra Manager'), when(task.started_utc)];
+  const meta = [t(task.origin === 'api' ? 'browser/API' : 'finestra Manager'), when(task.started_utc), task.title ? task.id.slice(0, 8) : ''];
   if (task.elapsed_ms) meta.push(seconds(task.elapsed_ms));
   if (task.tokens) meta.push(t('{n} token', {n: compact(task.tokens)}));
   button.append(title, statusBadge(make('span'), task.state), make('span', 'meta', meta.filter(Boolean).join(' · ')));
@@ -523,7 +527,7 @@ function renderTask(task, live) {
   const shown = S.tasks.find(t => t.id === task.id);
   const state = shown?.state || task.state;
   $('taskId').textContent = task.id;
-  $('taskTitle').textContent = t(shown?.role === 'AgentWiki' ? 'Aggiornamento Wiki' : 'Task del Master') +
+  $('taskTitle').textContent = (shown?.title || t(shown?.role === 'AgentWiki' ? 'Aggiornamento Wiki' : 'Task del Master')) +
     (progress.phase && !task.terminal ? ' · ' + (PHASES[progress.phase] ? t(PHASES[progress.phase]) : progress.phase) : '');
   statusBadge($('stateBadge'), state);
   $('cancel').hidden = !!task.terminal && state !== 'interrupted';

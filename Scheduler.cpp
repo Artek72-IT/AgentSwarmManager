@@ -97,6 +97,32 @@ bool ProjectPanel::prepareMasterJob(QJsonObject &data,QString &configError){
 }
 
 // Persist the task snapshot before recording the queue row and its budget. API tests also record their submission metadata.
+namespace{
+// A short title people can recognise a task by in lists: the recurring task's name, otherwise the first line of the
+// assignment (Markdown marks removed), at most 90 characters. Empty when there is nothing to show.
+QString taskTitle(const QString &role,const QJsonObject &data){
+    const QString recurring=data.value("recurringTask").toObject().value("name").toString().simplified();
+    if(!recurring.isEmpty())return recurring.left(90);
+    QString text=data.value("apiAssignment").toString();
+    if(role=="AgentWiki")text=data.value("wikiResearch").toString();
+    if(text.isEmpty() && role=="AgentMaster"){
+        const QString master=data.value("profiles").toObject().value("AgentMaster").toObject().value("md").toString();
+        static const QRegularExpression section(R"((?m)^## Project assignment[ \t]*\r?$([\s\S]*?)(?=^#{1,2}[ \t]|\z))");
+        text=section.match(master).captured(1);
+    }
+    static const QRegularExpression marks(R"(^(?:[#>*\-\s]+|\d+[.)]\s+)+|[*_`]+)");
+    for(const auto &line:text.split('\n')){
+        QString shown=line;
+        shown.remove(marks);
+        shown=shown.simplified();
+        if(shown.isEmpty())continue;
+        if(shown.size()>90)shown=shown.left(89).trimmed()+QChar(0x2026);
+        return role=="AgentWiki"?"Wiki: "+shown:shown;
+    }
+    return role=="AgentWiki"?QString("Wiki"):QString();
+}
+}
+
 bool ProjectPanel::queueProjectJob(const QString &jobRole,QJsonObject data,int tokenBudget,QString *queuedId){
     const QString id=QUuid::createUuid().toString(QUuid::WithoutBraces);
     const bool apiTest=data.contains("apiAssignment");
@@ -112,7 +138,8 @@ bool ProjectPanel::queueProjectJob(const QString &jobRole,QJsonObject data,int t
                         {id,QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),jobRole})) ||
        (!request.isEmpty() && !sql("INSERT INTO api_test_requests(request_id,fingerprint,task_id) VALUES(?,?,?)",
                                    {request.value("id").toString(),request.value("fingerprint").toString(),id})) ||
-       !sql("INSERT INTO job_budgets(task_id,budget) VALUES(?,?)",{id,effectiveBudget}) || !db.commit()){
+       !sql("INSERT INTO job_budgets(task_id,budget) VALUES(?,?)",{id,effectiveBudget}) ||
+       !sql("INSERT INTO job_titles(task_id,title) VALUES(?,?)",{id,taskTitle(jobRole,data)}) || !db.commit()){
         db.rollback();return false;
     }
     output->clear();

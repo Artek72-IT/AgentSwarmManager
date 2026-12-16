@@ -408,6 +408,12 @@ def check(expect, task, database, replay, final=True):
                          (task["id"],)).fetchall()
     con.close()
     types = [t for t, _ in events]
+    if "title" in expect:  # the title the dashboard shows for the task
+        con = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+        row = con.execute("SELECT title FROM job_titles WHERE task_id=?", (task["id"],)).fetchone()
+        con.close()
+        if not row or row[0] != expect["title"]:
+            failures.append(f"task title {row[0] if row else None!r}, expected {expect['title']!r}")
     if "budget" in expect:  # token budget the Manager gave the task
         con = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
         row = con.execute("SELECT budget FROM job_budgets WHERE task_id=?", (task["id"],)).fetchone()
