@@ -170,6 +170,12 @@ private:
         QString previous;
     };
     void handleAgentReply(const AgentTurn &turn);
+    // The phases of dispatch after its first checks; each returns false when the turn stops there.
+    struct TurnPlan;  // AgentDispatchShared.h
+    bool turnModel(TurnPlan &t);
+    bool turnTools(TurnPlan &t);
+    bool turnContext(TurnPlan &t);
+    void turnSend(TurnPlan &t);
     bool taskConfiguration(QJsonObject &data,QString &error);
     QString initialAgentMarkdown(const QString &actor,const QJsonObject &data);
     QString *markdownPreview=nullptr;
