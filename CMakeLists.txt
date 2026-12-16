@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(ASM_QT_VERSION 6.12.0 CACHE STRING "Exact Qt 6 release to build with")
 find_package(Qt6 ${ASM_QT_VERSION} EXACT REQUIRED COMPONENTS Widgets Network Sql)
 find_package(Qt6CorePrivate ${ASM_QT_VERSION} EXACT REQUIRED)
-qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp ProjectOpen.cpp TaskTimeline.cpp AgentDispatch.cpp AgentReply.cpp TaskControl.cpp PrivateAgents.cpp ApiTasks.cpp ProjectDocuments.cpp TaskFiles.cpp ToolPublishing.cpp LocalTool.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
+qt_add_executable(AgentSwarmManager WIN32 main.cpp Credentials.cpp ChatGPTPlus.cpp Scheduler.cpp LocalSettings.cpp ProjectPanel.cpp ProjectOpen.cpp TaskTimeline.cpp AgentDispatch.cpp AgentReply.cpp TaskControl.cpp PrivateAgents.cpp ApiTasks.cpp ProjectDocuments.cpp TaskFiles.cpp ToolPublishing.cpp LocalTool.cpp MemoryTools.cpp FileTools.cpp ToolSubmission.cpp ToolExecution.cpp ProjectWiki.cpp DocumentImport.cpp DocumentOcr.cpp WorkflowProgress.cpp ManagerApi.cpp)
 target_sources(AgentSwarmManager PRIVATE ExperimentChecks.cpp DecisionModels.cpp ManagerCommandQueue.cpp ProcessJob.cpp FlowSpec.cpp Flow.cpp ProviderRequest.cpp OperationCatalog.cpp PromptContext.cpp PromptHistory.cpp CallValidation.cpp ReadTools.cpp TestHooks.cpp RecurringSchedule.cpp RecurringTasks.cpp McpFiles.cpp ManagerMcpConfig.cpp Toolchain.cpp WebAddons.cpp)
 set_target_properties(AgentSwarmManager PROPERTIES AUTOUIC ON
     AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/forms")

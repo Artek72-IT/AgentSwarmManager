@@ -191,6 +191,28 @@ private:
     void acceptToolSubmission(const QString &reviewer,const QString &verdictRun,int score);
     void localTool(QString action,QString actor,QString id,QJsonObject args,QString payload,QString *queuedResult=nullptr,
                    const QStringList &prefetchOperations={});
+    // One operation of localTool, handed to its handler (MemoryTools, FileTools, ToolSubmission, ToolExecution.cpp).
+    struct ToolCall{
+        QString action,actor,id;
+        QJsonObject args;
+        QString payload;
+        QString *queuedResult;
+        QStringList prefetchOperations;
+        QString name,error,context;
+        std::function<void(bool,QString,const QString &)> finish;  // reports the result to the agent
+        bool indexRead;  // a read of TOOL_DEL_PROGETTO.md by the Master, answered from the tool catalog
+    };
+    void toolRecordProgress(ToolCall &call);
+    void toolReadProgress(ToolCall &call);
+    void toolWiki(ToolCall &call);
+    void toolRecall(ToolCall &call);
+    void toolListFiles(ToolCall &call);
+    void toolVerifyHtml(ToolCall &call);
+    void toolPatchOrVerify(ToolCall &call);
+    void toolCatalog(ToolCall &call);
+    void toolReadWriteFile(ToolCall &call);
+    void toolSubmitSource(ToolCall &call);
+    void toolExecute(ToolCall &call);
     bool requestHtmlReview(const QString &actor,const QString &id,const QString &name,const QString &context);
     QJsonArray testedTools();
     QJsonArray privateTools();
