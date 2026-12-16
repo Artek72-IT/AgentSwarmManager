@@ -63,8 +63,12 @@ class ReplayServer:
     """OpenAI-compatible /chat/completions endpoint, and Anthropic-compatible /v1/messages endpoint, that answer with
     the fixture's scripted responses in order."""
 
-    def __init__(self, steps):
+    def __init__(self, steps, web=None):
         self.steps = list(steps)
+        # AgentWiki's web research: "web": {"search": [Tavily results], "pages": {"/path": {"type", "body"}}}. The
+        # Manager searches at /search and downloads pages from this server; "{web}" in texts is its address.
+        self.web = web or {}
+        self.searches = []
         self.position = 0
         self.failures = []
         self.requests = []
@@ -77,9 +81,30 @@ class ReplayServer:
             def log_message(self, *args):
                 pass
 
+            def reply(self, status, kind, data):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                page = server.web.get("pages", {}).get(self.path)
+                if page is None:
+                    self.reply(404, "text/plain", b"not found")
+                    return
+                self.reply(page.get("status", 200), page.get("type", "text/html; charset=utf-8"),
+                           server.with_address(page.get("body", "")).encode("utf-8"))
+
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length) or b"{}")
+                if self.path == "/search":
+                    with server.lock:
+                        server.searches.append({"body": body, "authorization": self.headers.get("Authorization", "")})
+                    results = json.loads(server.with_address(json.dumps(server.web.get("search", []))))
+                    self.reply(200, "application/json", json.dumps({"query": body.get("query"), "results": results}).encode("utf-8"))
+                    return
                 claude = self.path.startswith("/v1/messages")
                 status, payload = server.answer(self.headers, body, claude)
                 if claude and status == 200 and body.get("stream"):
@@ -100,6 +125,9 @@ class ReplayServer:
         self.port = free_port()
         self.httpd = Server(("127.0.0.1", self.port), Handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def with_address(self, text):
+        return text.replace("{web}", f"http://127.0.0.1:{self.port}")
 
     def start(self):
         self.thread.start()
@@ -162,7 +190,7 @@ class ReplayServer:
                     self.failures.append(f"step {index + 1} ({actor}): operation {call['op']} not offered; "
                                          f"offered: {', '.join(sorted(operations))}")
                     alias = "cmd_not_offered_" + call["op"]
-                args = dict(call.get("args", {}))
+                args = json.loads(self.with_address(json.dumps(call.get("args", {}))))
                 if "resoconto" in schemas.get(alias, {}) and "resoconto" not in args:
                     args["resoconto"] = f"Replay step {index + 1}: {call['op']}."
                 calls.append({"id": f"call_{index + 1}_{number}", "type": "function",
@@ -335,6 +363,8 @@ def configure(database, settings):
         default_model = "claude-opus-5-5" if provider == "Claude" else "deepseek-v4-flash"
         con.execute("UPDATE agents SET provider=?, model=? WHERE id<>'AgentManager'",
                     (provider, settings.get("model", default_model)))
+        if "wiki" in settings:  # Wiki settings, e.g. {"webResearch": true}
+            con.execute("INSERT OR REPLACE INTO wiki_settings(id, options) VALUES(1, ?)", (json.dumps(settings["wiki"]),))
         for agent, tokens in settings.get("context_tokens", {}).items():
             con.execute("INSERT OR REPLACE INTO agent_cloud_context(id, max_tokens) VALUES(?, ?)", (agent, tokens))
     con.close()
@@ -393,6 +423,11 @@ def check(expect, task, database, replay, final=True):
             if process_alive(int(pid)):
                 failures.append(f"child process {pid} left by the tool is still running")
     project = Path(database).parent
+    for rule in expect.get("searches", []):  # web searches the Manager sent: {"query", optional "time_range"}
+        if not any(q["body"].get("query") == rule["query"] and q["body"].get("time_range") == rule.get("time_range")
+                   for q in replay.searches):
+            failures.append(f"no search for {rule['query']!r} with time_range {rule.get('time_range')!r}: "
+                            f"{[q['body'] for q in replay.searches]}")
     for rule in expect.get("files", []):  # files the task must leave in the project, with optional text
         path = project / rule["path"]
         if not path.is_file():
@@ -457,8 +492,12 @@ def run_case(path, exe, keep, record=None):
                 "ANTHROPIC_API_KEY": "replay_test_key_not_valid_0000",
                 "ASM_TEST_DEEPSEEK_URL": "", "ASM_TEST_CLAUDE_URL": ""})
     env.pop("OPENAI_API_KEY", None)
-    replay = ReplayServer(case["responses"])
+    replay = ReplayServer(case["responses"], case.get("web"))
     replay.start()
+    for variable in ("TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY"):
+        env.pop(variable, None)
+    if "web" in case:
+        env["ASM_TEST_SEARCH_URL"] = f"http://127.0.0.1:{replay.port}"
     env["ASM_TEST_DEEPSEEK_URL"] = f"http://127.0.0.1:{replay.port}"
     env["ASM_TEST_CLAUDE_URL"] = f"http://127.0.0.1:{replay.port}"
     env.update(case.get("env", {}))  # variables of the Manager's own environment, e.g. a private tool's test secret
@@ -521,6 +560,9 @@ def run_case(path, exe, keep, record=None):
                                                        "request_id": f"replay-{name}" + (f"-{number}" if number > 1 else "")})
                 task_id = task["id"]
             task = {"id": task_id}
+            # An AgentWiki run is not an API task: the dashboard route reads any task of the project.
+            status_path = (f"/web/tasks/{task_id}" if step.get("schedule", {}).get("agent") == "AgentWiki"
+                           else f"/tasks/{task_id}")
             crashed = False
             deadline = time.time() + case.get("timeout_s", 120)
             while time.time() < deadline:
@@ -531,14 +573,14 @@ def run_case(path, exe, keep, record=None):
                         break
                     crashed = True
                     manager.start()  # the crash point is no longer armed
-                    task = manager.call("GET", f"/tasks/{task_id}")
+                    task = manager.call("GET", status_path)
                     if task.get("state") != "interrupted":
                         failures.append(f"{label}after the crash the task is {task.get('state')!r}, expected 'interrupted'")
                         break
                     manager.call("POST", f"/web/tasks/{task_id}/resume")
                     continue
                 try:
-                    task = manager.call("GET", f"/tasks/{task_id}")
+                    task = manager.call("GET", status_path)
                 except OSError:
                     if crash and not crashed:
                         try:  # the Manager stopped at the crash point while answering

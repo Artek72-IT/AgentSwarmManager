@@ -225,8 +225,13 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
     if(command=="finish_task" && actor=="AgentMaster" && flowRunning())return false;
     // Step mode was removed (stage T7): an older TOOL_AGENTI.json may still list its commands.
     if(command=="submit_plan" || command=="complete_step" || command=="revise_plan")return false;
+    // AgentWiki's web research (WikiResearch.cpp): its own operations and the published Wiki, not the source notes.
+    static const QStringList researchCommands{"web_search","fetch_url","read_web_page","publish_topic","finish_research"};
+    const bool research=actor=="AgentWiki" && snapshot.contains("wikiResearch");
+    if(researchCommands.contains(command))return research;
+    if(research && (command=="read_wiki" || command=="search_wiki"))return true;
     if(command=="read_wiki_source" || command=="publish_wiki"){
-        if(actor!="AgentWiki")return false;
+        if(actor!="AgentWiki" || research)return false;
         const auto wiki=config.value(actor);
         return wiki.isUndefined() || wiki.toArray().contains(command);
     }

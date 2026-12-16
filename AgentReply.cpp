@@ -423,7 +423,10 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
         }
         if(ok && action.isEmpty() && !delegated){
             reply->deleteLater();
-            if(actor=="AgentWiki"){blockTask(actor,id,"Use the publish_wiki alias to save the source note.");return;}
+            if(actor=="AgentWiki"){
+                blockTask(actor,id,snapshot.contains("wikiResearch")?"Use the publish_topic alias for notes and finish_research to end.":
+                                   "Use the publish_wiki alias to save the source note.");return;
+            }
             if(actor!="AgentMaster"){deliver(actor,answer);return;}
             if(snapshot["missingFinalCommand"].toBool()){
                 blockTask(actor,id,"Master command missing after reminder | "+answer);return;
@@ -626,6 +629,9 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                 }
                 if(action=="read_wiki_source" || action=="publish_wiki"){
                     wikiTool(action,id,args,payload);return;
+                }
+                if(QStringList{"web_search","fetch_url","read_web_page","publish_topic","finish_research"}.contains(action)){
+                    wikiResearchTool(action,id,args,payload);return;
                 }
                 if(action=="read_page"){ fetchPage(QUrl(args.value("url").toString()),actor,payload,previous); return; }
                 if(action=="list_tools" || action=="tool_guide" || action=="run_tool"){

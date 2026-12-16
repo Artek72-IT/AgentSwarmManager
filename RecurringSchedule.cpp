@@ -11,7 +11,7 @@ QDateTime nextRun(const QDateTime &next,int everyMinutes,const QDateTime &now){
 }
 
 QString parse(const QJsonObject &input,const QDateTime &now,Schedule &out){
-    static const QStringList known{"id","name","markdown","every_minutes","start","enabled","token_budget","project"};
+    static const QStringList known{"id","name","markdown","every_minutes","start","enabled","token_budget","project","agent"};
     for(auto it=input.begin();it!=input.end();++it)
         if(!known.contains(it.key()))return "Unknown field: "+it.key()+".";
     static const QRegularExpression idFormat(R"(\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z)");
@@ -39,6 +39,10 @@ QString parse(const QJsonObject &input,const QDateTime &now,Schedule &out){
         if(!budget.isDouble() || budget.toInteger()<0 || budget.toInteger()>10000000)
             return "token_budget must be from 0 (project budget) to 10000000.";
         out.tokenBudget=int(budget.toInteger());
+    }
+    if(input.contains("agent")){
+        out.agent=input.value("agent").toString();
+        if(out.agent!="AgentMaster" && out.agent!="AgentWiki")return "agent must be AgentMaster or AgentWiki.";
     }
     QDateTime start=now;
     if(input.contains("start") && !input.value("start").toString().trimmed().isEmpty()){

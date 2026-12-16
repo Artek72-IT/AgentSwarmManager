@@ -1,6 +1,7 @@
 #include "ProjectPanel.h"
 #include "ui_Credentials.h"
 #include "TestHooks.h"
+#include "WebResearch.h"
 #include "ProviderRequest.h"
 
 void ProjectPanel::pollProviderStatus(bool deepSeek,bool openai){
@@ -96,7 +97,8 @@ void ProjectPanel::pollProviderStatus(bool deepSeek,bool openai){
 
 // Keep provider credential storage separate from project prompts and job configuration.
 bool ProjectPanel::credentials(QString service,QJsonObject &record,bool write){
-    if(service!="OpenAI" && service!="DeepSeek" && service!="Claude" && service!="ChatGPT Plus")return false;
+    if(service!="OpenAI" && service!="DeepSeek" && service!="Claude" && service!="ChatGPT Plus" &&
+       !WebResearch::services().contains(service))return false;
     QString dir=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QString file=dir+"/Credentials/"+service+".dpapi";
     if(service=="DeepSeek" && db.isOpen()){

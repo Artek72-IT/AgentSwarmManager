@@ -76,7 +76,8 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
     Verdict out;
     const QString name=context.commands.value(alias);
     static const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool",
-        "submit_flow","node_done"};
+        "submit_flow","node_done",
+        "web_search","fetch_url","read_web_page","publish_topic","finish_research"};
     if(localActions.contains(name)){
         auto properties=QJsonObject{};
         for(const auto &descriptor:context.tools){
@@ -111,15 +112,28 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
             if(!args.contains("output"))args["output"]="";
         }
         if(name=="run_tool" && !args.contains("files"))properties.remove("files");
+        if(name=="web_search" && !args.contains("recency_days"))args["recency_days"]="";
+        if(name=="read_web_page" && !args.contains("page"))args["page"]="1";
+        // Evidence sent as JSON text is accepted as the list it encodes.
+        if(name=="publish_topic" && args.value("evidence").isString()){
+            const auto parsed=QJsonDocument::fromJson(args.value("evidence").toString().toUtf8());
+            if(parsed.isArray())args["evidence"]=parsed.array();
+        }
         // A flow sent as JSON text is accepted as the object it encodes.
         if(name=="submit_flow" && args.value("flow").isString()){
             const auto parsed=QJsonDocument::fromJson(args.value("flow").toString().toUtf8());
             if(parsed.isObject())args["flow"]=parsed.object();
         }
-        // run_tool.files and submit_flow.flow are objects; every other field is text.
+        // run_tool.files and submit_flow.flow are objects, publish_topic.evidence a list; every other field is text.
         const auto fieldType=[&name](const QString &key,const QJsonValue &value){
             if(name=="run_tool" && key=="files")return value.isObject();
             if(name=="submit_flow" && key=="flow")return value.isObject();
+            if(name=="publish_topic" && key=="evidence"){
+                if(!value.isArray())return false;
+                for(const auto &item:value.toArray())
+                    if(!item.isObject() || !item.toObject().value("source").isString() || !item.toObject().value("quote").isString())return false;
+                return true;
+            }
             return value.isString();
         };
         bool valid=args.keys()==properties.keys();

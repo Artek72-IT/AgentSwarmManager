@@ -166,6 +166,16 @@ int main(int argc,char **argv){
         access.network=false;
         o=runConfined(python,attempt("    import socket; socket.create_connection(('1.1.1.1',443),timeout=3).close()"),normal,&access);
         check("without network, the container cannot connect out",o.started && o.out.startsWith("denied"),o,o.out);
+        // DPAPI: data the Windows user encrypted (a private tool's saved keys) must still decrypt inside the container.
+        const QString dpapi="import ctypes,sys\nfrom ctypes import wintypes\nclass B(ctypes.Structure):\n    _fields_=[('n',wintypes.DWORD),('p',ctypes.POINTER(ctypes.c_char))]\n"
+            "def run(data,protect):\n    i=B(len(data),ctypes.cast(ctypes.create_string_buffer(data,len(data)),ctypes.POINTER(ctypes.c_char)));o=B()\n"
+            "    f=ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData\n"
+            "    if not f(ctypes.byref(i),None,None,None,None,0,ctypes.byref(o)):raise OSError(ctypes.GetLastError(),'dpapi')\n"
+            "    r=ctypes.string_at(o.p,o.n);ctypes.windll.kernel32.LocalFree(o.p);return r\n";
+        o=runConfined(python,dpapi+"print(run(b'segreto',True).hex())",normal);
+        const QString blob=o.out;
+        o=runConfined(python,dpapi+"try:\n    print(run(bytes.fromhex('"+blob+"'),False).decode())\nexcept OSError as e:\n    print('denied',e.args[0])",normal,&access);
+        check("the container decrypts data the user encrypted with DPAPI",o.started && o.out=="segreto",o,o.out);
     }
 
     std::printf("\n%s\n",failures?"Some checks failed.":"All checks passed.");

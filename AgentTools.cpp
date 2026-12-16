@@ -46,7 +46,28 @@ bool ProjectPanel::turnTools(TurnPlan &t){
         "Output (stdout format and how to save it), and Example (a complete run_tool call for the delivered tool, "
         "with minimal sample input and the expected output)."}};
     tools.append(functionTool("report_blocked","Tell the Manager what prevents you from proceeding",{{"reason",stringType}}));
-    if(wiki){
+    const bool research=wiki && snapshot.contains("wikiResearch");
+    if(research){
+        const auto settings=WikiSettings::fromJson(snapshot.value("wikiSettings").toObject());
+        tools.append(functionTool("web_search","Search the web. The Manager returns titles, addresses, dates and snippets.",
+            {{"query",QJsonObject{{"type","string"},{"maxLength",400}}},
+             {"recency_days",QJsonObject{{"type","string"},{"description","Optional: only results from about the last N days (1, 7, 31 or 365). Empty for any date."}}}}));
+        tools.append(functionTool("fetch_url","Have the Manager download a web page, save its text in the Wiki and return its first page.",
+            {{"url",QJsonObject{{"type","string"},{"description","A complete http or https address."}}}}));
+        tools.append(functionTool("read_web_page","Read another page of a downloaded source.",
+            {{"source",QJsonObject{{"type","string"},{"description","The source id from fetch_url (W1, W2...) or a Wiki/Web file."}}},
+             {"page",QJsonObject{{"type","string"},{"description","Page number, from 1."}}}}));
+        const QJsonObject evidenceItem{{"type","object"},{"properties",QJsonObject{
+                {"source",QJsonObject{{"type","string"},{"description","Source id (W1...) or Wiki/Web file."}}},
+                {"quote",QJsonObject{{"type","string"},{"maxLength",settings.quoteLimit},{"description","An exact excerpt of that source."}}}}},
+            {"required",QJsonArray{"source","quote"}}};
+        tools.append(functionTool("publish_topic","Publish or replace a topic note in Wiki/Argomenti. The Manager checks every excerpt against its source.",
+            {{"title",QJsonObject{{"type","string"},{"maxLength",80}}},
+             {"content",QJsonObject{{"type","string"},{"maxLength",settings.topicChars},{"description","The note in Markdown, without the title."}}},
+             {"evidence",QJsonObject{{"type","array"},{"minItems",1},{"maxItems",20},{"items",evidenceItem}}}}));
+        tools.append(functionTool("finish_research","End the web research with a short account of what was published and what is missing.",
+            {{"summary",QJsonObject{{"type","string"},{"maxLength",2000}}}}));
+    } else if(wiki){
         const auto settings=WikiSettings::fromJson(snapshot.value("wikiSettings").toObject());
         tools.append(functionTool("read_wiki_source","Read the next page of the assigned source. The Manager advances the position.",
             {{"observations",QJsonObject{{"type","string"},{"maxLength",settings.observationLimit},
@@ -113,7 +134,7 @@ bool ProjectPanel::turnTools(TurnPlan &t){
         tools.append(functionTool("read_progress","Read the live project progress Markdown in pages. Start at offset 0 and use Next offset for the next page.",
             {{"offset",stringType}}));
     }
-    if(actor=="AgentMaster" || actor=="AgentWorker"){
+    if(actor=="AgentMaster" || actor=="AgentWorker" || research){
         tools.append(functionTool("read_wiki","Read a published project Wiki page in chunks. Omit path for Wiki/Index.md. "
             "Use the exact note path from the index or search_wiki, and use Next offset to continue.",
             {{"path",stringType},{"offset",stringType}}));

@@ -883,6 +883,7 @@ function scheduleForm(s) {
   $('scheduleStart').dataset.loaded = $('scheduleStart').value;
   $('scheduleBudget').value = s?.token_budget || 0;
   $('scheduleMarkdown').value = s?.markdown || '';
+  $('scheduleAgent').value = s?.agent === 'AgentWiki' ? 'AgentWiki' : 'AgentMaster';
   $('scheduleEnabled').checked = s ? s.enabled : true;
   $('scheduleSave').textContent = t(s ? 'Salva modifiche' : 'Salva task ciclico');
 }
@@ -899,6 +900,7 @@ function renderSchedules() {
     const item = make('div', 'schedule-item' + (s.enabled ? '' : ' off'));
     const head = make('div', 'row wrap');
     head.append(make('strong', '', s.name), make('small', 'hint', t(s.enabled ? 'attivo' : 'sospeso')));
+    if (s.agent === 'AgentWiki') head.append(make('small', 'hint', t('ricerca web per la Wiki')));
     const info = make('p', 'hint', [t('ogni {n}', {n: interval(s.every_minutes)}),
       s.enabled ? t('prossimo {t}', {t: when(s.next_run)}) : '', s.last_run ? t('ultimo {t}', {t: when(s.last_run)}) : '',
       s.last_outcome || ''].filter(Boolean).join(' · '));
@@ -927,7 +929,8 @@ $('scheduleForm').onsubmit = e => {
   act($('scheduleSave'), async () => {
     const body = {project: S.project, name: $('scheduleName').value, markdown: $('scheduleMarkdown').value,
       every_minutes: Number($('scheduleEvery').value) * Number($('scheduleUnit').value),
-      enabled: $('scheduleEnabled').checked, token_budget: Number($('scheduleBudget').value) || 0};
+      enabled: $('scheduleEnabled').checked, token_budget: Number($('scheduleBudget').value) || 0,
+      agent: $('scheduleAgent').value};
     if ($('scheduleId').value) body.id = $('scheduleId').value;
     const start = $('scheduleStart').value;
     if (!body.id || start !== $('scheduleStart').dataset.loaded) body.start = start;

@@ -1,5 +1,6 @@
 #include "ProjectPanel.h"
 #include "ui_WikiSettings.h"
+#include "WebResearch.h"
 #include <windows.h>
 
 namespace {
@@ -112,6 +113,14 @@ ProjectPanel::WikiSettings ProjectPanel::WikiSettings::fromJson(const QJsonObjec
     settings.sourcesPerUpdate=number("sourcesPerUpdate",settings.sourcesPerUpdate,0,10000);
     settings.tokenBudget=number("tokenBudget",settings.tokenBudget,0,1000000000);
     settings.includeTaskFiles=values.value("includeTaskFiles").toBool(settings.includeTaskFiles);
+    settings.webResearch=values.value("webResearch").toBool(settings.webResearch);
+    const QString service=values.value("searchService").toString(settings.searchService);
+    settings.searchService=WebResearch::services().contains(service)?service:WebResearch::tavily;
+    settings.searchesPerRun=number("searchesPerRun",settings.searchesPerRun,1,500);
+    settings.pagesPerRun=number("pagesPerRun",settings.pagesPerRun,1,500);
+    settings.resultsPerSearch=number("resultsPerSearch",settings.resultsPerSearch,1,20);
+    settings.topicChars=number("topicChars",settings.topicChars,500,40000);
+    settings.researchBrief=values.value("researchBrief").toString().left(20000);
     return settings;
 }
 
@@ -119,7 +128,9 @@ QJsonObject ProjectPanel::WikiSettings::toJson() const{
     return {{"summaryTarget",summaryTarget},{"summaryLimit",summaryLimit},{"quoteLimit",quoteLimit},
         {"pageChars",pageChars},{"observationLimit",observationLimit},{"publicationAttempts",publicationAttempts},
         {"relatedLinks",relatedLinks},{"sourcesPerUpdate",sourcesPerUpdate},{"tokenBudget",tokenBudget},
-        {"includeTaskFiles",includeTaskFiles}};
+        {"includeTaskFiles",includeTaskFiles},{"webResearch",webResearch},{"searchService",searchService},
+        {"searchesPerRun",searchesPerRun},{"pagesPerRun",pagesPerRun},{"resultsPerSearch",resultsPerSearch},
+        {"topicChars",topicChars},{"researchBrief",researchBrief}};
 }
 
 bool ProjectPanel::loadWikiSettings(WikiSettings &settings){
@@ -153,7 +164,57 @@ void ProjectPanel::showWikiSettings(){
     auto sources=ui.sources;
     auto tokens=ui.tokens;
     auto buttons=ui.buttons;
+    // Web research: AgentWiki searches the web and publishes topic notes (WikiResearch.cpp).
+    auto researchBox=new QGroupBox("Web research",&dialog);
+    auto researchForm=new QFormLayout(researchBox);
+    auto webResearch=new QCheckBox("Allow AgentWiki to search and read the web",researchBox);
+    auto service=new QComboBox(researchBox);
+    service->addItems(WebResearch::services());
+    auto serviceKey=new QLineEdit(researchBox);
+    serviceKey->setEchoMode(QLineEdit::Password);
+    auto keyPortal=new QPushButton("Get a key...",researchBox);
+    auto keyRow=new QHBoxLayout;
+    keyRow->addWidget(serviceKey,1);
+    keyRow->addWidget(keyPortal);
+    auto searches=new QSpinBox(researchBox);
+    searches->setRange(1,500);
+    auto pagesRead=new QSpinBox(researchBox);
+    pagesRead->setRange(1,500);
+    auto results=new QSpinBox(researchBox);
+    results->setRange(1,20);
+    auto topicSize=new QSpinBox(researchBox);
+    topicSize->setRange(500,40000);
+    topicSize->setSingleStep(500);
+    auto brief=new QPlainTextEdit(researchBox);
+    brief->setPlaceholderText("What to research and how to organize the notes, for example a list of topics and the sections each note must have.");
+    brief->setMinimumHeight(110);
+    auto startResearch=new QPushButton("Save and start web research",researchBox);
+    researchForm->addRow(webResearch);
+    researchForm->addRow("Search service",service);
+    researchForm->addRow("Search API key",keyRow);
+    researchForm->addRow("Searches per run",searches);
+    researchForm->addRow("Pages read per run",pagesRead);
+    researchForm->addRow("Results per search",results);
+    researchForm->addRow("Topic note characters",topicSize);
+    researchForm->addRow("Research assignment",brief);
+    researchForm->addRow(startResearch);
+    ui.mainLayout->insertWidget(ui.mainLayout->indexOf(buttons),researchBox);
+    const auto showKeyState=[=,this]{
+        const bool saved=!searchKey(service->currentText()).isEmpty();
+        serviceKey->setPlaceholderText(saved?"Saved (type to replace)":"Not set: paste the key here or set "+
+                                       WebResearch::keyVariable(service->currentText()));
+    };
+    connect(service,&QComboBox::currentTextChanged,&dialog,[=]{serviceKey->clear();showKeyState();});
+    connect(keyPortal,&QPushButton::clicked,&dialog,[=]{QDesktopServices::openUrl(QUrl(WebResearch::portal(service->currentText())));});
     const auto fill=[&](const WikiSettings &values){
+        webResearch->setChecked(values.webResearch);
+        service->setCurrentText(values.searchService);
+        searches->setValue(values.searchesPerRun);
+        pagesRead->setValue(values.pagesPerRun);
+        results->setValue(values.resultsPerSearch);
+        topicSize->setValue(values.topicChars);
+        brief->setPlainText(values.researchBrief);
+        showKeyState();
         target->setValue(values.summaryTarget);
         limit->setValue(values.summaryLimit);
         quote->setValue(values.quoteLimit);
@@ -168,11 +229,25 @@ void ProjectPanel::showWikiSettings(){
     fill(settings);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     connect(buttons->button(QDialogButtonBox::RestoreDefaults),&QPushButton::clicked,&dialog,[&]{fill(WikiSettings{});});
-    connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{
+    const auto store=[&]()->bool{
         if(limit->value()<target->value()){
             QMessageBox::warning(&dialog,"Wiki settings","The hard limit must be at least the maximum shown to AgentWiki.");
-            return;
+            return false;
         }
+        if(!serviceKey->text().trimmed().isEmpty()){
+            QJsonObject record{{"key",serviceKey->text().trimmed()}};
+            if(!credentials(service->currentText(),record,true)){
+                QMessageBox::warning(&dialog,"Wiki settings","Could not save the search API key.");return false;
+            }
+            serviceKey->clear();
+        }
+        settings.webResearch=webResearch->isChecked();
+        settings.searchService=service->currentText();
+        settings.searchesPerRun=searches->value();
+        settings.pagesPerRun=pagesRead->value();
+        settings.resultsPerSearch=results->value();
+        settings.topicChars=topicSize->value();
+        settings.researchBrief=brief->toPlainText().trimmed();
         settings.summaryTarget=target->value();
         settings.summaryLimit=limit->value();
         settings.quoteLimit=quote->value();
@@ -185,9 +260,17 @@ void ProjectPanel::showWikiSettings(){
         settings.includeTaskFiles=includeTasks->isChecked();
         const QString json=QString::fromUtf8(QJsonDocument(settings.toJson()).toJson(QJsonDocument::Compact));
         if(!sql("INSERT OR REPLACE INTO wiki_settings(id,options) VALUES(1,?)",{json})){
-            QMessageBox::warning(&dialog,"Wiki settings","Could not save the project Wiki settings.");return;
+            QMessageBox::warning(&dialog,"Wiki settings","Could not save the project Wiki settings.");return false;
         }
         initialPromptCache.remove(wikiRole);
+        return true;
+    };
+    connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{if(store())dialog.accept();});
+    connect(startResearch,&QPushButton::clicked,&dialog,[&]{
+        if(!store())return;
+        if(!save())return;
+        QString error;
+        if(!queueWikiResearch(settings.researchBrief,0,error)){QMessageBox::warning(&dialog,"Web research",error);return;}
         dialog.accept();
     });
     dialog.exec();
@@ -199,6 +282,7 @@ QStringList ProjectPanel::wikiPublishedPaths() const{
     if(!regularFolder(root.filePath(wikiFolder)))return {};
     QStringList paths;
     if(wikiFilePresent(root,wikiIndex))paths.append(wikiIndex);
+    paths.append(researchNotePaths());
     if(!regularFolder(root.filePath("Wiki/Fonti")))return paths;
     QSqlQuery rows(db);
     if(rows.exec("SELECT path FROM wiki_sources WHERE status='available' AND sha256=published_sha ORDER BY path")){
@@ -424,6 +508,11 @@ bool ProjectPanel::wikiIndexMarkdown(QString &text,QString &error){
         else pending.append(entry+(exists?" (scheda di una revisione precedente)":""));
     }
     text="# Wiki del progetto\n\n"+wikiIndexIntro+"\n";
+    QStringList topics,pages;
+    for(const auto &path:researchNotePaths())
+        (path.startsWith("Wiki/Argomenti/")?topics:pages).append("- ["+QFileInfo(path).completeBaseName()+"](<"+path.mid(5)+">)");
+    if(!topics.isEmpty())text+="\n## Argomenti\n\n"+topics.join('\n')+"\n";
+    if(!pages.isEmpty())text+="\n## Pagine web lette\n\n"+pages.join('\n')+"\n";
     for(const auto &section:QList<QPair<QString,QStringList>>{
             {"Schede aggiornate",current},{"Da aggiornare",pending},{"Fonti non disponibili",unavailable}}){
         text+="\n## "+section.first+"\n\n"+(section.second.isEmpty()?QString("Nessuna."):section.second.join('\n'))+"\n";

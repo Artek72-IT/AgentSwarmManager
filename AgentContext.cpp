@@ -179,7 +179,9 @@ bool ProjectPanel::turnContext(TurnPlan &t){
         }
         if(wiki && !markdownPreview){
             const auto settings=WikiSettings::fromJson(snapshot.value("wikiSettings").toObject());
-            addWithinBudget(messages,tools,budget,{{"role","user"},{"content",wikiSourceInstructions(commands,settings.summaryTarget)}},exchangeIndex);
+            addWithinBudget(messages,tools,budget,{{"role","user"},{"content",snapshot.contains("wikiResearch")?
+                wikiResearchInstructions(commands,settings.topicChars,settings.quoteLimit):
+                wikiSourceInstructions(commands,settings.summaryTarget)}},exchangeIndex);
         }
         const qsizetype beforeCatalog=messages.size();
         if(!hasSavedPrompt && !commandCatalog.trimmed().isEmpty())

@@ -306,7 +306,8 @@ void ProjectPanel::pump(){
             if(role=="AgentWiki"){
                 worker->taskClock.start();
                 worker->timeline("task.started",role);
-                worker->continueWiki();
+                if(worker->snapshot.contains("wikiResearch"))worker->startWikiResearch();
+                else worker->continueWiki();
             }else{
                 worker->current="AgentMaster";
                 worker->send();

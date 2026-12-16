@@ -29,11 +29,11 @@ void ProjectPanel::runDueRecurringTasks(){
 
 bool ProjectPanel::startRecurringTask(const QString &id,bool manual,QString &error,QString *taskId){
     QSqlQuery q(db);
-    if(!sql("SELECT name,markdown,every_minutes,next_utc,token_budget,last_task_id FROM recurring_tasks WHERE id=?",{id},&q)){
+    if(!sql("SELECT name,markdown,every_minutes,next_utc,token_budget,last_task_id,agent FROM recurring_tasks WHERE id=?",{id},&q)){
         error="Could not read the recurring task.";return false;
     }
     if(!q.next()){error="Recurring task not found.";return false;}
-    const QString name=q.value(0).toString(),markdown=q.value(1).toString(),last=q.value(5).toString();
+    const QString name=q.value(0).toString(),markdown=q.value(1).toString(),last=q.value(5).toString(),agent=q.value(6).toString();
     const int every=q.value(2).toInt(),tokenBudget=q.value(4).toInt();
     const auto next=QDateTime::fromString(q.value(3).toString(),Qt::ISODate);
     q.finish();
@@ -58,6 +58,21 @@ bool ProjectPanel::startRecurringTask(const QString &id,bool manual,QString &err
         }
     }
     if(documentImport){error="Document conversion or OCR already running.";return false;}
+    if(agent=="AgentWiki"){
+        QString queued;
+        if(!queueWikiResearch(markdown,tokenBudget,error,&queued)){
+            finish("error: "+error,{});
+            log("Recurring task | "+name+" | web research not started | "+error);
+            return false;
+        }
+        sql("INSERT INTO task_events(task_id,utc,elapsed_ms,type,actor,details_json) VALUES(?,?,0,'recurring.started','Manager',?)",
+            {queued,QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),
+             QString::fromUtf8(QJsonDocument(QJsonObject{{"schedule_id",id},{"name",name},{"manual",manual},{"agent",agent}}).toJson(QJsonDocument::Compact))});
+        finish(manual?"started manually":"started",queued);
+        log("Recurring task | "+name+" | web research | task "+queued);
+        if(taskId)*taskId=queued;
+        return true;
+    }
     QJsonObject data;
     if(!prepareMasterJob(data,error)){
         if(error.isEmpty())error="Could not load the project configuration.";
@@ -85,7 +100,7 @@ bool ProjectPanel::startRecurringTask(const QString &id,bool manual,QString &err
 QJsonArray ProjectPanel::recurringTaskList(){
     QJsonArray list;
     QSqlQuery q(db);
-    if(!sql("SELECT id,name,markdown,every_minutes,next_utc,enabled,token_budget,last_task_id,last_run_utc,last_outcome "
+    if(!sql("SELECT id,name,markdown,every_minutes,next_utc,enabled,token_budget,last_task_id,last_run_utc,last_outcome,agent "
             "FROM recurring_tasks ORDER BY name COLLATE NOCASE",{},&q))return list;
     while(q.next()){
         const int every=q.value(3).toInt();
@@ -93,7 +108,7 @@ QJsonArray ProjectPanel::recurringTaskList(){
             {"every_minutes",every},{"interval",Recurring::describe(every)},{"next_run",q.value(4).toString()},
             {"next_run_local",localText(q.value(4).toString())},{"enabled",q.value(5).toBool()},{"token_budget",q.value(6).toInt()},
             {"last_task_id",q.value(7).toString()},{"last_run",q.value(8).toString()},{"last_run_local",localText(q.value(8).toString())},
-            {"last_outcome",q.value(9).toString()}});
+            {"last_outcome",q.value(9).toString()},{"agent",q.value(10).toString()}});
     }
     return list;
 }
@@ -105,8 +120,8 @@ bool ProjectPanel::saveRecurringTask(const QJsonObject &input,QJsonObject &saved
     QSqlQuery q(db);
     if(schedule.id.isEmpty()){
         schedule.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
-        if(!sql("INSERT INTO recurring_tasks(id,name,markdown,every_minutes,next_utc,enabled,token_budget) VALUES(?,?,?,?,?,?,?)",
-                {schedule.id,schedule.name,schedule.markdown,schedule.everyMinutes,isoUtc(schedule.nextUtc),schedule.enabled,schedule.tokenBudget})){
+        if(!sql("INSERT INTO recurring_tasks(id,name,markdown,every_minutes,next_utc,enabled,token_budget,agent) VALUES(?,?,?,?,?,?,?,?)",
+                {schedule.id,schedule.name,schedule.markdown,schedule.everyMinutes,isoUtc(schedule.nextUtc),schedule.enabled,schedule.tokenBudget,schedule.agent})){
             error="Could not save the recurring task.";return false;
         }
     }else{
@@ -115,8 +130,8 @@ bool ProjectPanel::saveRecurringTask(const QJsonObject &input,QJsonObject &saved
         // Without a new start the schedule keeps its next run.
         const QString next=input.contains("start")?isoUtc(schedule.nextUtc):q.value(0).toString();
         q.finish();
-        if(!sql("UPDATE recurring_tasks SET name=?,markdown=?,every_minutes=?,next_utc=?,enabled=?,token_budget=? WHERE id=?",
-                {schedule.name,schedule.markdown,schedule.everyMinutes,next,schedule.enabled,schedule.tokenBudget,schedule.id})){
+        if(!sql("UPDATE recurring_tasks SET name=?,markdown=?,every_minutes=?,next_utc=?,enabled=?,token_budget=?,agent=? WHERE id=?",
+                {schedule.name,schedule.markdown,schedule.everyMinutes,next,schedule.enabled,schedule.tokenBudget,schedule.agent,schedule.id})){
             error="Could not save the recurring task.";return false;
         }
     }

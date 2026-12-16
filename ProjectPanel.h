@@ -351,6 +351,14 @@ private:
         int sourcesPerUpdate=0;
         int tokenBudget=0;
         bool includeTaskFiles=true;
+        // Web research (WikiResearch.cpp): AgentWiki searches and reads the web and publishes topic notes.
+        bool webResearch=false;
+        QString searchService=QStringLiteral("Tavily");
+        int searchesPerRun=30;
+        int pagesPerRun=40;
+        int resultsPerSearch=8;
+        int topicChars=8000;
+        QString researchBrief;
         static WikiSettings fromJson(const QJsonObject &values);
         QJsonObject toJson() const;
     };
@@ -369,6 +377,13 @@ private:
     QStringList wikiPublishedPaths() const;
     void continueWiki();
     void wikiTool(const QString &action,const QString &run,const QJsonObject &args,const QString &payload);
+    // Web research of AgentWiki (WikiResearch.cpp).
+    bool queueWikiResearch(const QString &brief,int tokenBudget,QString &error,QString *queued=nullptr);
+    void startWikiResearch();
+    void wikiResearchTool(const QString &action,const QString &run,const QJsonObject &args,const QString &payload);
+    void researchFetch(QUrl url,int redirects,const QString &run,const QString &context,const QString &requested);
+    QString searchKey(const QString &service);
+    QStringList researchNotePaths() const;
     void unlock(bool success=false);
     QTabWidget *tabs = nullptr;
     QComboBox *history = nullptr;

@@ -223,6 +223,14 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
         flowColumns.finish();
         if(ok && !present.contains("assignment"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN assignment TEXT NOT NULL DEFAULT ''");
         if(ok && !present.contains("node"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN node TEXT NOT NULL DEFAULT ''");
+        QSqlQuery recurringColumns(db);
+        QSet<QString> recurringPresent;
+        ok=ok && sql("PRAGMA table_info(recurring_tasks)",{},&recurringColumns);
+        while(ok && recurringColumns.next())recurringPresent.insert(recurringColumns.value(1).toString());
+        recurringColumns.finish();
+        // AgentMaster: the schedule starts a task; AgentWiki: a web research of the Wiki (WikiResearch.cpp).
+        if(ok && !recurringPresent.contains("agent"))
+            ok=sql("ALTER TABLE recurring_tasks ADD COLUMN agent TEXT NOT NULL DEFAULT 'AgentMaster'");
         // auto: no approval needed; pending: waits for the user; approved: approved, not yet run; started: running.
         if(ok && !present.contains("approval"))ok=sql("ALTER TABLE flow_revisions ADD COLUMN approval TEXT NOT NULL DEFAULT 'auto'");
     }

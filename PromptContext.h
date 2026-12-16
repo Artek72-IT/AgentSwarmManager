@@ -46,5 +46,7 @@ QString groupedCallsRetryNote(const QStringList &grouped,const QHash<QString,QSt
 QString wikiGuidance(const QHash<QString,QString> &commands);
 // AgentWiki: how to read the assigned source and publish its note.
 QString wikiSourceInstructions(const QHash<QString,QString> &commands,int summaryTarget);
+// AgentWiki's web research: how to search, read, publish topic notes with verified evidence and finish.
+QString wikiResearchInstructions(const QHash<QString,QString> &commands,int topicChars,int quoteLimit);
 
 }

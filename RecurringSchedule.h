@@ -15,11 +15,12 @@ inline constexpr int startGraceSeconds=120;         // a first run set this rece
 struct Schedule{
     QString id;                 // empty for a new schedule
     QString name;
-    QString markdown;           // the assignment sent to AgentMaster at each run
+    QString markdown;           // the assignment sent at each run (to AgentMaster, or AgentWiki's research assignment)
     int everyMinutes=0;
     QDateTime nextUtc;          // next run
     bool enabled=true;
     int tokenBudget=0;          // 0: the project budget for new tasks
+    QString agent=QStringLiteral("AgentMaster");  // AgentMaster: a task; AgentWiki: a web research of the Wiki
 };
 
 // The first run after `now` on the grid next + k*everyMinutes (k >= 1 when next <= now). Runs missed while the

@@ -135,6 +135,8 @@
               <input id="scheduleStart" type="datetime-local">
               <label for="scheduleBudget">Budget token per esecuzione <small>0 = budget del progetto</small></label>
               <input id="scheduleBudget" type="number" min="0" max="10000000" value="0">
+              <label for="scheduleAgent">Esegue</label>
+              <select id="scheduleAgent"><option value="AgentMaster">AgentMaster: un task</option><option value="AgentWiki">AgentWiki: ricerca web per la Wiki</option></select>
               <label for="scheduleMarkdown">Incarico in Markdown</label>
               <textarea id="scheduleMarkdown" rows="5" required placeholder="Risultato richiesto, file di input, vincoli e come verificare che sia fatto."></textarea>
               <label class="check"><input type="checkbox" id="scheduleEnabled" checked> Attivo</label>

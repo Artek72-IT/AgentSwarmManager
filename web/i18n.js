@@ -48,6 +48,8 @@ const EN = {
   // Tasks
   // Recurring tasks
   'Task ciclici': 'Recurring tasks',
+  'Esegue': 'Runs', 'AgentMaster: un task': 'AgentMaster: a task', 'AgentWiki: ricerca web per la Wiki': 'AgentWiki: web research for the Wiki',
+  'ricerca web per la Wiki': 'web research for the Wiki',
   'Il Manager avvia da solo ogni task ciclico, a intervalli fissi, finché il progetto resta aperto. Salta un\'esecuzione se la precedente è ancora in coda o in corso; non recupera quelle perse a progetto chiuso.':
     'The Manager starts each recurring task by itself, at fixed intervals, while the project stays open. It skips a run while the previous one is still queued or running, and does not make up runs missed while the project was closed.',
   'Nome': 'Name', 'Ogni': 'Every', 'Unità': 'Unit', 'minuti': 'minutes', 'ore': 'hours', 'giorni': 'days',

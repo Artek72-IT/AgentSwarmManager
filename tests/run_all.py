@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UNIT_TESTS = ["ProviderRequestTest", "OperationCatalogTest", "PromptContextTest", "PromptHistoryTest",
-              "CallValidationTest", "ReadToolsTest", "RecurringScheduleTest", "McpFilesTest", "WebAddonsTest",
+              "CallValidationTest", "ReadToolsTest", "RecurringScheduleTest", "McpFilesTest", "WebAddonsTest", "WebResearchTest",
               "ToolchainTest", "FlowSpecTest", "ProcessJobTest"]
 
 
