@@ -12,7 +12,8 @@ const S = {
   seenSeq:0, seenTask:'', eventFilter:'', taskFilter:'', pending:null, timer:0, epoch:0,
   lastOverview:0, lastProgress:0, lastFlow:0, spans:new Set(), drawnTokens:'', history:[],
   flow:null, flowNode:'', flowSignature:'',
-  addons:[], addonSignature:'', addonShown:'', lastAddons:0, lastAddon:0, addonAsked:0, wantedTab:''
+  addons:[], addonSignature:'', addonShown:'', lastAddons:0, lastAddon:0, addonAsked:0, wantedTab:'',
+  pinned:false, knownLive:new Set()
 };
 
 /* ---------- formatting ---------- */
@@ -278,7 +279,14 @@ async function refresh() {
       const {tasks} = await request('/web/tasks');
       if (generation !== S.epoch) return;
       S.tasks = tasks;
-      if (!tasks.some(t => t.id === S.selected)) S.selected = tasks[0]?.id || '';
+      // The monitor follows the newest running task: a task that starts is shown at once, and while the user has not
+      // opened a task by hand the most recent running one stays selected. Tasks come newest first.
+      const live = tasks.filter(t => LIVE.has(t.state));
+      const started = live.find(t => !S.knownLive.has(t.id));
+      S.knownLive = new Set(live.map(t => t.id));
+      if (started && started.id !== S.selected) { S.selected = started.id; S.pinned = false; }
+      else if (!S.pinned && live.length && !live.some(t => t.id === S.selected)) S.selected = live[0].id;
+      if (!tasks.some(t => t.id === S.selected)) { S.selected = tasks[0]?.id || ''; S.pinned = false; }
       renderTaskLists();
       const now = Date.now();
       if (S.tab === 'overview' && now - S.lastOverview > 4000) {
@@ -322,6 +330,7 @@ async function refresh() {
 }
 function resetProject() {
   S.selected = ''; S.task = null; S.pending = null; S.seenSeq = 0; S.seenTask = ''; S.spans.clear(); S.drawnTokens = '';
+  S.pinned = false; S.knownLive = new Set();
   S.lastOverview = S.lastProgress = S.lastFlow = S.lastSchedules = S.lastAddons = 0; settingsLoaded = '';
   // The add-on tabs of the new project come with the next refresh; an add-on tab still selected is chosen again then.
   for (const button of document.querySelectorAll('.tabs [data-addon]')) button.remove();
@@ -429,7 +438,7 @@ function taskItem(task) {
   if (task.tokens) meta.push(t('{n} token', {n: compact(task.tokens)}));
   button.append(title, statusBadge(make('span'), task.state), make('span', 'meta', meta.filter(Boolean).join(' · ')));
   button.setAttribute('aria-current', String(task.id === S.selected));
-  button.onclick = () => openTask(task.id);
+  button.onclick = () => { S.pinned = true; openTask(task.id); };
   return button;
 }
 function renderTaskLists() {
