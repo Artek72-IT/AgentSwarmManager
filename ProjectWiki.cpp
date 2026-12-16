@@ -120,6 +120,7 @@ ProjectPanel::WikiSettings ProjectPanel::WikiSettings::fromJson(const QJsonObjec
     settings.pagesPerRun=number("pagesPerRun",settings.pagesPerRun,1,500);
     settings.resultsPerSearch=number("resultsPerSearch",settings.resultsPerSearch,1,20);
     settings.topicChars=number("topicChars",settings.topicChars,500,40000);
+    settings.researchTokenBudget=number("researchTokenBudget",settings.researchTokenBudget,0,1000000000);
     settings.researchBrief=values.value("researchBrief").toString().left(20000);
     return settings;
 }
@@ -130,7 +131,7 @@ QJsonObject ProjectPanel::WikiSettings::toJson() const{
         {"relatedLinks",relatedLinks},{"sourcesPerUpdate",sourcesPerUpdate},{"tokenBudget",tokenBudget},
         {"includeTaskFiles",includeTaskFiles},{"webResearch",webResearch},{"searchService",searchService},
         {"searchesPerRun",searchesPerRun},{"pagesPerRun",pagesPerRun},{"resultsPerSearch",resultsPerSearch},
-        {"topicChars",topicChars},{"researchBrief",researchBrief}};
+        {"topicChars",topicChars},{"researchTokenBudget",researchTokenBudget},{"researchBrief",researchBrief}};
 }
 
 bool ProjectPanel::loadWikiSettings(WikiSettings &settings){
@@ -185,6 +186,13 @@ void ProjectPanel::showWikiSettings(){
     auto topicSize=new QSpinBox(researchBox);
     topicSize->setRange(500,40000);
     topicSize->setSingleStep(500);
+    auto researchTokens=new QSpinBox(researchBox);
+    researchTokens->setRange(0,1000000000);
+    researchTokens->setSingleStep(100000);
+    researchTokens->setGroupSeparatorShown(true);
+    researchTokens->setSpecialValueText("Same as Wiki updates");
+    researchTokens->setToolTip("Tokens one web research run may use, separate from the budget of the project's tasks. "
+                               "A recurring task's own budget, if set, takes precedence.");
     auto brief=new QPlainTextEdit(researchBox);
     brief->setPlaceholderText("What to research and how to organize the notes, for example a list of topics and the sections each note must have.");
     brief->setMinimumHeight(110);
@@ -196,6 +204,7 @@ void ProjectPanel::showWikiSettings(){
     researchForm->addRow("Pages read per run",pagesRead);
     researchForm->addRow("Results per search",results);
     researchForm->addRow("Topic note characters",topicSize);
+    researchForm->addRow("Token budget per research",researchTokens);
     researchForm->addRow("Research assignment",brief);
     researchForm->addRow(startResearch);
     ui.mainLayout->insertWidget(ui.mainLayout->indexOf(buttons),researchBox);
@@ -213,6 +222,7 @@ void ProjectPanel::showWikiSettings(){
         pagesRead->setValue(values.pagesPerRun);
         results->setValue(values.resultsPerSearch);
         topicSize->setValue(values.topicChars);
+        researchTokens->setValue(values.researchTokenBudget);
         brief->setPlainText(values.researchBrief);
         showKeyState();
         target->setValue(values.summaryTarget);
@@ -247,6 +257,7 @@ void ProjectPanel::showWikiSettings(){
         settings.pagesPerRun=pagesRead->value();
         settings.resultsPerSearch=results->value();
         settings.topicChars=topicSize->value();
+        settings.researchTokenBudget=researchTokens->value();
         settings.researchBrief=brief->toPlainText().trimmed();
         settings.summaryTarget=target->value();
         settings.summaryLimit=limit->value();

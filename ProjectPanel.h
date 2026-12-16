@@ -360,6 +360,7 @@ private:
         int pagesPerRun=40;
         int resultsPerSearch=8;
         int topicChars=8000;
+        int researchTokenBudget=0;  // per web research run; 0: tokenBudget, and if that is 0 too the project budget
         QString researchBrief;
         static WikiSettings fromJson(const QJsonObject &values);
         QJsonObject toJson() const;

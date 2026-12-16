@@ -408,6 +408,12 @@ def check(expect, task, database, replay, final=True):
                          (task["id"],)).fetchall()
     con.close()
     types = [t for t, _ in events]
+    if "budget" in expect:  # token budget the Manager gave the task
+        con = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+        row = con.execute("SELECT budget FROM job_budgets WHERE task_id=?", (task["id"],)).fetchone()
+        con.close()
+        if not row or row[0] != expect["budget"]:
+            failures.append(f"token budget {row[0] if row else None}, expected {expect['budget']}")
     for wanted in expect.get("events", []):
         if wanted not in types:
             failures.append(f"missing event {wanted}")

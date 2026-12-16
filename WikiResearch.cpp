@@ -93,7 +93,9 @@ bool ProjectPanel::queueWikiResearch(const QString &brief,int tokenBudget,QStrin
     }
     data["wikiResearch"]=brief.trimmed();
     data["web"]=false;
-    if(!queueProjectJob(wikiRole,data,tokenBudget>0?tokenBudget:settings.tokenBudget,queued)){
+    // Budget: the recurring task's own, else the web research one of the Wiki, else the Wiki update one, else the project's.
+    const int budget=tokenBudget>0?tokenBudget:settings.researchTokenBudget>0?settings.researchTokenBudget:settings.tokenBudget;
+    if(!queueProjectJob(wikiRole,data,budget,queued)){
         error="Could not queue AgentWiki.";return false;
     }
     return true;

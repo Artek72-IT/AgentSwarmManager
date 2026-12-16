@@ -1,11 +1,13 @@
 {
-  "title": "AgentWiki web research from a recurring task: the Manager searches (Tavily form) and downloads pages from a test server, refuses a local address, saves the page text in Wiki/Web, refuses evidence that is not in the page and publishes a topic note with verified evidence in Wiki/Argomenti, listed in the Wiki index",
+  "title": "AgentWiki web research from a recurring task: the Manager searches (Tavily form) and downloads pages from a test server, refuses a local address, saves the page text in Wiki/Web, refuses evidence that is not in the page and publishes a topic note with verified evidence in Wiki/Argomenti, listed in the Wiki index; the run gets the web research token budget of the Wiki settings, not the update one or the project's",
   "settings": {
     "wiki": {
       "webResearch": true,
       "searchService": "Tavily",
       "searchesPerRun": 5,
-      "pagesPerRun": 5
+      "pagesPerRun": 5,
+      "researchTokenBudget": 345000,
+      "tokenBudget": 123000
     }
   },
   "web": {
@@ -68,7 +70,8 @@
         ],
         "absent_files": [
           "Wiki/Web/127.0.0.1-x-*.md"
-        ]
+        ],
+        "budget": 345000
       }
     }
   ],
