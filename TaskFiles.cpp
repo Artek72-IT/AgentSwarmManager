@@ -217,6 +217,8 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
             (config.value("_legacyScriptLaunch").toBool(true) && allowed.contains("run_tool"));
     }
     if(actor=="AgentWiki" && (command=="recall" || command=="read_progress"))return true;
+    // estimate (DecisionModels.cpp) is opt-in: only for the Master, and only when TOOL_AGENTI.json lists it.
+    if(command=="estimate")return actor=="AgentMaster" && config.value(actor).toArray().contains(command);
     // FlowChartAgent only writes the flow: everything it needs is in its request.
     if(actor=="FlowChartAgent" || command=="submit_flow")
         return actor=="FlowChartAgent" && (command=="submit_flow" || command=="report_blocked");

@@ -69,6 +69,9 @@ class ReplayServer:
         # Manager searches at /search and downloads pages from this server; "{web}" in texts is its address.
         self.web = web or {}
         self.searches = []
+        # The local decision model (estimate): "decision": {"choice", "probabilities"} answers POST /v1/systemone.
+        self.decision = None
+        self.decisions = []
         self.position = 0
         self.failures = []
         self.requests = []
@@ -99,6 +102,12 @@ class ReplayServer:
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length) or b"{}")
+                if self.path == "/v1/systemone":
+                    with server.lock:
+                        server.decisions.append(body)
+                    answer = {"model": "replay-decision", "answers": {"route": server.decision or {}}}
+                    self.reply(200, "application/json", json.dumps(answer).encode("utf-8"))
+                    return
                 if self.path == "/search":
                     with server.lock:
                         server.searches.append({"body": body, "authorization": self.headers.get("Authorization", "")})
@@ -428,6 +437,9 @@ def check(expect, task, database, replay, final=True):
                    for q in replay.searches):
             failures.append(f"no search for {rule['query']!r} with time_range {rule.get('time_range')!r}: "
                             f"{[q['body'] for q in replay.searches]}")
+    for rule in expect.get("decisions", []):  # requests to the decision model: texts the state must contain
+        if not any(rule in d.get("state", "") for d in replay.decisions):
+            failures.append(f"no decision request whose state contains {rule!r}")
     for rule in expect.get("files", []):  # files the task must leave in the project, with optional text
         path = project / rule["path"]
         if not path.is_file():
@@ -493,11 +505,14 @@ def run_case(path, exe, keep, record=None):
                 "ASM_TEST_DEEPSEEK_URL": "", "ASM_TEST_CLAUDE_URL": ""})
     env.pop("OPENAI_API_KEY", None)
     replay = ReplayServer(case["responses"], case.get("web"))
+    replay.decision = case.get("decision")
     replay.start()
     for variable in ("TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY"):
         env.pop(variable, None)
     if "web" in case:
         env["ASM_TEST_SEARCH_URL"] = f"http://127.0.0.1:{replay.port}"
+    if "decision" in case:
+        env["ASM_TEST_DECISION_PORT"] = str(replay.port)
     env["ASM_TEST_DEEPSEEK_URL"] = f"http://127.0.0.1:{replay.port}"
     env["ASM_TEST_CLAUDE_URL"] = f"http://127.0.0.1:{replay.port}"
     env.update(case.get("env", {}))  # variables of the Manager's own environment, e.g. a private tool's test secret
@@ -507,6 +522,12 @@ def run_case(path, exe, keep, record=None):
         manager.start()          # first start creates the project database
         manager.stop()
         configure(project / "AgentSwarmManager.sqlite", case.get("settings", {}))
+        # Commands added to agents in TOOL_AGENTI.json, e.g. {"AgentMaster": ["estimate"]}.
+        for agent, commands in case.get("settings", {}).get("agent_tools_add", {}).items():
+            tools_path = project / "TOOL_AGENTI.json"
+            tools = json.loads(tools_path.read_text(encoding="utf-8"))
+            tools[agent] = tools.get(agent, []) + [c for c in commands if c not in tools.get(agent, [])]
+            tools_path.write_text(json.dumps(tools, indent=2), encoding="utf-8", newline="\n")
         for file_name, text in case.get("task_files", {}).items():  # files left by an earlier task
             (project / "TaskFiles").mkdir(exist_ok=True)
             (project / "TaskFiles" / file_name).write_text(text, encoding="utf-8", newline="\n")

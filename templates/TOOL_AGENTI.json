@@ -4,6 +4,7 @@
     "check_package",
     "compile_cpp",
     "delegate_task",
+    "estimate",
     "finish_task",
     "install_package",
     "invia_script",

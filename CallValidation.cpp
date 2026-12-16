@@ -77,7 +77,7 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
     const QString name=context.commands.value(alias);
     static const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool",
         "submit_flow","node_done",
-        "web_search","fetch_url","read_web_page","publish_topic","finish_research"};
+        "web_search","fetch_url","read_web_page","publish_topic","finish_research","estimate"};
     if(localActions.contains(name)){
         auto properties=QJsonObject{};
         for(const auto &descriptor:context.tools){
@@ -114,6 +114,14 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
         if(name=="run_tool" && !args.contains("files"))properties.remove("files");
         if(name=="web_search" && !args.contains("recency_days"))args["recency_days"]="";
         if(name=="read_web_page" && !args.contains("page"))args["page"]="1";
+        if(name=="estimate"){
+            if(!args.contains("question"))args["question"]="";
+            if(!args.contains("horizon_days"))args["horizon_days"]="";
+            if(args.value("options").isString()){
+                const auto parsed=QJsonDocument::fromJson(args.value("options").toString().toUtf8());
+                if(parsed.isObject())args["options"]=parsed.object();
+            }
+        }
         // Evidence sent as JSON text is accepted as the list it encodes.
         if(name=="publish_topic" && args.value("evidence").isString()){
             const auto parsed=QJsonDocument::fromJson(args.value("evidence").toString().toUtf8());
@@ -128,6 +136,7 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
         const auto fieldType=[&name](const QString &key,const QJsonValue &value){
             if(name=="run_tool" && key=="files")return value.isObject();
             if(name=="submit_flow" && key=="flow")return value.isObject();
+            if(name=="estimate" && key=="options")return value.isObject();
             if(name=="publish_topic" && key=="evidence"){
                 if(!value.isArray())return false;
                 for(const auto &item:value.toArray())

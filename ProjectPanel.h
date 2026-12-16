@@ -381,6 +381,7 @@ private:
     bool queueWikiResearch(const QString &brief,int tokenBudget,QString &error,QString *queued=nullptr);
     void startWikiResearch();
     void wikiResearchTool(const QString &action,const QString &run,const QJsonObject &args,const QString &payload);
+    void estimateTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload);
     void researchFetch(QUrl url,int redirects,const QString &run,const QString &context,const QString &requested);
     QString searchKey(const QString &service);
     QStringList researchNotePaths() const;

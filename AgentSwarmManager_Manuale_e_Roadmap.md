@@ -291,6 +291,14 @@ Per una ricerca singola del Master o una consultazione anticipata, il Manager pu
 
 L'evento di timeline `decision.wiki` registra numero di candidati, scelta, percorso, inclusione della nota, modello, durata ed eventuale errore. Una lettura diretta ha durata decisionale zero.
 
+### Stime del Master con `estimate`
+
+L'operazione `estimate` permette al Master di chiedere a `d1-3B` la probabilità di ciascun esito di uno scenario. Il Master passa `subject` (per esempio un simbolo, fino a 40 caratteri), `scenario` (i fatti da giudicare, da 20 a 4000 caratteri), `options` (da 2 a 6 esiti, ognuno con un id minuscolo e una descrizione di una riga), e facoltativamente `question` e `horizon_days` (da 1 a 365). Il Manager invia la richiesta al server locale configurato in **Decision Models**, con lo stesso timeout.
+
+L'operazione è in sola osservazione. Il Manager aggiunge una riga a `TaskFiles/stime_modello.csv` con ora, id della stima (`E…`), task, soggetto, orizzonte, domanda, esiti, scelta, probabilità, modello, durata, eventuale errore e i primi 1500 caratteri dello scenario. Al Master risponde solo che la stima è registrata, senza la scelta né le probabilità. Così le stime si possono confrontare con gli esiti reali prima che qualcuno le usi. L'evento di timeline `decision.estimate` riporta gli stessi dati. Se il server non risponde, il Master riceve un avviso e prosegue, e la riga registra l'errore.
+
+`estimate` è disattivata per impostazione predefinita: si abilita aggiungendola alla lista di `AgentMaster` in `TOOL_AGENTI.json`. Gli altri agenti non la ricevono. La qualità delle stime non è nota a priori: va misurata su esiti verificati, con almeno qualche decina di casi.
+
 ## 6. Roadmap
 
 ### P0 — Dare al Manager un punto decisionale centrale

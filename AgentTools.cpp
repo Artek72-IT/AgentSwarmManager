@@ -179,6 +179,17 @@ bool ProjectPanel::turnTools(TurnPlan &t){
         if(!snapshot["wheels"].toString().isEmpty())
             tools.append(functionTool("install_package","Install an approved version from the local wheel catalog using pip",{{"package",stringType},{"version",stringType}}));
     }
+    if(actor=="AgentMaster")
+        tools.append(functionTool("estimate",
+            "Ask the local decision model for the probability of each outcome of a scenario. The Manager records the answer "
+            "for later evaluation and does not show it to you.",
+            {{"subject",QJsonObject{{"type","string"},{"description","What the estimate is about, such as a stock symbol."},{"maxLength",40}}},
+             {"scenario",QJsonObject{{"type","string"},{"description","The facts to judge: news, figures, notes. 20 to 4000 characters."},{"maxLength",4000}}},
+             {"options",QJsonObject{{"type","object"},{"description","2 to 6 outcomes: lowercase id to a one-line description, "
+                 "for example {\"rise\": \"Rises more than 2% vs SPY\", \"flat\": \"Within 2% of SPY\", \"fall\": \"Falls more than 2% vs SPY\"}."},
+                 {"additionalProperties",QJsonObject{{"type","string"}}}}},
+             {"question",QJsonObject{{"type","string"},{"description","Optional: the question, up to 300 characters."}}},
+             {"horizon_days",QJsonObject{{"type","string"},{"description","Optional: trading days the outcome refers to, 1 to 365."}}}}));
     const bool masterWithoutCoder=actor=="AgentMaster" && !snapshot.value("coderEnabled").toBool(true);
     if(actor=="AgentMaster")
         tools.append(functionTool("invia_script",

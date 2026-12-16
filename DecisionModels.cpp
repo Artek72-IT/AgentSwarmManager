@@ -1,6 +1,7 @@
 #include "ProjectPanel.h"
 #include "DecisionSources.h"
 #include "WikiSelection.h"
+#include "TestHooks.h"
 #include "ui_DecisionModels.h"
 
 namespace {
@@ -556,4 +557,88 @@ bool ProjectPanel::routeMasterDecision(const QString &stage,const QString &conti
         applyDecision(direct);
     }else pendingReply=requestDecision(loopback,port,timeoutMs,state,criteria,this,applyDecision,instructions);
     return true;
+}
+
+namespace {
+QString csvField(QString value){
+    value.replace('\r',' ').replace('\n',' ');
+    return "\""+value.replace("\"","\"\"")+"\"";
+}
+}
+
+// estimate: AgentMaster asks the local decision model for the probabilities of a closed set of outcomes. The Manager records
+// the answer in TaskFiles/stime_modello.csv and does not show it to the Master: the estimates are measured against what
+// happened before anyone relies on them.
+void ProjectPanel::estimateTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload){
+    const QString context=payload.section("\n[Manager result]",0,0);
+    const auto respond=[this,actor,run,context](const QString &result,bool ok){
+        const QString response="[Manager result] estimate"+(ok?QString():QString(" failed"))+"\n"+result;
+        saveActionResult(actor,run,response);
+        managerChatEvent(actor,true,ok?"ok":"error");
+        dispatch(actor,context+"\n"+response);
+    };
+    static const QRegularExpression subjectPattern(R"(\A[A-Za-z0-9][A-Za-z0-9 ._/-]{0,39}\z)");
+    static const QRegularExpression optionPattern(R"(\A[a-z][a-z0-9_]{0,31}\z)");
+    const QString subject=args["subject"].toString().trimmed();
+    const QString scenario=args["scenario"].toString().trimmed();
+    QString question=args["question"].toString().simplified();
+    const QString horizonText=args["horizon_days"].toString().trimmed();
+    const auto options=args["options"].toObject();
+    if(!subjectPattern.match(subject).hasMatch()){
+        respond("subject must be a short name such as a symbol (letters, digits, spaces, . _ / -, up to 40 characters).",false);return;
+    }
+    if(scenario.size()<20 || scenario.size()>4000){respond("scenario must be 20 to 4000 characters.",false);return;}
+    if(question.size()>300){respond("question must be at most 300 characters.",false);return;}
+    if(question.isEmpty())question="Which outcome is most likely?";
+    bool horizonOk=true;
+    const int horizon=horizonText.isEmpty()?0:horizonText.toInt(&horizonOk);
+    if(!horizonOk || horizon<0 || horizon>365){respond("horizon_days must be empty or a whole number from 1 to 365.",false);return;}
+    if(options.size()<2 || options.size()>6){respond("options must contain 2 to 6 outcomes.",false);return;}
+    for(auto option=options.begin();option!=options.end();++option){
+        const QString description=option.value().toString().simplified();
+        if(!optionPattern.match(option.key()).hasMatch() || description.isEmpty() || description.size()>200){
+            respond("Each option needs a lowercase id (letters, digits, _; up to 32) and a description of 1 to 200 characters.",false);
+            return;
+        }
+    }
+    const int number=snapshot.value("estimates").toInt()+1;
+    snapshot["estimates"]=number;
+    const QString id=QString("E%1-%2").arg(QDateTime::currentDateTimeUtc().toString("yyyyMMddHHmmss")).arg(number);
+    auto config=snapshot.value("decisionConfiguration").toObject();
+    if(config.isEmpty())config=decisionConfiguration();
+    const QString state="Subject: "+subject+(horizon?QString("\nHorizon: %1 trading days").arg(horizon):QString())+"\n\n"+scenario;
+    timeline("decision.estimate_started",actor,run,{{"estimate",id},{"subject",subject}});
+    const int testPort=testDecisionPort();
+    pendingReply=requestDecision(loopback,testPort?testPort:config.value("port").toInt(defaultPort),
+        config.value("timeout").toInt(defaultTimeout)*1000,state,options,this,
+        [this,respond,actor,run,id,subject,horizon,question,scenario,options](DecisionResult result){
+            if(cancelled){unlock();return;}
+            const QString path=taskDirectory()+"/stime_modello.csv";
+            QDir().mkpath(taskDirectory());
+            QFile file(path);
+            const bool fresh=!file.exists();
+            bool saved=file.open(QIODevice::Append|QIODevice::Text);
+            if(saved){
+                QStringList row{QDateTime::currentDateTimeUtc().toString(Qt::ISODate),id,taskId,subject,
+                    horizon?QString::number(horizon):QString(),question,
+                    QString::fromUtf8(QJsonDocument(options).toJson(QJsonDocument::Compact)),result.choice,
+                    QString::fromUtf8(QJsonDocument(result.probabilities).toJson(QJsonDocument::Compact)),
+                    result.model,QString::number(result.elapsedMs),result.error,scenario.left(1500)};
+                for(auto &field:row)field=csvField(field);
+                QByteArray line;
+                if(fresh)line="time_utc,estimate,task,subject,horizon_days,question,options,choice,probabilities,model,ms,error,scenario\n";
+                line+=row.join(',').toUtf8()+"\n";
+                saved=file.write(line)==line.size();
+                file.close();
+            }
+            timeline("decision.estimate",actor,run,{{"estimate",id},{"subject",subject},{"choice",result.choice},
+                {"probabilities",result.probabilities},{"model",result.model},{"duration_ms",result.elapsedMs},
+                {"error",result.error},{"saved",saved}});
+            if(!result.error.isEmpty()){
+                respond("The decision model is unavailable: "+result.error+" Continue without the estimate.",true);return;
+            }
+            respond(saved?QString("Estimate %1 for %2 recorded in stime_modello.csv. The answer is kept for later evaluation "
+                                  "against what happens and is not shown: continue with your own assessment.").arg(id,subject):
+                          QString("Estimate %1 for %2 could not be saved. Continue with your own assessment.").arg(id,subject),true);
+        });
 }

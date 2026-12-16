@@ -30,6 +30,14 @@ inline QUrl testSearchUrl(){
     return url;
 }
 
+// Same for the local decision model used by estimate: when ASM_TEST_DECISION_PORT names a port, the Manager asks
+// http://127.0.0.1:<port>/v1/systemone instead of the port in the user's Decision Models settings.
+inline int testDecisionPort(){
+    bool ok=false;
+    const int port=qEnvironmentVariable("ASM_TEST_DECISION_PORT").trimmed().toInt(&ok);
+    return ok && port>0 && port<65536?port:0;
+}
+
 // Regression-test hook for interrupted tasks. When ASM_TEST_CRASH_AT names one of the points below and the replay
 // server above is set, the Manager ends at once the first time it reaches that point, as on a power loss: no clean
 // shutdown, no state saved after that moment. The replay suite then starts the Manager again and resumes the task.

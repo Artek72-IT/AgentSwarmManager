@@ -1,0 +1,72 @@
+{
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 6,
+    "agent_tools_add": {
+      "AgentMaster": ["estimate"]
+    }
+  },
+  "decision": {
+    "choice": "rise",
+    "probabilities": {"rise": 0.62, "flat": 0.25, "fall": 0.13}
+  },
+  "markdown": "Stima la direzione di ACME nelle prossime 5 sedute dopo la notizia, poi rispondi FATTO.",
+  "timeout_s": 120,
+  "title": "estimate asks the local decision model, records the answer in TaskFiles/stime_modello.csv without showing it to the Master, and refuses an invalid option set",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "estimate",
+          "args": {
+            "subject": "ACME",
+            "scenario": "ACME raised its full-year guidance by 8% and announced a new supply contract with a large customer.",
+            "options": {"rise": "Rises more than 2% vs SPY", "flat": "Within 2% of SPY", "fall": "Falls more than 2% vs SPY"},
+            "question": "Where will ACME be relative to SPY?",
+            "horizon_days": "5"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["recorded in stime_modello.csv", "is not shown"],
+      "reject_prompt": ["0.62", "62.0%"],
+      "calls": [
+        {
+          "op": "estimate",
+          "args": {
+            "subject": "ACME",
+            "scenario": "ACME raised its full-year guidance by 8% and announced a new supply contract.",
+            "options": {"rise": "Rises"}
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": ["options must contain 2 to 6 outcomes"],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": ["decision.estimate"],
+    "event_details": [
+      {"type": "decision.estimate", "contains": "\"choice\":\"rise\""}
+    ],
+    "decisions": ["Subject: ACME\nHorizon: 5 trading days", "raised its full-year guidance"],
+    "files": [
+      {"path": "TaskFiles/stime_modello.csv", "contains": ["time_utc,estimate,task,subject", "\"ACME\"", "\"rise\"", "0.62", "replay-decision"]}
+    ]
+  }
+}

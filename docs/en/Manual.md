@@ -293,6 +293,14 @@ For a single Master search or an anticipated consultation, the Manager can open 
 
 The timeline event `decision.wiki` records the number of candidates, the choice, the path, the inclusion of the note, the model, the duration and any error. A direct read has zero decision time.
 
+### Master estimates with `estimate`
+
+The `estimate` operation lets the Master ask `d1-3B` for the probability of each outcome of a scenario. The Master passes `subject` (such as a symbol, up to 40 characters), `scenario` (the facts to judge, 20 to 4000 characters), `options` (2 to 6 outcomes, each with a lowercase id and a one-line description), and optionally `question` and `horizon_days` (1 to 365). The Manager sends the request to the local server configured in **Decision Models**, with the same timeout.
+
+The operation only observes. The Manager appends a row to `TaskFiles/stime_modello.csv` with the time, the estimate id (`E…`), task, subject, horizon, question, outcomes, choice, probabilities, model, duration, any error and the first 1500 characters of the scenario. The Master is only told that the estimate is recorded, without the choice or the probabilities. This way the estimates can be compared with real outcomes before anyone relies on them. The timeline event `decision.estimate` carries the same data. If the server does not answer, the Master receives a notice and continues, and the row records the error.
+
+`estimate` is off by default: enable it by adding it to the `AgentMaster` list in `TOOL_AGENTI.json`. Other agents never receive it. The quality of the estimates is not known in advance: measure it on verified outcomes, with at least a few dozen cases.
+
 ## 6. Roadmap
 
 ### P0 — Give the Manager a central decision point
