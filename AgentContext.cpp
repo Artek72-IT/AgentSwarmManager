@@ -1,3 +1,4 @@
+#include "AgentRoles.h"
 #include "AgentDispatchShared.h"
 
 // Phase 4 of an agent turn: the messages sent to the model, within the context budget.
@@ -163,7 +164,7 @@ bool ProjectPanel::turnContext(TurnPlan &t){
             }
         }
         if(!markdownPreview && ((actor=="AgentMaster" && !snapshot.contains("lastRespondingRun")) ||
-           (actor=="AgentWorker" && previousAgent!=actor))){
+           (AgentRoles::isWorker(actor) && previousAgent!=actor))){
             QString progress=projectProgressContext();
             const QString readAlias=commands.key("read_progress"),recordAlias=commands.key("record_progress");
             if(!readAlias.isEmpty())progress+="\n\nRead the history with "+readAlias+" (read_progress).";
@@ -171,9 +172,9 @@ bool ProjectPanel::turnContext(TurnPlan &t){
             if(!progress.isEmpty())
                 addContext(messages,tools,budget,progress,"\n[Project progress shortened.]",exchangeIndex);
         }
-        if((actor=="AgentMaster" || actor=="AgentWorker") &&
+        if((actor=="AgentMaster" || AgentRoles::isWorker(actor)) &&
            (markdownPreview || (actor=="AgentMaster" && !snapshot.contains("lastRespondingRun")) ||
-            (actor=="AgentWorker" && previousAgent!=actor))){
+            (AgentRoles::isWorker(actor) && previousAgent!=actor))){
             const QString guidance=wikiGuidance(commands);
             if(!guidance.isEmpty())
                 addWithinBudget(messages,tools,budget,{{"role","user"},{"content",guidance}},exchangeIndex);

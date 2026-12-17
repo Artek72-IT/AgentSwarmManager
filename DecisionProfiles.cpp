@@ -10,7 +10,7 @@ namespace{
 const QRegularExpression &idPattern(){static const QRegularExpression p(R"(\A[a-z][a-z0-9_]{0,39}\z)");return p;}
 const QRegularExpression &keyPattern(){static const QRegularExpression p(R"(\A[a-z][a-z0-9_]{0,31}\z)");return p;}
 const QRegularExpression &agentPattern(){
-    static const QRegularExpression p(R"(\A(?:AgentMaster|AgentInspector|AgentWorker|AgentWiki|AgentCoder(?:[1-9][0-9]*)?)\z)");
+    static const QRegularExpression p(R"(\A(?:AgentMaster|AgentInspector|AgentWorker(?:[2-9]|[1-9][0-9]+)?|AgentWiki|AgentCoder(?:[1-9][0-9]*)?)\z)");
     return p;
 }
 const QRegularExpression &placeholder(){static const QRegularExpression p(R"(\{\{\s*([^{}]+?)\s*\}\})");return p;}

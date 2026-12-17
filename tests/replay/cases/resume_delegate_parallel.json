@@ -1,0 +1,97 @@
+{
+  "title": "delegate_parallel across a stop of the Manager: it stops while a child publishes the Coder's tool and the other child waits for the Worker; on resume the parent waits again, both children resume (the publication completes without asking the model again, the Worker is asked again) and the Master receives both results",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3,
+    "slots": 2,
+    "coders": 1,
+    "workers": 1
+  },
+  "markdown": "[PAR-M] Crea quattro.py e fai riassumere l'incarico, in parallelo.",
+  "timeout_s": 240,
+  "crash": {
+    "at": "publish.tool_saved"
+  },
+  "responses": [
+    {
+      "task": "[PAR-M]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_parallel",
+          "args": {
+            "assignments": [
+              {
+                "agent": "AgentCoder",
+                "task": "[PAR-1] Create quattro.py: print QUATTRO=4."
+              },
+              {
+                "agent": "AgentWorker",
+                "task": "[PAR-2] Summarize the assignment in one line."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-1]",
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "quattro.py",
+            "source": "print('QUATTRO=4')\n",
+            "usage_md": "## Purpose\nPrints QUATTRO=4.\n\n**Input.** None.\n\n**Output.** Prints `QUATTRO=4`.\n\n**Example.** run_tool name=quattro.py prints `QUATTRO=4`."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-2]",
+      "actor": "AgentWorker",
+      "delay_s": 6,
+      "content": "[PAR-2] Riassunto prima dello stop."
+    },
+    {
+      "task": "[PAR-2]",
+      "actor": "AgentWorker",
+      "content": "[PAR-2] Riassunto dopo la ripresa."
+    },
+    {
+      "task": "[PAR-M]",
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Parallel assignments ended: 2 of 2 completed",
+        "Tool delivered: quattro.py",
+        "Riassunto dopo la ripresa"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Ripreso e completato."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "task.parallel_started",
+      "task.resumed",
+      "task.parallel_finished"
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/quattro.py",
+        "contains": [
+          "QUATTRO=4"
+        ]
+      }
+    ]
+  }
+}

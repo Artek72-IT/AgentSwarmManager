@@ -83,7 +83,7 @@ void ProjectPanel::unlock(bool success){
             owner->finishWorkflowProgress("wiki",reason.isEmpty()?summary:summary+" | "+reason);
         }
         timeline("task.finished",current,{},{{"ok",completed},{"cancelled",cancelled},{"duration_ms",taskClock.elapsed()},{"reason",reason}});
-        if(current!="AgentWiki" && !markdownPreview)
+        if(current!="AgentWiki" && !markdownPreview && !snapshot.contains("parentTask"))
             closeProjectProgress(completed,state,cancelled?QString("annullato dall'utente"):reason);
         owner->showTaskOutcome(taskId,state,reason);
         if(coordinator){
@@ -91,6 +91,7 @@ void ProjectPanel::unlock(bool success){
             coordinator->removeTaskFolders(taskId);
             if(snapshot.contains("apiAssignment"))coordinator->saveApiTaskResult(taskId);
             coordinator->active.remove(taskId);
+            if(snapshot.contains("parentTask"))coordinator->childTaskEnded(snapshot.value("parentTask").toString(),taskId,state,reason);
             coordinator->scheduleTokenStatus();
             coordinator->updateJobs();
             coordinator->loadHistory();

@@ -1,9 +1,10 @@
+#include "AgentRoles.h"
 #include "ProjectPanel.h"
 #include <windows.h>
 #include <wincrypt.h>
 
 static bool validAgent(const QString &id){
-    static const QRegularExpression pattern("\\A(?:AgentMaster|AgentInspector|AgentWorker|AgentWiki|CondenserAgent|FlowChartAgent|AgentCoder[1-9][0-9]*)\\z");
+    static const QRegularExpression pattern("\\A(?:AgentMaster|AgentInspector|AgentWorker(?:[2-9]|[1-9][0-9]+)?|AgentWiki|CondenserAgent|FlowChartAgent|AgentCoder[1-9][0-9]*)\\z");
     return pattern.match(id).hasMatch();
 }
 
@@ -92,7 +93,7 @@ bool ProjectPanel::protectedFile(QString id,QString path,QString &text,bool writ
 
 bool ProjectPanel::initializeAgent(const QString &id){
     if(!validAgent(id))return false;
-    const QString role=id.startsWith("AgentCoder") ? QString("AgentCoder") : id;
+    const QString role=AgentRoles::role(id);
     const QString templatePath=QDir(QCoreApplication::applicationDirPath()).filePath("tamplates/"+role+".default.md");
     QFile file(templatePath);
     if(!file.open(QIODevice::ReadOnly)){

@@ -339,11 +339,25 @@
                   <enum>QFormLayout::RowWrapPolicy::WrapLongRows</enum>
                  </property>
                  <item row="0" column="0" colspan="2">
-                  <widget class="QPushButton" name="add">
-                   <property name="text">
-                    <string>Add AgentCoder</string>
-                   </property>
-                  </widget>
+                  <layout class="QHBoxLayout" name="addAgents">
+                   <item>
+                    <widget class="QPushButton" name="add">
+                     <property name="text">
+                      <string>Add AgentCoder</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="addWorker">
+                     <property name="toolTip">
+                      <string>Another AgentWorker, with AgentWorker's instructions and permissions: with two or more Workers or Coders and at least two execution slots, the Master can delegate assignments that run at the same time.</string>
+                     </property>
+                     <property name="text">
+                      <string>Add AgentWorker</string>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
                  </item>
                  <item row="1" column="0" colspan="2">
                   <layout class="QHBoxLayout" name="guideButtons">

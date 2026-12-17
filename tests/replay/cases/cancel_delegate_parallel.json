@@ -1,0 +1,59 @@
+{
+  "title": "Cancelling a task that waits for its parallel assignments cancels them too: both children are stopped while their delegates work, the parent ends cancelled and the Master is not asked again",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3,
+    "slots": 2,
+    "coders": 1,
+    "workers": 1
+  },
+  "markdown": "[PAR-M] Crea cinque.py e fai riassumere l'incarico, in parallelo.",
+  "timeout_s": 120,
+  "cancel_after_s": 4,
+  "responses": [
+    {
+      "task": "[PAR-M]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_parallel",
+          "args": {
+            "assignments": [
+              {
+                "agent": "AgentCoder",
+                "task": "[PAR-1] Create cinque.py: print CINQUE=5."
+              },
+              {
+                "agent": "AgentWorker",
+                "task": "[PAR-2] Summarize the assignment in one line."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-1]",
+      "actor": "AgentCoder",
+      "delay_s": 8,
+      "content": "[PAR-1] too late"
+    },
+    {
+      "task": "[PAR-2]",
+      "actor": "AgentWorker",
+      "delay_s": 8,
+      "content": "[PAR-2] too late"
+    }
+  ],
+  "expect": {
+    "state": "canceled",
+    "events": [
+      "task.parallel_started"
+    ],
+    "child_states": [
+      "annullato",
+      "annullato"
+    ]
+  }
+}

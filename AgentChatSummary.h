@@ -21,7 +21,7 @@ inline QString agentCommandSummary(const QString &operation){
         {"tool_guide","Consulta la guida di un tool."},{"run_tool","Chiede di eseguire un tool approvato."},
         {"run_python","Chiede di eseguire un tool Python."},{"run_cpp","Chiede di eseguire un tool C++."},
         {"check_package","Verifica un pacchetto Python."},{"install_package","Chiede di installare un pacchetto Python."},
-        {"delegate_task","Delega un incarico a un altro agente."},{"submit_python","Invia codice Python in revisione."},
+        {"delegate_task","Delega un incarico a un altro agente."},{"delegate_parallel","Delega più incarichi che girano insieme."},{"submit_python","Invia codice Python in revisione."},
         {"invia_script","Invia il sorgente per l'esecuzione di uno script Python o di un programma C++."},
         {"submit_script","Invia uno script in revisione."},{"submit_cpp_file","Invia un file C++ in revisione."},
         {"compile_cpp","Chiede la revisione e compilazione di codice C++."},

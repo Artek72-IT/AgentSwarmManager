@@ -545,11 +545,12 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                 }
                 if(actor=="AgentMaster" && action!="report_blocked" &&
                    (!snapshot["masterAttempts"].toInt() || (action!="finish_task" &&
-                       (snapshot["restartGoal"].toBool() || (action=="delegate_task" && snapshot["attemptDelegated"].toBool()))))){
+                       (snapshot["restartGoal"].toBool() || ((action=="delegate_task" || action=="delegate_parallel") &&
+                        snapshot["attemptDelegated"].toBool()))))){
                     int attempt=snapshot["masterAttempts"].toInt()+1;
                     if(attempt>snapshot["masterLimit"].toInt(3)){
                         const QString trigger=snapshot["restartGoal"].toBool()?"a previous step failed":
-                            action=="delegate_task"?"a new delegation":"a new attempt";
+                            action=="delegate_task" || action=="delegate_parallel"?"a new delegation":"a new attempt";
                         blockTask(actor,id,QString("Master attempts exhausted (Maximum Master attempts = %1; attempt %2 started by %3) | ")
                             .arg(snapshot["masterLimit"].toInt(3)).arg(attempt).arg(trigger)+action+" | "+payload.left(2000));return;
                     }
@@ -707,6 +708,9 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                 }
                 if(action=="report_blocked"){
                     assignmentFailed(actor,id,args.value("reason").toString());return;
+                }
+                if(action=="delegate_parallel"){
+                    startParallelDelegation(actor,id,args,payload,eligibleCoders);return;
                 }
                 if(action=="delegate_task"){
                     const QString target=args.value("agent").toString();

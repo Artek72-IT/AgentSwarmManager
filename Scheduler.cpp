@@ -28,6 +28,7 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
     }
     data=QJsonObject{{"profiles",profiles},{"phase","start"},{"port",port->value()},{"localOnly",localOnly->isChecked()},
         {"web",web->isChecked()},{"resource",resource->text()},{"agentWeb",agentWeb->isChecked()},{"domain",allowedSite->text()}};
+    data["slots"]=slotLimit->value();   // delegate_parallel needs at least two
     data["wheels"]=wheelDirectory;
     data["documentExtensions"]=documentExtensions;
     data["agentToolOptions"]=agentToolOptions;
@@ -263,7 +264,7 @@ void ProjectPanel::continueManagerRequestFor(const QString &id){
 // Claim queued tasks in order up to the slot limit. Each worker shares the project database and owns its task state.
 void ProjectPanel::pump(){
     if(documentImport)return;
-    while(db.isOpen() && active.size()<slotLimit->value()){
+    while(db.isOpen() && runningTasks()<slotLimit->value()){
         QSqlQuery row(db);
         if(!sql("SELECT id,actor FROM jobs WHERE state='in coda' ORDER BY rowid LIMIT 1",{},&row) || !row.next())break;
         QString id=row.value(0).toString(), role=row.value(1).toString(), text;
@@ -332,6 +333,15 @@ void ProjectPanel::pump(){
         active.insert(id,worker);
         scheduleTokenStatus();
         updateJobs();
+        if(phase=="start" && worker->snapshot.contains("parentTask")){
+            // A parallel assignment of another task (ParallelTasks.cpp): it starts with its delegate.
+            worker->taskClock.start();
+            worker->timeline("task.started",role,{},{{"parent",worker->snapshot.value("parentTask")}});
+            worker->delegated=true;
+            worker->assignment=s.value("assignment").toString();
+            worker->dispatch(role,worker->assignment);
+            continue;
+        }
         if(phase=="start"){
             if(role=="AgentWiki"){
                 worker->taskClock.start();
@@ -377,7 +387,8 @@ void ProjectPanel::pump(){
         QString actor=s.value("actor").toString(), payload=s.value("payload").toString();
         if(phase=="api" || phase=="web")
             payload.replace("\n[Esito Manager]","\n[Manager result]");
-        if(phase=="api")worker->dispatch(actor,payload);
+        if(phase=="children"){worker->waitingChildren=true;worker->collectParallelResults();}
+        else if(phase=="api")worker->dispatch(actor,payload);
         else if(phase=="call"){
             QStringList prefetch;
             for(const auto &operation:s.value("callPrefetch").toArray())prefetch.append(operation.toString());
@@ -405,7 +416,16 @@ void ProjectPanel::cancelJobById(const QString &id){
     if(auto worker=active.value(id)){
         worker->cancelled=true;
         worker->timeline("task.cancel_requested",worker->current);
-        if(worker->pausedRequest){
+        if(worker->waitingChildren){
+            // Waiting for parallel assignments: they are cancelled with it.
+            QSqlQuery children(db);
+            QStringList ids;
+            if(sql("SELECT child FROM parallel_children WHERE parent=? AND state='pending'",{id},&children))
+                while(children.next())ids.append(children.value(0).toString());
+            children.finish();
+            for(const auto &child:ids)cancelJobById(child);
+            worker->unlock();
+        }else if(worker->pausedRequest){
             worker->pausedRequest={};
             worker->unlock();
         }else if(worker->pendingProcess && worker->pendingProcess->state()!=QProcess::NotRunning) worker->pendingProcess->kill();

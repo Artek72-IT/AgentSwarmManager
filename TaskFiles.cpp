@@ -1,4 +1,5 @@
 // Task files: reading and writing TaskFiles, enabled document formats, agent tool options, tool file manifests.
+#include "AgentRoles.h"
 #include "TaskToolsShared.h"
 #include "ProjectPanel.h"
 #include "ReadTools.h"
@@ -177,7 +178,7 @@ bool ProjectPanel::loadAgentToolOptions(QJsonObject &options,QString &error){
     const bool legacyWiki=!reference.contains("read_wiki") && !reference.contains("search_wiki");
     const bool legacyScript=!reference.contains("invia_script");
     config.remove("ToolAgent");   // role replaced by FlowChartAgent, whose only commands are fixed (submit_flow, report_blocked)
-    static const QRegularExpression agents(R"(\A(?:AgentMaster|AgentInspector|AgentWorker|AgentWiki|CondenserAgent|FlowChartAgent|AgentCoder(?:[1-9][0-9]*)?)\z)");
+    static const QRegularExpression agents(R"(\A(?:AgentMaster|AgentInspector|AgentWorker(?:[2-9]|[1-9][0-9]+)?|AgentWiki|CondenserAgent|FlowChartAgent|AgentCoder(?:[1-9][0-9]*)?)\z)");
     static const QRegularExpression commands(R"(\A[a-z][a-z0-9_]*\z)");
     for(auto it=config.begin();it!=config.end();++it){
         if(!agents.match(it.key()).hasMatch() || !it.value().isArray()){
@@ -217,6 +218,8 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
             (config.value("_legacyScriptLaunch").toBool(true) && allowed.contains("run_tool"));
     }
     if(actor=="AgentWiki" && (command=="recall" || command=="read_progress"))return true;
+    // delegate_parallel follows delegate_task: whoever may delegate may delegate in parallel.
+    if(command=="delegate_parallel")return actor=="AgentMaster" && agentToolAllowed(actor,"delegate_task");
     // estimate (DecisionModels.cpp) is opt-in: only for the Master, and only when TOOL_AGENTI.json lists it.
     if(command=="estimate")return actor=="AgentMaster" && config.value(actor).toArray().contains(command);
     // decide (DecisionModels.cpp) is opt-in too: TOOL_AGENTI.json lists it and DECISIONI.json has a profile for the agent.
@@ -245,20 +248,20 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
         return wiki.isUndefined() || wiki.toArray().contains(command);
     }
     if(command=="read_wiki" || command=="search_wiki"){
-        if(actor!="AgentMaster" && actor!="AgentWorker")return false;
-        const auto permissions=config.value(actor);
+        if(actor!="AgentMaster" && !AgentRoles::isWorker(actor))return false;
+        const auto permissions=config.value(config.contains(actor)?actor:AgentRoles::role(actor));
         if(!permissions.isArray())return true;
         const auto allowed=permissions.toArray();
         if(allowed.contains("read_wiki") || allowed.contains("search_wiki"))return allowed.contains(command);
         return config.value("_legacyWikiConsult").toBool(true) && allowed.contains("read_file");
     }
     if(command=="record_progress" || command=="read_progress"){
-        if(actor!="AgentMaster" && actor!="AgentWorker")return false;
+        if(actor!="AgentMaster" && !AgentRoles::isWorker(actor))return false;
         if(!config.value("_progressConfigured").toBool())return true;
     }
     auto allowed=config.value(actor);
-    if(allowed.isUndefined() && actor.startsWith("AgentCoder"))
-        allowed=config.value("AgentCoder");
+    if(allowed.isUndefined() && AgentRoles::role(actor)!=actor)
+        allowed=config.value(AgentRoles::role(actor));
     if(allowed.isArray())return allowed.toArray().contains(command);
     return actor!="AgentMaster" || (command!="list_tools" && command!="tool_guide");
 }

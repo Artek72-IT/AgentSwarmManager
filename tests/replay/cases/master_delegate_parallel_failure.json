@@ -1,0 +1,72 @@
+{
+  "title": "delegate_parallel with a part that fails: the Coder answers without submitting, its child task ends failed, the Worker's part completes; the Master receives both, one completed and one not, with the reason, and the parent task goes on",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3,
+    "slots": 2,
+    "coders": 1,
+    "workers": 1
+  },
+  "markdown": "[PAR-M] Crea tre.py e fai riassumere l'incarico, in parallelo.",
+  "timeout_s": 240,
+  "responses": [
+    {
+      "task": "[PAR-M]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_parallel",
+          "args": {
+            "assignments": [
+              {
+                "agent": "AgentCoder",
+                "task": "[PAR-1] Create tre.py: print TRE=3."
+              },
+              {
+                "agent": "AgentWorker",
+                "task": "[PAR-2] Summarize the assignment in one line."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-1]",
+      "actor": "AgentCoder",
+      "content": "[PAR-1] I would write tre.py like this."
+    },
+    {
+      "task": "[PAR-2]",
+      "actor": "AgentWorker",
+      "content": "[PAR-2] Riassunto pronto."
+    },
+    {
+      "task": "[PAR-M]",
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Parallel assignments ended: 1 of 2 completed",
+        "AgentCoder1 (not completed)",
+        "Submission or verdict missing",
+        "AgentWorker (completed)",
+        "Riassunto pronto"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Una parte non completata."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "task.parallel_started",
+      "task.parallel_finished"
+    ]
+  }
+}

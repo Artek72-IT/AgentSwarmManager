@@ -1,4 +1,5 @@
 // Project documents and the project progress file (AVANZAMENTO.md).
+#include "AgentRoles.h"
 #include "TaskToolsShared.h"
 #include "ProjectPanel.h"
 #include "ReadTools.h"
@@ -227,7 +228,7 @@ bool ProjectPanel::recordProjectProgress(const QString &actor,const QString &kin
     const QMap<QString,QString> kinds{{"verified","Risultato verificato"},{"hypothesis","Ipotesi"},
                                      {"decision","Decisione"},{"execution","Esecuzione Manager"},{"outcome","Esito del task"}};
     if(!kinds.contains(kind) || ((kind=="execution" || kind=="outcome") && actor!="Manager") ||
-       (actor!="Manager" && actor!="AgentMaster" && actor!="AgentWorker")){
+       (actor!="Manager" && actor!="AgentMaster" && !AgentRoles::isWorker(actor))){
         error="Unsupported progress category or author.";return false;
     }
     if(body.isEmpty() || body.size()>1200 || source.size()>400 || summary.size()>700 ||

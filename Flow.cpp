@@ -2,6 +2,7 @@
 // The Manager validates it with FlowSpec, sends the errors back for a corrected flow and saves the accepted flow in
 // Flusso/flusso.json, then runs it one node at a time (section 8): the Master works on the current node and closes it
 // with node_done, the Manager checks the end clauses and opens the next node. Review and approval clauses come later.
+#include "AgentRoles.h"
 #include "ProjectPanel.h"
 #include "FlowSpec.h"
 #include "ToolIndex.h"
@@ -76,7 +77,7 @@ QSet<QString> enabledExecutors(const QJsonObject &snapshot){
     static const QRegularExpression coder(R"(\AAgentCoder[1-9][0-9]*\z)");
     if(snapshot.value("coderEnabled").toBool(true))
         for(const auto &id:profiles.keys())if(coder.match(id).hasMatch()){roles.insert("AgentCoder");break;}
-    if(profiles.contains("AgentWorker"))roles.insert("AgentWorker");
+    for(const auto &id:profiles.keys())if(AgentRoles::isWorker(id)){roles.insert("AgentWorker");break;}
     if(snapshot.value("inspectorEnabled").toBool(true))roles.insert("AgentInspector");
     return roles;
 }

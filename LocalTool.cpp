@@ -1,4 +1,5 @@
 // Operations the Manager executes for the agents (localTool) and the Python syntax check.
+#include "AgentRoles.h"
 #include "TaskToolsShared.h"
 #include "ProjectPanel.h"
 #include "ReadTools.h"
@@ -172,7 +173,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         }
         QString continuation=context+"\n[Manager result] "+((action=="run_python" || action=="run_cpp")?QString("run_tool"):action);
         if(!name.isEmpty())continuation+=" "+name;
-        if(action=="read_file" && actor=="AgentWorker"){
+        if(action=="read_file" && AgentRoles::isWorker(actor)){
             result=Reads::fencedFileContents(result);
         }
         continuation+="\n"+result+readNotice;

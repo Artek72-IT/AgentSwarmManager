@@ -29,7 +29,7 @@ Most agent frameworks give the model a shell and hope for the best. That is fine
 | **AgentMaster** | Interprets the assignment, plans, delegates, evaluates the evidence and closes the task. |
 | **AgentCoder** | Writes tools in Python or C++17, with a usage guide for each tool. With several Coders (AgentCoder1, AgentCoder2…), tasks running in parallel get different Coders. |
 | **AgentInspector** | Reviews every source before it is compiled or run, and returns a score and a verdict. |
-| **AgentWorker** | Carries out bounded sub-tasks, such as analysis, comparison or extraction. Tasks running in parallel can use it at the same time. |
+| **AgentWorker** | Carries out bounded sub-tasks, such as analysis, comparison or extraction. Several Workers (AgentWorker2, AgentWorker3…) can be added. |
 | **AgentWiki** | Reads project sources, or researches the web on an assignment, and writes verified wiki notes. |
 | **CondenserAgent** | Summarizes older history so long tasks fit in the model's context. |
 | **FlowChartAgent** | In flow mode, turns a long assignment (a book, a video, a large project) into the project flow: work nodes in order, each with an end clause the Manager checks. |
@@ -86,7 +86,8 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
 
 - **Progress journal.** `ProjectDocuments/AVANZAMENTO.md` holds the project state and its history. The Manager adds the outcome of every task. If a task fails or is cancelled, the Manager restores the previous state and marks that task's notes as unconfirmed.
 - **Checkpoints and resume.** A task can resume from its last checkpoint: a model request, a web page, an approved compilation.
-- **Several tasks in parallel,** with a limit on execution slots. Each task delegates on its own, so several Coders and AgentWorker work at the same time (the replay case `parallel_workers_coders` checks four tasks at once). An optional pause stops the task before each Manager action and waits for your approval.
+- **Several tasks in parallel,** with a limit on execution slots. Each task delegates on its own, so several Coders and AgentWorker work at the same time (the replay case `parallel_workers_coders` checks four tasks at once).
+- **Parallel delegations within a task.** With several Coders or Workers and at least two slots, the Master can hand out up to eight independent assignments in one call (`delegate_parallel`). Each runs as a child task with its own Coder or Worker and a share of the budget; the Master receives all the results together. Cancelling or resuming the task does the same to its children. An optional pause stops the task before each Manager action and waits for your approval.
 - **Memory management.** Older steps are condensed, and agents can `recall` any earlier step by its number.
 
 ## Safety by design

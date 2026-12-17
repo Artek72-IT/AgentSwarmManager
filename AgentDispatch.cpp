@@ -87,6 +87,8 @@ QString ProjectPanel::selectCoder(const QStringList &eligibleCoders) const{
 // Build and send one role's turn. The current role, project permissions and tool schemas define the allowed operations.
 void ProjectPanel::dispatch(QString actor, QString payload){
     if(cancelled){callSequences.clear();unlock();return;}
+    // A parallel assignment ends where a delegation would return to the Master (ParallelTasks.cpp).
+    if(actor=="AgentMaster" && snapshot.contains("parentTask") && !markdownPreview){finishChildTask(payload);return;}
     if(continueCallSequence(actor,payload))return;
     if(actor=="AgentMaster" && !markdownPreview &&
        !snapshot["decisionStartupChecked"].toBool() && (snapshot["phase"]=="start" || snapshot["phase"]=="web")){

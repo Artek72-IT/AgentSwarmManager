@@ -215,6 +215,18 @@ private:
     QHash<QString,QString> initialPromptCache;
     int promptCapabilities=-1;
     QString selectCoder(const QStringList &eligibleCoders) const;
+    // delegate_parallel (ParallelTasks.cpp): child tasks that run at the same time, collected for the Master.
+    QStringList parallelWorkers() const;
+    bool parallelAvailable(bool local,const QStringList &eligibleCoders) const;
+    int runningTasks() const;
+    void startParallelDelegation(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload,
+                                 const QStringList &eligibleCoders);
+    QString queueChildTask(const QString &parent,int position,const QString &agent,const QString &task,
+                           const QJsonObject &data,qint64 budgetShare);
+    void finishChildTask(const QString &payload);
+    void childTaskEnded(const QString &parent,const QString &child,const QString &state,const QString &reason);
+    void collectParallelResults();
+    bool waitingChildren=false;
     void publishChat(const QString &actor,const QString &run,const QString &text);
     void showTaskOutcome(const QString &id,const QString &state,const QString &reason={});
     QHash<QString,QString> localModelIds;

@@ -452,6 +452,11 @@ def check(expect, task, database, replay, final=True):
     if final and replay.position < len(replay.steps):
         failures.append(f"only {replay.position} of {len(replay.steps)} scripted responses were requested")
     con = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    if "child_states" in expect:  # the states of the task's parallel assignments (delegate_parallel), in order
+        states = [row[0] for row in con.execute("SELECT j.state FROM parallel_children c JOIN jobs j ON j.id=c.child "
+                                                "WHERE c.parent=? ORDER BY c.position", (task["id"],))]
+        if states != expect["child_states"]:
+            failures.append(f"parallel assignments are {states}, expected {expect['child_states']}")
     events = con.execute("SELECT type, details_json FROM task_events WHERE task_id=? ORDER BY seq",
                          (task["id"],)).fetchall()
     con.close()
@@ -575,6 +580,12 @@ def run_parallel(case, manager, replay, project, name):
         found, _ = check(item.get("expect", {}), states.get(task_id, {"id": task_id}) | {"id": task_id},
                          project / "AgentSwarmManager.sqlite", replay, number == len(ids))
         failures += [f"task {number}: {failure}" for failure in found]
+    return failures + concurrency_failures(case, replay)
+
+
+def concurrency_failures(case, replay):
+    """"expect_concurrent": [[actor, ...]]: groups of agents whose requests were all in flight at one moment."""
+    failures = []
     for group in case.get("expect_concurrent", []):
         best = []
         for _, _, start, _ in replay.intervals:
@@ -629,13 +640,17 @@ def run_case(path, exe, keep, record=None):
         manager.start()          # first start creates the project database
         manager.stop()
         # "coders": N adds AgentCoder2..N, with AgentCoder1's instructions, as the Add button of the agents panel.
+        # "workers": N adds AgentWorker2..N the same way, with AgentWorker's instructions.
         coders = case.get("settings", {}).get("coders", 1)
-        if coders > 1:
+        workers = case.get("settings", {}).get("workers", 1)
+        if coders > 1 or workers > 1:
             con = sqlite3.connect(project / "AgentSwarmManager.sqlite")
             with con:
-                for number in range(2, coders + 1):
-                    shutil.copyfile(project / "PrivateAgents" / "AgentCoder1.md", project / "PrivateAgents" / f"AgentCoder{number}.md")
-                    con.execute("INSERT INTO agents(id, md) VALUES(?, '')", (f"AgentCoder{number}",))
+                copies = [("AgentCoder1", f"AgentCoder{n}") for n in range(2, coders + 1)] + \
+                         [("AgentWorker", f"AgentWorker{n}") for n in range(2, workers + 1)]
+                for source, copy in copies:
+                    shutil.copyfile(project / "PrivateAgents" / f"{source}.md", project / "PrivateAgents" / f"{copy}.md")
+                    con.execute("INSERT INTO agents(id, md) VALUES(?, '')", (copy,))
             con.close()
         configure(project / "AgentSwarmManager.sqlite", case.get("settings", {}))
         # Commands added to agents in TOOL_AGENTI.json, e.g. {"AgentMaster": ["estimate"]}.
@@ -656,7 +671,8 @@ def run_case(path, exe, keep, record=None):
             failures += run_parallel(case, manager, replay, project, name)
         # Consecutive tasks in the same project share one list of scripted responses; each has its own expectations.
         tasks = [] if "parallel" in case else case.get("tasks") or [
-            {"markdown": case["markdown"], "expect": case.get("expect", {}), "crash": case.get("crash")}]
+            {"markdown": case["markdown"], "expect": case.get("expect", {}), "crash": case.get("crash")} |
+            ({"cancel_after_s": case["cancel_after_s"]} if "cancel_after_s" in case else {})]
         schedule_agent = None  # the agent of the recurring task created by the case, for its later runs
         for number, step in enumerate(tasks, 1):
             label = f"task {number}: " if len(tasks) > 1 else ""
@@ -706,7 +722,12 @@ def run_case(path, exe, keep, record=None):
                            else f"/tasks/{task_id}")
             crashed = False
             deadline = time.time() + case.get("timeout_s", 120)
+            # "cancel_after_s": the user cancels the task that many seconds after it was submitted.
+            cancel_at = time.time() + step["cancel_after_s"] if "cancel_after_s" in step else None
             while time.time() < deadline:
+                if cancel_at and time.time() >= cancel_at:
+                    cancel_at = None
+                    manager.call("POST", f"/tasks/{task_id}/cancel")
                 if crash and not crashed and manager.process.poll() is not None:
                     if manager.process.returncode != 97:
                         failures.append(f"{label}Manager exited with code {manager.process.returncode}, "
@@ -742,6 +763,8 @@ def run_case(path, exe, keep, record=None):
                 manager.stop()
             found, types = check(step.get("expect", {}), task, project / "AgentSwarmManager.sqlite", replay, last)
             failures += [label + failure for failure in found]
+            if last:
+                failures += concurrency_failures(case, replay)
             for key, value in step.get("expect_schedule", {}).items():  # the schedule after this task
                 row = sqlite3.connect(f"file:{project / 'AgentSwarmManager.sqlite'}?mode=ro", uri=True)
                 current = row.execute(f"SELECT {key} FROM recurring_tasks WHERE id=?", (schedule_id,)).fetchone()

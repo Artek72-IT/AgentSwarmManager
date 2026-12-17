@@ -61,6 +61,7 @@ Result build(const QJsonArray &tools,const Context &context){
         if(operation=="record_progress")required=QJsonArray{"kind","note"};
         if(operation=="node_done")required=QJsonArray{"summary"};
         if(operation=="delegate_task")required=QJsonArray{"agent","task"};
+        if(operation=="delegate_parallel")required=QJsonArray{"assignments"};
         if(context.handoffNote && operation=="delegate_task"){
             properties["promemoria"]=QJsonObject{{"type","string"},{"description","Your private Markdown note for resuming. State completed work and the next step in two sentences."},{"maxLength",1000}};
             required.append("promemoria");

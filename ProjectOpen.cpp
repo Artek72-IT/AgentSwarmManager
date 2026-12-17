@@ -1,4 +1,5 @@
 // Opening and closing a project folder, the default agent Markdown and the model catalog.
+#include "AgentRoles.h"
 #include "ProjectPanel.h"
 #include "ProviderRequest.h"
 #include "OperationCatalog.h"
@@ -194,6 +195,9 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
           && sql("CREATE TABLE IF NOT EXISTS api_test_artifacts(task_id TEXT, name TEXT COLLATE NOCASE, requested TEXT COLLATE NOCASE, sha256 TEXT, bytes INTEGER, PRIMARY KEY(task_id,name))")
           && sql("CREATE TABLE IF NOT EXISTS job_budgets(task_id TEXT PRIMARY KEY,budget INTEGER NOT NULL)")
           && sql("CREATE TABLE IF NOT EXISTS job_titles(task_id TEXT PRIMARY KEY,title TEXT NOT NULL)")
+          && sql("CREATE TABLE IF NOT EXISTS parallel_children(child TEXT PRIMARY KEY,parent TEXT NOT NULL,position INTEGER NOT NULL,"
+                 "agent TEXT NOT NULL,task TEXT NOT NULL,budget INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending',ok INTEGER,"
+                 "result TEXT NOT NULL DEFAULT '')")
           && sql("INSERT OR IGNORE INTO job_budgets SELECT jobs.id,settings.budget FROM jobs CROSS JOIN settings")
           && sql("CREATE TABLE IF NOT EXISTS scheduler(capacity INTEGER NOT NULL)")
           && sql("CREATE TABLE IF NOT EXISTS recurring_tasks(id TEXT PRIMARY KEY,name TEXT NOT NULL,markdown TEXT NOT NULL,"
@@ -386,7 +390,7 @@ QString ProjectPanel::initialAgentMarkdown(const QString &actor,const QJsonObjec
     generator.snapshot=data;
     generator.taskId=QUuid::createUuid().toString(QUuid::WithoutBraces);
     generator.localOnly->setChecked(data.value("localOnly").toBool());
-    generator.delegated=actor=="AgentWorker";
+    generator.delegated=AgentRoles::isWorker(actor);
     if(actor=="AgentInspector")generator.reviewRun="preview";
     generator.markdownPreview=&preview;
     generator.dispatch(actor,{});

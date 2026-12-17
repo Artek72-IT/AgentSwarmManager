@@ -204,6 +204,22 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
             log("Creato " + id);
         }
     });
+    // AgentWorker2, AgentWorker3…: copies of AgentWorker, with its instructions as a starting point.
+    connect(ui.addWorker,&QPushButton::clicked,this,[this]{
+        if(!save()) return;
+        int number=2;
+        while(agent->findText("AgentWorker"+QString::number(number))>=0)++number;
+        const QString id="AgentWorker"+QString::number(number);
+        QString instructions;
+        const bool copied=privateText("AgentWorker",instructions,false) && !instructions.trimmed().isEmpty();
+        if((copied?privateText(id,instructions,true):initializeAgent(id)) && sql("INSERT INTO agents(id,md,provider,model) "
+            "SELECT ?,'',provider,model FROM agents WHERE id='AgentWorker' UNION ALL SELECT ?,'','Locale','' "
+            "WHERE NOT EXISTS(SELECT 1 FROM agents WHERE id='AgentWorker') LIMIT 1",{id,id})){
+            agent->addItem(id);
+            select(id);
+            log("Creato " + id);
+        }
+    });
 }
 
 bool ProjectPanel::sql(QString statement,QVariantList values,QSqlQuery *result){

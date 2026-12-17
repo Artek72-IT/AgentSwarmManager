@@ -50,7 +50,7 @@ Segui il task nella coda e in **Progress**. La chat mostra i passaggi tra ruoli 
 | **AgentMaster** | Interpreta il compito, sceglie strumenti, consulta documenti e Wiki, delega, valuta l'evidenza e chiude con `finish_task` o segnala un blocco. |
 | **AgentCoder** | Produce sorgente e guida d'uso. In presenza di più Coder idonei, Manager preferisce quello con meno assegnazioni attive. |
 | **AgentInspector** | Riceve sorgente e guida, restituisce punteggio, indicatore di violazione e motivazione. Il Manager applica il verdetto. |
-| **AgentWorker** | Svolge un sottoincarico delimitato. Per i documenti dichiarati nella delega, il Manager registra e consegna le revisioni assegnate. |
+| **AgentWorker** | Svolge un sottoincarico delimitato. Si possono aggiungere AgentWorker2, AgentWorker3… per le deleghe in parallelo. Per i documenti dichiarati nella delega, il Manager registra e consegna le revisioni assegnate. |
 | **AgentWiki** | Legge una fonte alla volta, prepara una nota e propone un estratto verificabile della fonte. |
 | **CondenserAgent** | Riassume la parte archiviata della storia durante il passaggio a Master o Coder, quando abilitato e oltre la soglia effettiva, e i risultati di più operazioni chieste nella stessa risposta quando superano la stessa soglia. |
 | **FlowChartAgent** | Con la modalità Flusso, trasforma l'incarico in un flusso di progetto: nodi di lavoro in ordine, ciascuno con la clausola che ne stabilisce la fine. Il Manager valida il flusso e lo salva in `Flusso/flusso.json`. Con **Approve the flow before it runs** (attiva nei progetti nuovi) un flusso nuovo o rivisto aspetta l'approvazione dell'utente nella vista Flusso della dashboard prima di partire; nodi con clausola `approval` o revisione con `reviewer: utente` fermano il task finché l'utente non risponde. |
@@ -60,6 +60,12 @@ Il modello riceve soltanto il prompt del proprio ruolo, i dati pertinenti e le o
 L'accodamento acquisisce impostazioni e profili, prepara il prompt e salva uno snapshot del task. Lo scheduler avvia un worker per slot disponibile. Ogni turno passa da `ProjectPanel::dispatch`, mentre le operazioni mediate passano da `localTool` o dai gestori specializzati. Gli stati salvati permettono la ripresa nelle fasi previste dal codice, fra cui richiesta al modello, pagina web e compilazione approvata. La ripresa parte dall'ultimo checkpoint documentato. Una sequenza di effetti su disco può richiedere verifica e riconciliazione dopo un'interruzione.
 
 Per il percorso standard, Master delega il lavoro di programmazione al Coder, il Coder sottopone il sorgente, Inspector lo valuta se abilitato e il Manager pubblica il risultato. Master usa `run_tool` sul nome pubblicato e confronta l'output con l'incarico. Con il Coder disabilitato, Master dispone del percorso diretto descritto sotto.
+
+### Deleghe in parallelo
+
+Con almeno due Coder o Worker (pulsanti **Add AgentCoder** e **Add AgentWorker** nel pannello agenti: AgentWorker2, AgentWorker3… partono dalle istruzioni, dal provider e dai permessi di AgentWorker) e almeno due **Execution slots**, il Master riceve anche `delegate_parallel`: da 2 a 8 incarichi indipendenti in una sola chiamata, ciascuno con `agent` (`AgentCoder` o `AgentWorker`), `task` ed eventuali `documents`. Non è offerta con il Master locale né in modalità Flusso.
+
+Ogni incarico diventa un **task figlio**, visibile nell'elenco come `↳ AgentCoder2 #2: …`, che gira nel proprio slot con il percorso normale della delega: revisione dell'Inspector, compilazione, checkpoint e ripresa. Il Manager assegna a ogni incarico il Coder o il Worker meno occupato. Il budget rimasto al task viene diviso in parti uguali, una per figlio e una per il Master; ciò che un figlio non usa torna al task. Mentre aspetta, il task padre non occupa uno slot. Quando tutti i figli sono finiti, il Master riceve in un solo messaggio i risultati, anche quelli non completati con il motivo, e i file scritti dai figli diventano del task. Annullando il task si annullano anche i figli ancora in corso; dopo uno stop del Manager, riprendendo il task riprendono anche i figli. Eventi: `task.parallel_started`, `task.child_result`, `task.parallel_finished`. Gli incarichi devono essere davvero indipendenti, con file di uscita diversi: un figlio non vede i risultati degli altri.
 
 ## 3. Documenti, Wiki e strumenti
 

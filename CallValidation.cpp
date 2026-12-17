@@ -41,7 +41,7 @@ static QString operationOf(const QJsonValue &call,const QHash<QString,QString> &
 }
 
 bool endsSequence(const QString &operation){
-    static const QSet<QString> operations{"finish_task","report_blocked","return_result","delegate_task","submit_python",
+    static const QSet<QString> operations{"finish_task","report_blocked","return_result","delegate_task","delegate_parallel","submit_python",
         "submit_script","submit_cpp_file","invia_script","submit_flow","node_done","finish_research"};
     return operations.contains(operation);
 }
@@ -203,6 +203,22 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
        args.value("violation").isBool() && !args.value("reason").toString().trimmed().isEmpty())out.action=name;
     const bool validDocuments=!args.contains("documents") ||
         (args.value("documents").isArray() && args.value("documents").toArray().size()<=16);
+    if(name=="delegate_parallel" && args.size()==1 && args.value("assignments").isArray()){
+        const auto list=args.value("assignments").toArray();
+        QStringList problems;
+        if(list.size()<2 || list.size()>8)problems.append("assignments must list 2 to 8 parts");
+        for(qsizetype i=0;i<list.size();++i){
+            const auto item=list.at(i).toObject();
+            const QString agent=item.value("agent").toString();
+            const bool documents=!item.contains("documents") ||
+                (item.value("documents").isArray() && item.value("documents").toArray().size()<=16);
+            if(!list.at(i).isObject() || item.size()!=2+int(item.contains("documents")) || !documents ||
+               item.value("task").toString().trimmed().isEmpty() || (agent!="AgentCoder" && agent!="AgentWorker"))
+                problems.append(QString("part %1 needs agent (AgentCoder or AgentWorker), task and optional documents").arg(i+1));
+        }
+        if(problems.isEmpty())out.action=name;
+        else out.rejection="delegate_parallel: "+problems.join("; ")+".";
+    }
     if(name=="delegate_task" && validDocuments && args.size()==2+int(args.contains("documents")) &&
        !args.value("task").toString().trimmed().isEmpty()){
         const QString target=args.value("agent").toString();

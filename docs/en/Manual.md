@@ -52,7 +52,7 @@ Follow the task in the queue and in **Progress**. The chat shows the hand-offs b
 | **AgentMaster** | Interprets the task, chooses tools, consults documents and the Wiki, delegates, evaluates the evidence and closes with `finish_task` or reports a block. |
 | **AgentCoder** | Produces source and usage guide. When several eligible Coders are present, the Manager prefers the one with fewest active assignments. |
 | **AgentInspector** | Receives source and guide, returns score, violation flag and rationale. The Manager applies the verdict. |
-| **AgentWorker** | Carries out a bounded sub-assignment. For the documents declared in the delegation, the Manager records and delivers the assigned revisions. |
+| **AgentWorker** | Carries out a bounded sub-assignment. AgentWorker2, AgentWorker3… can be added for parallel delegations. For the documents declared in the delegation, the Manager records and delivers the assigned revisions. |
 | **AgentWiki** | Reads one source at a time, prepares a note and proposes a verifiable excerpt of the source. |
 | **CondenserAgent** | Summarises the archived part of the history during the hand-off to Master or Coder, when enabled and above the effective threshold, and the results of several operations asked for in one response when they exceed the same threshold. |
 | **FlowChartAgent** | In Flow mode, turns the assignment into a project flow: work nodes in order, each with the clause that determines its end. The Manager validates the flow and saves it in `Flusso/flusso.json`. With **Approve the flow before it runs** (active in new projects), a new or revised flow waits for the user's approval in the Flow view of the dashboard before starting; nodes with the `approval` clause or a review with `reviewer: utente` stop the task until the user answers. |
@@ -62,6 +62,12 @@ The model receives only its own role's prompt, the relevant data and the operati
 Queuing captures settings and profiles, prepares the prompt and saves a snapshot of the task. The scheduler starts one worker per available slot. Each turn goes through `ProjectPanel::dispatch`, while mediated operations go through `localTool` or the specialised handlers. The saved states allow resumption at the phases provided for in the code, including model request, web page and approved compilation. Resumption starts from the last documented checkpoint. A sequence of effects on disk may require verification and reconciliation after an interruption.
 
 For the standard path, Master delegates the programming work to the Coder, the Coder submits the source, Inspector evaluates it if enabled and the Manager publishes the result. Master uses `run_tool` on the published name and compares the output with the assignment. With the Coder disabled, Master has the direct path described below.
+
+### Parallel delegations
+
+With at least two Coders or Workers (**Add AgentCoder** and **Add AgentWorker** in the agents panel: AgentWorker2, AgentWorker3… start from AgentWorker's instructions, provider and permissions) and at least two **Execution slots**, the Master also receives `delegate_parallel`: 2 to 8 independent assignments in one call, each with `agent` (`AgentCoder` or `AgentWorker`), `task` and optional `documents`. It is not offered to a local Master or in flow mode.
+
+Each assignment becomes a **child task**, listed as `↳ AgentCoder2 #2: …`, that runs in its own slot through the normal delegation path: Inspector review, build, checkpoints and resume. The Manager gives each assignment the least busy Coder or Worker. The task's remaining budget is split in equal shares, one per child and one for the Master; what a child does not use goes back to the task. While it waits, the parent task holds no slot. When every child has ended, the Master receives all the results in one message, including those not completed with the reason, and the files the children wrote become the task's. Cancelling the task also cancels the children still running; after a stop of the Manager, resuming the task resumes its children. Events: `task.parallel_started`, `task.child_result`, `task.parallel_finished`. The assignments must be truly independent, with different output files: a child does not see the others' results.
 
 ## 3. Documents, wiki and tools
 

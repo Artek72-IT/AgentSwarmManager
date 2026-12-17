@@ -1,0 +1,120 @@
+{
+  "title": "delegate_parallel: with two Coders, two Workers and three slots, the Master hands out three independent parts in one call; each runs as a child task with its own Coder or Worker at the same time, and the Master receives the three results together",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3,
+    "slots": 3,
+    "coders": 2,
+    "workers": 2
+  },
+  "markdown": "[PAR-M] Crea uno.py e due.py e fai riassumere l'incarico, in parallelo.",
+  "timeout_s": 240,
+  "responses": [
+    {
+      "task": "[PAR-M]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_parallel",
+          "args": {
+            "assignments": [
+              {
+                "agent": "AgentCoder",
+                "task": "[PAR-1] Create uno.py: print UNO=1."
+              },
+              {
+                "agent": "AgentCoder",
+                "task": "[PAR-2] Create due.py: print DUE=2."
+              },
+              {
+                "agent": "AgentWorker",
+                "task": "[PAR-3] Summarize the assignment in one line."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-1]",
+      "actor": "AgentCoder",
+      "delay_s": 4,
+      "expect_prompt": [
+        "[PAR-1]"
+      ],
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "uno.py",
+            "source": "print('UNO=1')\n",
+            "usage_md": "## Purpose\nPrints UNO=1.\n\n**Input.** None.\n\n**Output.** Prints `UNO=1`.\n\n**Example.** run_tool name=uno.py prints `UNO=1`."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-2]",
+      "actor": "AgentCoder",
+      "delay_s": 4,
+      "expect_prompt": [
+        "[PAR-2]"
+      ],
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "due.py",
+            "source": "print('DUE=2')\n",
+            "usage_md": "## Purpose\nPrints DUE=2.\n\n**Input.** None.\n\n**Output.** Prints `DUE=2`.\n\n**Example.** run_tool name=due.py prints `DUE=2`."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-3]",
+      "actor": "AgentWorker",
+      "delay_s": 4,
+      "expect_prompt": [
+        "[PAR-3]"
+      ],
+      "reject_prompt": [
+        "[PAR-1]"
+      ],
+      "content": "[PAR-3] Riassunto pronto."
+    },
+    {
+      "task": "[PAR-M]",
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Parallel assignments ended: 3 of 3 completed",
+        "Tool delivered: uno.py",
+        "Tool delivered: due.py",
+        "Riassunto pronto"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Fatto in parallelo."
+          }
+        }
+      ]
+    }
+  ],
+  "expect_concurrent": [
+    [
+      "AgentCoder1",
+      "AgentCoder2",
+      "AgentWorker"
+    ]
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "task.parallel_started",
+      "task.parallel_finished"
+    ]
+  }
+}
