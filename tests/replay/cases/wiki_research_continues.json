@@ -64,6 +64,10 @@
             "recency_days": "30"
           }
         }
+      ],
+      "expect_prompt": [
+        "## State of this run",
+        "Notes published: 0."
       ]
     },
     {
@@ -102,7 +106,14 @@
     {
       "actor": "AgentWiki",
       "content": "I will look for more pages.",
-      "calls": []
+      "calls": [],
+      "expect_prompt": [
+        "## State of this run",
+        "Notes published: 1 (Acme Servers)",
+        "Searches: 1 of 5",
+        "Pages read: 1 of 5",
+        "requests left"
+      ]
     },
     {
       "actor": "AgentWiki",

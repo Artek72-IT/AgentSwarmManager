@@ -328,6 +328,11 @@ bool ProjectPanel::turnContext(TurnPlan &t){
         if(!hasSavedPrompt && !commandCatalog.trimmed().isEmpty())
             addContext(messages,tools,budget,commandCatalog.trimmed(),"\n[Command catalog shortened.]",messages.size());
     }
+    // Web research: where the run stands, last in the prompt so the earlier messages stay the same from turn to turn.
+    if(wiki && !markdownPreview && !condensing && snapshot.contains("wikiResearch")){
+        const QString status=researchStatus(commands);
+        if(!status.isEmpty())addWithinBudget(messages,tools,budget,{{"role","user"},{"content",status}},messages.size());
+    }
     if(markdownPreview){
         *markdownPreview=renderSentMarkdown(messages);
         return false;

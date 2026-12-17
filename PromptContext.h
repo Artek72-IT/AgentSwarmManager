@@ -48,5 +48,10 @@ QString wikiGuidance(const QHash<QString,QString> &commands);
 QString wikiSourceInstructions(const QHash<QString,QString> &commands,int summaryTarget);
 // AgentWiki's web research: how to search, read, publish topic notes with verified evidence and finish.
 QString wikiResearchInstructions(const QHash<QString,QString> &commands,int topicChars,int quoteLimit);
+// How many more requests a research run can make: the next one needs reserve tokens free, each costs about perRequest.
+qint64 requestsLeft(qint64 left,qint64 reserve,qint64 perRequest);
+// What AgentWiki is told about its token budget: tokens used, requests left and, when few remain, to publish and finish.
+QString researchBudgetNote(qint64 budget,qint64 used,qint64 reserve,qint64 perRequest,const QString &publishAlias,
+                           const QString &finishAlias);
 
 }

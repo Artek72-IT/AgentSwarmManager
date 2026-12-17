@@ -18,6 +18,10 @@ int main(){
     expect(ok("TaskFiles/report.csv",Access::Read),"read task file");
     expect(ok("TaskFiles/sub dir/tool.py",Access::Read),"read source in subfolder");
     expect(ok("Flusso/flusso.json",Access::Read),"read flow");
+    expect(ok("Wiki/Argomenti/MRK - Merck & Co., Inc.md",Access::Read),"read a Wiki note with & and ,");
+    expect(ok(QString::fromUtf8("Wiki/Argomenti/Società.md"),Access::Read),"accented letters");
+    expect(!ok("Wiki/Argomenti/a.md",Access::Write),"the Wiki is not writable");
+    expect(!ok("Wiki/Argomenti/a:b.md",Access::Read),"no colon");
     expect(!ok("PrivateAgents/AgentMaster.md",Access::Read),"private agents not readable");
     expect(!ok("AgentSwarmManager.sqlite",Access::Read),"database not readable");
     expect(!ok("TaskFiles/tool.exe",Access::Read),"binary not readable");
@@ -41,6 +45,7 @@ int main(){
     expect(McpFiles::checkFolder("TaskFiles",n).isEmpty(),"list task files");
     expect(McpFiles::checkFolder("WebAddons/classifica",n).isEmpty(),"list add-on folder");
     expect(!McpFiles::checkFolder("PrivateJobs",n).isEmpty(),"private jobs not listable");
+    expect(McpFiles::checkFolder("Wiki/Argomenti",n).isEmpty(),"list Wiki topic notes");
     std::printf("%d/%d checks passed\n",passed,passed+failed);
     return failed?1:0;
 }

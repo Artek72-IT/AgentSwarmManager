@@ -168,9 +168,18 @@ QString pageText(const QByteArray &bytes,const QString &contentType){
     text.replace("\r\n","\n");
     const bool html=type.contains("html") || (type.isEmpty() && text.left(2048).contains(QRegularExpression("<(!doctype html|html|body|p|div)\\b",QRegularExpression::CaseInsensitiveOption)));
     if(!html)return text.trimmed();
-    static const QRegularExpression hidden("<(script|style|noscript|svg|template|head|iframe|canvas)\\b.*?</\\1\\s*>",
+    static const QRegularExpression hidden("<(script|style|noscript|svg|template|head|iframe|canvas|ix:header)\\b.*?</\\1\\s*>",
         QRegularExpression::CaseInsensitiveOption|QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression comment("<!--.*?-->",QRegularExpression::DotMatchesEverythingOption);
+    // The page's own content: its <main>, else its longest <article>, when it holds enough text; then the site's
+    // menus, sidebars and footers are dropped wherever they are (not forms: ASP.NET pages put the whole page in one).
+    static const QRegularExpression mainPart("<main\\b[^>]*>(.*)</main\\s*>",
+        QRegularExpression::CaseInsensitiveOption|QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression articlePart("<article\\b[^>]*>(.*?)</article\\s*>",
+        QRegularExpression::CaseInsensitiveOption|QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression chrome("<(nav|aside|footer|dialog)\\b.*?</\\1\\s*>",
+        QRegularExpression::CaseInsensitiveOption|QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression anyTag("<[^>]*>");
     static const QRegularExpression item("<li\\b[^>]*>",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression cell("</t[dh]\\s*>",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression block("<(/?(p|div|section|article|header|footer|main|aside|nav|h[1-6]|ul|ol|tr|table|"
@@ -178,6 +187,18 @@ QString pageText(const QByteArray &bytes,const QString &contentType){
     static const QRegularExpression tag("<[^>]*>");
     text.remove(comment);
     text.remove(hidden);
+    const auto visibleLength=[](QString part){return part.remove(anyTag).simplified().size();};
+    QString content;
+    const auto main=mainPart.match(text);
+    if(main.hasMatch())content=main.captured(1);
+    else{
+        for(auto it=articlePart.globalMatch(text);it.hasNext();){
+            const QString part=it.next().captured(1);
+            if(visibleLength(part)>visibleLength(content))content=part;
+        }
+    }
+    if(visibleLength(content)>=400)text=content;
+    text.remove(chrome);
     text.replace(item,"\n- ");
     text.replace(cell," | ");
     text.replace(block,"\n");
@@ -187,6 +208,9 @@ QString pageText(const QByteArray &bytes,const QString &contentType){
     for(QString line:text.split('\n')){
         line=line.simplified();
         if(line=="-" || line=="|")continue;
+        // Machine data with no spaces (XBRL contexts, tracking strings) and skip links are not readable text.
+        if(line.size()>160 && !line.contains(' '))continue;
+        if(line.startsWith("Skip to ",Qt::CaseInsensitive) && line.size()<40)continue;
         if(line.endsWith(" |"))line.chop(2);
         if(line.isEmpty()){
             if(!lines.isEmpty() && !lines.last().isEmpty())lines.append(QString());

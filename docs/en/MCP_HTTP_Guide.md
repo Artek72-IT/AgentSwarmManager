@@ -24,6 +24,8 @@ The bridge creates projects under `build\Progetti\McpExperiments` and can use th
 | `get_result` | `{"task_id":"<id>"}` | At the end of the run it adds outcome, verdict, criteria, artifacts and metadata paths. During the run it returns the current state. |
 | `cancel_task` | `{"task_id":"<id>"}` | Requests cancellation. Check the actual state with `get_status`. |
 
+`get_status`, `get_result` and `cancel_task` also apply to the AgentWiki runs started with `start_wiki_research`, `start_wiki_update` or an AgentWiki cyclic task.
+
 ### MCP configuration commands
 
 With these commands an MCP client, for example an agent such as Claude, prepares the open experiment on its own before sending tests. They apply only to the open MCP experiment (under `McpExperiments` or `12-TestDeepSeekFlash`); `project`, optional in each of them, must be its name. They do not read or write keys, the database, `PrivateAgents` or `PrivateJobs`, and they do not reach other projects.
@@ -36,8 +38,12 @@ With these commands an MCP client, for example an agent such as Claude, prepares
 | `read_instructions` / `write_instructions` | `{"agent":"AgentCoder1"}` / plus `"markdown"` | Reads or replaces the Markdown instructions of an agent (at most 60,000 characters). Rejected if the agent has unsaved changes in the window. |
 | `list_tasks` | none | Recent tasks of the experiment with their state. |
 | `get_flow` / `set_flow` / `approve_flow` | — / `{"flow":{...}}` / `{"revision":N}` | Reads, replaces (not while a task is in progress; an invalid flow comes back with the codes in `issues`) and approves the flow. |
-| `list_schedules` / `save_schedule` / `run_schedule` / `delete_schedule` | `save_schedule`: `name`, `markdown`, `every_minutes` (minimum 5), optional `id`, `start`, `enabled`, `token_budget` | Cyclic tasks, as in the dashboard. `run_schedule` returns `task_id`. |
-| `list_files` / `read_file` | `{"folder":"TaskFiles"}` / `{"path":"TaskFiles/report.csv"}` | Text files under `TaskFiles`, `ProjectDocuments`, `WebAddons` and `Flusso`; reads up to 256 KiB (beyond that, `truncated`). |
+| `list_schedules` / `save_schedule` / `run_schedule` / `delete_schedule` | `save_schedule`: `name`, `markdown`, `every_minutes` (minimum 5), optional `id`, `start`, `enabled`, `token_budget`, `agent` (`AgentMaster`, the default, or `AgentWiki` for a Wiki web research with `markdown` as its assignment) | Cyclic tasks, as in the dashboard. `{{file TaskFiles/name.md}}` in the text is replaced by the file when the run starts. `run_schedule` returns `task_id`. |
+| `get_wiki` | none | The Wiki settings (web research, service, searches and pages per run, note sizes, budgets, research assignment), whether the search service has a key (`true`/`false` only), the published notes with their date, the latest AgentWiki runs with their state. |
+| `set_wiki` | `{"settings":{"webResearch":true,"searchesPerRun":20,"researchBrief":"..."}}` | Changes only the keys sent, with the names and types of `get_wiki`; numbers stay within their ranges and the reply shows the saved values. The search service key is entered by the user in the Manager. |
+| `start_wiki_research` | optional `brief`, `token_budget` | Starts an AgentWiki web research now; without `brief` it uses the assignment saved in the settings, with the `{{file …}}` placeholders. It continues the earlier runs of the same assignment that stopped before completing. Returns `task_id`. |
+| `start_wiki_update` | none | Starts the update of the notes from the project sources (`TaskFiles`, `ProjectDocuments`) not yet published. Returns `task_id`, or an error when the Wiki is up to date. |
+| `list_files` / `read_file` | `{"folder":"TaskFiles"}` / `{"path":"TaskFiles/report.csv"}` | Text files under `TaskFiles`, `ProjectDocuments`, `WebAddons`, `Flusso` and `Wiki` (read only); reads up to 256 KiB (beyond that, `truncated`). |
 | `write_file` | `{"path":"WebAddons/classifica/index.html","text":"..."}` | Documents `.md .txt .csv .tsv .json` in `ProjectDocuments` (the document index is updated) and files of a web addon in `WebAddons/<name>/` (`.html .js .css .json .svg .md .txt .csv`). Links and junctions are not followed; at most 60,000 characters. |
 
 The path rules are in [McpFiles.cpp](../../McpFiles.cpp) with `McpFilesTest`; [tests/mcp/mcp_config_check.py](../../tests/mcp/mcp_config_check.py) tries all commands through the bridge on a temporary experiment, without sending tasks.
@@ -135,7 +141,7 @@ required = true
 enabled_tools = ["create_project", "submit_task", "get_status", "get_result", "cancel_task",
   "get_project", "set_options", "set_agents", "read_instructions", "write_instructions", "list_tasks",
   "get_flow", "set_flow", "approve_flow", "list_schedules", "save_schedule", "run_schedule", "delete_schedule",
-  "list_files", "read_file", "write_file"]
+  "list_files", "read_file", "write_file", "get_wiki", "set_wiki", "start_wiki_research", "start_wiki_update"]
 ```
 
 The `env` block stores the value in plain text in the local configuration. Alternatively, pass it to the bridge through the environment of the desktop process: set `ASM_MANAGER_MCP_TOKEN` before starting the app and replace the `env` line with `env_vars = ["ASM_MANAGER_MCP_TOKEN"]`. In both cases use only the MCP token and keep it out of chats and repositories. [Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)

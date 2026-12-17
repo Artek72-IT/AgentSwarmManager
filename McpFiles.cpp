@@ -5,10 +5,11 @@ namespace McpFiles{
 
 namespace{
 
-const QStringList readRoots{"TaskFiles","ProjectDocuments","WebAddons","Flusso"};
+const QStringList readRoots{"TaskFiles","ProjectDocuments","WebAddons","Flusso","Wiki"};
 
 bool validSegment(const QString &segment){
-    static const QRegularExpression format(R"(\A[A-Za-z0-9][A-Za-z0-9 _.()-]{0,99}\z)");
+    // Letters of any alphabet, digits, spaces and . _ - ( ) & , ' + : Wiki note titles use them ("Merck & Co., Inc.md").
+    static const QRegularExpression format(R"(\A[\p{L}\p{N}][\p{L}\p{N} _.()&,'+-]{0,99}\z)");
     static const QRegularExpression reserved(R"(\A(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?\z)",QRegularExpression::CaseInsensitiveOption);
     return format.match(segment).hasMatch() && !segment.endsWith('.') && !segment.endsWith(' ') &&
         !reserved.match(segment).hasMatch() && !segment.contains("..");
@@ -34,7 +35,7 @@ QString extension(const QString &name){
 
 QString check(const QString &path,Access access,QString &normalized){
     const auto parts=segments(path,normalized);
-    if(parts.isEmpty())return "Use a relative path of letters, digits, spaces and . _ - ( ) without .. or a drive.";
+    if(parts.isEmpty())return "Use a relative path of letters, digits, spaces and . _ - ( ) & , ' + without .. or a drive.";
     if(parts.size()<2)return "Name a file inside a project folder, for example ProjectDocuments/notes.md.";
     const QString root=parts.first(),ext=extension(parts.last());
     if(access==Access::Read){

@@ -22,6 +22,8 @@ Il ponte crea progetti sotto `build\Progetti\McpExperiments` e può usare il pro
 | `get_result` | `{"task_id":"<id>"}` | A fine esecuzione aggiunge esito, verdetto, criteri, artefatti e percorsi dei metadati. Durante l’esecuzione restituisce lo stato corrente. |
 | `cancel_task` | `{"task_id":"<id>"}` | Richiede l’annullamento. Verifica lo stato effettivo con `get_status`. |
 
+`get_status`, `get_result` e `cancel_task` valgono anche per le run di AgentWiki avviate con `start_wiki_research`, `start_wiki_update` o un task ciclico di AgentWiki.
+
 ### Comandi MCP di configurazione
 
 Con questi comandi un client MCP, per esempio un agente come Claude, prepara da solo l'esperimento aperto prima di inviare i test. Valgono solo per l'esperimento MCP aperto (sotto `McpExperiments` o `12-TestDeepSeekFlash`); `project`, facoltativo in ognuno, deve essere il suo nome. Non leggono né scrivono chiavi, il database, `PrivateAgents` o `PrivateJobs`, e non raggiungono altri progetti.
@@ -34,8 +36,12 @@ Con questi comandi un client MCP, per esempio un agente come Claude, prepara da 
 | `read_instructions` / `write_instructions` | `{"agent":"AgentCoder1"}` / più `"markdown"` | Legge o sostituisce le istruzioni Markdown di un agente (al massimo 60.000 caratteri). Rifiutato se l'agente ha modifiche non salvate nella finestra. |
 | `list_tasks` | nessuno | Task recenti dell'esperimento con lo stato. |
 | `get_flow` / `set_flow` / `approve_flow` | — / `{"flow":{...}}` / `{"revision":N}` | Legge, sostituisce (non mentre un task è in corso; un flusso non valido torna con i codici in `issues`) e approva il flusso. |
-| `list_schedules` / `save_schedule` / `run_schedule` / `delete_schedule` | `save_schedule`: `name`, `markdown`, `every_minutes` (minimo 5), facoltativi `id`, `start`, `enabled`, `token_budget` | Task ciclici, come nella dashboard. `run_schedule` restituisce `task_id`. |
-| `list_files` / `read_file` | `{"folder":"TaskFiles"}` / `{"path":"TaskFiles/report.csv"}` | File di testo sotto `TaskFiles`, `ProjectDocuments`, `WebAddons` e `Flusso`; letture fino a 256 KiB (oltre, `truncated`). |
+| `list_schedules` / `save_schedule` / `run_schedule` / `delete_schedule` | `save_schedule`: `name`, `markdown`, `every_minutes` (minimo 5), facoltativi `id`, `start`, `enabled`, `token_budget`, `agent` (`AgentMaster`, predefinito, o `AgentWiki` per una ricerca web della Wiki con `markdown` come incarico) | Task ciclici, come nella dashboard. `{{file TaskFiles/nome.md}}` nel testo viene sostituito dal file all'avvio. `run_schedule` restituisce `task_id`. |
+| `get_wiki` | nessuno | Impostazioni della Wiki (ricerca web, servizio, ricerche e pagine per run, dimensioni delle note, budget, incarico di ricerca), se il servizio di ricerca ha una chiave (solo `true`/`false`), note pubblicate con la data, ultime run di AgentWiki con lo stato. |
+| `set_wiki` | `{"settings":{"webResearch":true,"searchesPerRun":20,"researchBrief":"..."}}` | Cambia solo le chiavi inviate, con i nomi e i tipi di `get_wiki`; i numeri restano nei loro intervalli e la risposta mostra i valori salvati. La chiave del servizio di ricerca la inserisce l'utente nel Manager. |
+| `start_wiki_research` | facoltativi `brief`, `token_budget` | Avvia subito una ricerca web di AgentWiki; senza `brief` usa l'incarico salvato nelle impostazioni, con i segnaposto `{{file …}}`. Prosegue le run precedenti dello stesso incarico rimaste incomplete. Restituisce `task_id`. |
+| `start_wiki_update` | nessuno | Avvia l'aggiornamento delle note dalle fonti del progetto (`TaskFiles`, `ProjectDocuments`) non ancora pubblicate. Restituisce `task_id`, o un errore se la Wiki è aggiornata. |
+| `list_files` / `read_file` | `{"folder":"TaskFiles"}` / `{"path":"TaskFiles/report.csv"}` | File di testo sotto `TaskFiles`, `ProjectDocuments`, `WebAddons`, `Flusso` e `Wiki` (solo lettura); letture fino a 256 KiB (oltre, `truncated`). |
 | `write_file` | `{"path":"WebAddons/classifica/index.html","text":"..."}` | Documenti `.md .txt .csv .tsv .json` in `ProjectDocuments` (l'indice dei documenti si aggiorna) e file di un addon web in `WebAddons/<nome>/` (`.html .js .css .json .svg .md .txt .csv`). Collegamenti e giunzioni non vengono seguiti; massimo 60.000 caratteri. |
 
 Le regole sui percorsi sono in [McpFiles.cpp](McpFiles.cpp) con `McpFilesTest`; [tests/mcp/mcp_config_check.py](tests/mcp/mcp_config_check.py) prova tutti i comandi attraverso il ponte su un esperimento temporaneo, senza inviare task.
@@ -133,7 +139,7 @@ required = true
 enabled_tools = ["create_project", "submit_task", "get_status", "get_result", "cancel_task",
   "get_project", "set_options", "set_agents", "read_instructions", "write_instructions", "list_tasks",
   "get_flow", "set_flow", "approve_flow", "list_schedules", "save_schedule", "run_schedule", "delete_schedule",
-  "list_files", "read_file", "write_file"]
+  "list_files", "read_file", "write_file", "get_wiki", "set_wiki", "start_wiki_research", "start_wiki_update"]
 ```
 
 Il blocco `env` salva il valore in chiaro nella configurazione locale. In alternativa, fai arrivare al ponte tramite l’ambiente del processo desktop: imposta `ASM_MANAGER_MCP_TOKEN` prima di avviare l’app e sostituisci la riga `env` con `env_vars = ["ASM_MANAGER_MCP_TOKEN"]`. In entrambi i casi usa solo il token MCP e tienilo fuori da chat e repository. [Riferimento alla configurazione Codex](https://learn.chatgpt.com/docs/config-file/config-reference)

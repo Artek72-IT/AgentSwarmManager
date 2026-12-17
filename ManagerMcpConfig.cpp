@@ -2,6 +2,7 @@
 #include "ProjectPanel.h"
 #include "McpFiles.h"
 #include "RecurringSchedule.h"
+#include "WebResearch.h"
 
 // Configuration of an MCP experiment by an MCP client (ManagerMcpBridge.exe): project options, agent profiles and
 // instructions, flow, recurring tasks and project files. Reached only through handleScopedRequest, so only with the MCP
@@ -201,6 +202,74 @@ bool ManagerApi::handleMcpConfigRequest(const QByteArray &path,const QByteArray 
         project.log("MCP | file written | "+relative);
         if(relative.startsWith("ProjectDocuments/"))project.readProjectDocuments();
         send({200,"OK"},{{"path",relative},{"written",true},{"bytes",int(text.toUtf8().size())}});
+        return true;
+    }
+    // The project Wiki: settings (never the search key itself), notes, and the runs of AgentWiki.
+    if(route=="wiki"){
+        ProjectPanel::WikiSettings settings;
+        if(!project.loadWikiSettings(settings))return fail(500,"Error","Could not read the Wiki settings.");
+        QJsonArray notes;
+        for(const QString &note:project.wikiPublishedPaths())
+            notes.append(QJsonObject{{"path",note},
+                {"modified",QFileInfo(QDir(root).filePath(note)).lastModified().toUTC().toString(Qt::ISODate)}});
+        QJsonArray runs;
+        QSqlQuery rows(project.db);
+        if(project.sql("SELECT id,state FROM jobs WHERE actor=? ORDER BY rowid DESC LIMIT 10",{QStringLiteral("AgentWiki")},&rows))
+            while(rows.next()){
+                QJsonObject task;
+                project.apiTaskStatus(rows.value(0).toString(),task,true);
+                task["id"]=rows.value(0).toString();
+                runs.append(task);
+            }
+        send({200,"OK"},{{"settings",settings.toJson()},
+            {"search_key_configured",!project.searchKey(settings.searchService).isEmpty()},
+            {"search_services",QJsonArray::fromStringList(WebResearch::services())},
+            {"notes",notes},{"runs",runs}});
+        return true;
+    }
+    if(route=="wiki/set"){
+        const auto changes=input.value("settings").toObject();
+        if(changes.isEmpty())return fail(400,"Bad Request","Send settings: an object with the keys get_wiki shows.");
+        ProjectPanel::WikiSettings current;
+        if(!project.loadWikiSettings(current))return fail(500,"Error","Could not read the Wiki settings.");
+        auto merged=current.toJson();
+        for(auto it=changes.begin();it!=changes.end();++it){
+            if(!merged.contains(it.key()))return fail(400,"Bad Request","Unknown Wiki setting: "+it.key()+".");
+            const auto now=merged.value(it.key());
+            const bool sameType=(now.isBool() && it.value().isBool()) || (now.isString() && it.value().isString()) ||
+                                (now.isDouble() && it.value().isDouble());
+            if(!sameType)return fail(400,"Bad Request","Wrong type for "+it.key()+".");
+            merged[it.key()]=it.value();
+        }
+        const auto settings=ProjectPanel::WikiSettings::fromJson(merged);   // numbers kept within their ranges
+        if(changes.contains("searchService") && settings.searchService!=changes.value("searchService").toString())
+            return fail(400,"Bad Request","searchService must be one of: "+WebResearch::services().join(", ")+".");
+        if(!project.saveWikiSettings(settings))return fail(500,"Error","Could not save the Wiki settings.");
+        project.log("MCP | Wiki settings saved");
+        send({200,"OK"},{{"settings",settings.toJson()}});
+        return true;
+    }
+    if(route=="wiki/research"){
+        ProjectPanel::WikiSettings settings;
+        if(!project.loadWikiSettings(settings))return fail(500,"Error","Could not read the Wiki settings.");
+        const QString brief=input.contains("brief")?input.value("brief").toString():settings.researchBrief;
+        const int budget=input.value("token_budget").toInt(0);
+        if(budget<0)return fail(400,"Bad Request","token_budget must be 0 or more.");
+        QString expanded,task;
+        error=project.expandFilePlaceholders(brief,expanded);
+        if(!error.isEmpty())return fail(400,"Bad Request",error);
+        if(!project.queueWikiResearch(expanded,budget,error,&task))return fail(409,"Conflict",error);
+        project.log("MCP | Wiki web research queued | "+task);
+        send({202,"Accepted"},{{"task_id",task}});
+        return true;
+    }
+    if(route=="wiki/update"){
+        QString task;
+        const int queued=project.queueWikiUpdate(error,&task);
+        if(queued<0)return fail(500,"Error",error);
+        if(queued==0)return fail(409,"Conflict",error);
+        project.log("MCP | Wiki update queued | "+task);
+        send({202,"Accepted"},{{"task_id",task},{"message",error}});
         return true;
     }
     return fail(404,"Not Found","Unknown MCP configuration operation.");

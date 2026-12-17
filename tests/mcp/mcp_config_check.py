@@ -2,8 +2,8 @@
 
 Starts AgentSwarmManager.exe --api-only on a temporary MCP experiment (build/Progetti/McpExperiments/zz-mcpcheck-*),
 with test hooks so it runs beside the user's own Manager and can reach no model: ASM_TEST_MCP_PORT moves the MCP port off
-9090 and ASM_TEST_DEEPSEEK_URL / ASM_TEST_CLAUDE_URL point at a closed local port. No task is submitted, so no tokens are
-spent. Then drives the bridge over STDIO, checks each tool and the refused paths, stops both and deletes the experiment.
+9090 and ASM_TEST_DEEPSEEK_URL / ASM_TEST_CLAUDE_URL / ASM_TEST_SEARCH_URL point at a closed local port. The Wiki runs
+it starts fail at their first request or are cancelled, and no test task is submitted, so no tokens are spent. Then drives the bridge over STDIO, checks each tool and the refused paths, stops both and deletes the experiment.
 
 Usage (from the repository root):  py -I tests/mcp/mcp_config_check.py [--build DIR]
 """
@@ -72,7 +72,10 @@ def main():
     env = dict(os.environ)
     env.update({"ASM_API_TOKEN": admin, "ASM_TEST_MCP_PORT": str(api_port),
                 "ASM_TEST_DEEPSEEK_URL": f"http://127.0.0.1:{closed_port}",
-                "ASM_TEST_CLAUDE_URL": f"http://127.0.0.1:{closed_port}"})
+                "ASM_TEST_CLAUDE_URL": f"http://127.0.0.1:{closed_port}",
+                "ASM_TEST_SEARCH_URL": f"http://127.0.0.1:{closed_port}"})
+    for variable in ("TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY"):  # the user's own keys stay out of the check
+        env.pop(variable, None)
     log = open(folder.parent / f"{name}.log", "wb")
     manager = subprocess.Popen([str(EXE), "--api-only", "--project", str(folder), "--api-port", str(api_port)],
                                env=env, stdout=log, stderr=log)
@@ -103,7 +106,8 @@ def main():
         tools = {t["name"] for t in bridge.rpc("tools/list")["result"]["tools"]}
         wanted = {"get_project", "set_options", "set_agents", "read_instructions", "write_instructions", "list_tasks",
                   "get_flow", "set_flow", "approve_flow", "list_schedules", "save_schedule", "run_schedule",
-                  "delete_schedule", "list_files", "read_file", "write_file", "create_project", "submit_task"}
+                  "delete_schedule", "list_files", "read_file", "write_file", "create_project", "submit_task",
+                  "get_wiki", "set_wiki", "start_wiki_research", "start_wiki_update"}
         expect(wanted <= tools, f"tools listed ({len(tools)})")
         opened, error = bridge.call("create_project", name=name)
         expect(not error and opened.get("name") == name, "create_project reopens the experiment")
@@ -165,6 +169,47 @@ def main():
         expect(error, "save_schedule refuses a 1-minute interval")
         deleted, error = bridge.call("delete_schedule", id=saved["id"])
         expect(not error and deleted.get("deleted"), "delete_schedule")
+        wiki_schedule, error = bridge.call("save_schedule", name="Ricerca", markdown="Cerca notizie.", every_minutes=1440,
+                                           start="2030-01-01T08:00", enabled=False, agent="AgentWiki")
+        expect(not error and wiki_schedule.get("agent") == "AgentWiki", "save_schedule for AgentWiki")
+        _, error = bridge.call("save_schedule", name="x", markdown="m", every_minutes=60, agent="AgentCoder1")
+        expect(error, "save_schedule refuses another agent")
+        bridge.call("delete_schedule", id=wiki_schedule.get("id", ""))
+
+        wiki, error = bridge.call("get_wiki")
+        expect(not error and "researchBrief" in wiki.get("settings", {}) and wiki.get("search_key_configured") is False
+               and wiki.get("runs") == [], "get_wiki")
+        changed, error = bridge.call("set_wiki", settings={"webResearch": True, "searchesPerRun": 3, "pagesPerRun": 9999,
+                                                           "researchBrief": "Notizie su Acme."})
+        saved_settings = changed.get("settings", {}) if isinstance(changed, dict) else {}
+        expect(not error and saved_settings.get("webResearch") is True and saved_settings.get("searchesPerRun") == 3
+               and saved_settings.get("pagesPerRun") == 500, "set_wiki saves, numbers kept within range")
+        for bad in ({"unknown": 1}, {"webResearch": "yes"}, {"searchService": "Altavista"}):
+            _, error = bridge.call("set_wiki", settings=bad)
+            expect(error, f"set_wiki refuses {bad}")
+        run, error = bridge.call("start_wiki_research")
+        expect(not error and run.get("task_id"), "start_wiki_research with the saved brief")
+        _, error = bridge.call("start_wiki_research", brief="Altro.")
+        expect(error, "a second Wiki run is refused while one is queued or running")
+        status, error = bridge.call("get_status", task_id=run.get("task_id", ""))
+        expect(not error and "state" in status, "get_status reads an AgentWiki run")
+        bridge.call("cancel_task", task_id=run.get("task_id", ""))
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            status, _ = bridge.call("get_status", task_id=run.get("task_id", ""))
+            if status.get("terminal"):
+                break
+            time.sleep(0.5)
+        expect(status.get("terminal") is True, f"the AgentWiki run ends ({status.get('state')})")
+        result, error = bridge.call("get_result", task_id=run.get("task_id", ""))
+        expect(not error and result.get("terminal") is True, "get_result reads the ended AgentWiki run")
+        wiki, error = bridge.call("get_wiki")
+        expect(not error and len(wiki.get("runs", [])) == 1, "get_wiki lists the run")
+        update, error = bridge.call("start_wiki_update")
+        expect(not error and update.get("task_id"), "start_wiki_update queues the unpublished document")
+        bridge.call("cancel_task", task_id=update.get("task_id", ""))
+        _, error = bridge.call("read_file", path="Wiki/Argomenti/Merck & Co., Inc.md")
+        expect(error, "a missing Wiki note is reported")
 
         flow, error = bridge.call("get_flow")
         expect(not error and isinstance(flow, dict), "get_flow")

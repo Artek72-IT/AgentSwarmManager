@@ -392,8 +392,11 @@ private:
         QJsonObject toJson() const;
     };
     bool loadWikiSettings(WikiSettings &settings);
+    bool saveWikiSettings(const WikiSettings &settings);
     void showWikiSettings();
     void enqueueWiki();
+    // Queues a Wiki update of the sources not yet published: 1 queued, 0 nothing to do (message says why), -1 error.
+    int queueWikiUpdate(QString &message,QString *queued=nullptr);
     void openWikiFolder();
     void showWikiBrowser();
     bool readWikiNote(const QString &path,QString &text,QString &error);
@@ -412,6 +415,9 @@ private:
     // The research runs of the same assignment that ended without completing, newest first: what they published and
     // the pages they saved, so that the new run continues from there (WikiResearch.cpp).
     QString previousResearchRuns(const QString &briefDigest,int &count);
+    // The state of the web research run in progress, for AgentWiki: notes published, searches and pages used, tokens
+    // left; near the end of the budget, the request to publish and finish (WikiResearch.cpp).
+    QString researchStatus(const QHash<QString,QString> &commands);
     void wikiResearchTool(const QString &action,const QString &run,const QJsonObject &args,const QString &payload);
     void estimateTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload);
     void researchFetch(QUrl url,int redirects,const QString &run,const QString &context,const QString &requested);

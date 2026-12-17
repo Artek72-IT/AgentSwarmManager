@@ -1213,8 +1213,15 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
     if(uuid.isNull() || uuid.toString(QUuid::WithoutBraces)!=id)
         return fail(missing,"Task not found.");
     QJsonObject task;
-    // The administrator may also cancel or resume tasks queued from the Manager window; MCP stays limited to its own tasks.
-    if(!project.apiTaskStatus(id,task,!mcpRequest && method=="POST"))return fail(internal,"Could not read the task.");
+    // The administrator may also cancel or resume tasks queued from the Manager window; MCP stays limited to its own tasks
+    // and the runs of AgentWiki in its experiment, which it can start with start_wiki_research and start_wiki_update.
+    bool wikiRun=false;
+    if(mcpRequest){
+        QSqlQuery actor(project.db);
+        wikiRun=project.sql("SELECT 1 FROM jobs WHERE id=? AND actor='AgentWiki'",{id},&actor) && actor.next();
+    }
+    const bool anyTask=(!mcpRequest && method=="POST") || wikiRun;
+    if(!project.apiTaskStatus(id,task,anyTask))return fail(internal,"Could not read the task.");
     if(task.isEmpty())return fail(missing,"Task not found in the active project.");
     if(method=="POST" && segments.size()==2 && segments[1]=="cancel"){
         const QString state=task["state"].toString();
@@ -1226,9 +1233,10 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
         project.continueManagerRequestFor(id);
         send({202,"Accepted"},{{"id",id},{"task_url","/api/v1/tasks/"+id}});
     }else if(method=="GET" && segments.size()==1){
-        if(task["terminal"].toBool() && !task["result_saved"].toBool()){
+        // A test's result is saved in TestRuns once it ends; an AgentWiki run has none.
+        if(task["terminal"].toBool() && !task["result_saved"].toBool() && !wikiRun){
             project.saveApiTaskResult(id);
-            if(!project.apiTaskStatus(id,task))return fail(internal,"Could not read the task.");
+            if(!project.apiTaskStatus(id,task,anyTask))return fail(internal,"Could not read the task.");
         }
         send({200,"OK"},task);
     }else{

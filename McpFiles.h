@@ -3,7 +3,7 @@
 #include <QStringList>
 
 // Project files an MCP client may read or write in an MCP experiment (ManagerMcpConfig.cpp). Paths are relative to the
-// project folder, with / as separator. Reading: text files under TaskFiles, ProjectDocuments, WebAddons and Flusso.
+// project folder, with / as separator. Reading: text files under TaskFiles, ProjectDocuments, WebAddons, Flusso and Wiki.
 // Writing: documents under ProjectDocuments and the files of a web add-on under WebAddons/<name>/. These rules check
 // only the path text; the caller also refuses links and junctions on disk (tests/provider/McpFilesTest.cpp).
 namespace McpFiles{

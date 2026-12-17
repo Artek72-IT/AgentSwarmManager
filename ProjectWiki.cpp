@@ -144,6 +144,13 @@ bool ProjectPanel::loadWikiSettings(WikiSettings &settings){
     return true;
 }
 
+bool ProjectPanel::saveWikiSettings(const WikiSettings &settings){
+    const QString json=QString::fromUtf8(QJsonDocument(settings.toJson()).toJson(QJsonDocument::Compact));
+    if(!sql("INSERT OR REPLACE INTO wiki_settings(id,options) VALUES(1,?)",{json}))return false;
+    initialPromptCache.remove(wikiRole);
+    return true;
+}
+
 void ProjectPanel::showWikiSettings(){
     WikiSettings settings;
     if(!loadWikiSettings(settings)){
@@ -269,11 +276,9 @@ void ProjectPanel::showWikiSettings(){
         settings.sourcesPerUpdate=sources->value();
         settings.tokenBudget=tokens->value();
         settings.includeTaskFiles=includeTasks->isChecked();
-        const QString json=QString::fromUtf8(QJsonDocument(settings.toJson()).toJson(QJsonDocument::Compact));
-        if(!sql("INSERT OR REPLACE INTO wiki_settings(id,options) VALUES(1,?)",{json})){
+        if(!saveWikiSettings(settings)){
             QMessageBox::warning(&dialog,"Wiki settings","Could not save the project Wiki settings.");return false;
         }
-        initialPromptCache.remove(wikiRole);
         return true;
     };
     connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{if(store())dialog.accept();});
@@ -598,32 +603,30 @@ void ProjectPanel::openWikiFolder(){
 }
 
 void ProjectPanel::enqueueWiki(){
-    if(documentImport){
-        QMessageBox::information(this,"Project Wiki","Wait for the current document import to finish.");return;
-    }
+    if(!documentImport && !save())return;
+    QString message;
+    const int queued=queueWikiUpdate(message);
+    if(queued==0)QMessageBox::information(this,"Project Wiki",message);
+    else if(queued<0)QMessageBox::warning(this,"Project Wiki",message);
+}
+
+int ProjectPanel::queueWikiUpdate(QString &message,QString *queued){
+    if(documentImport){message="Wait for the current document import to finish.";return 0;}
     QSqlQuery running(db);
-    if(!sql("SELECT 1 FROM jobs WHERE actor=? AND state IN ('in coda','attivo','interrotto') LIMIT 1",{wikiRole},&running))return;
-    if(running.next()){
-        QMessageBox::information(this,"Project Wiki","A Wiki update is already queued, running or interrupted.");
-        return;
+    if(!sql("SELECT 1 FROM jobs WHERE actor=? AND state IN ('in coda','attivo','interrotto') LIMIT 1",{wikiRole},&running)){
+        message="Could not read the task queue.";return -1;
     }
+    if(running.next()){message="A Wiki update or web research is already queued, running or interrupted.";return 0;}
     running.finish();
-    if(!save())return;
     QJsonObject data;
     QString error;
-    if(!taskConfiguration(data,error)){
-        QMessageBox::warning(this,"Project Wiki",error.isEmpty()?QString("Agent configuration unavailable."):error);return;
-    }
+    if(!taskConfiguration(data,error)){message=error.isEmpty()?QString("Agent configuration unavailable."):error;return -1;}
     const auto settings=WikiSettings::fromJson(data["wikiSettings"].toObject());
     QJsonArray pending;
     int skipped=0;
-    if(!scanWiki(pending,skipped,error,settings.includeTaskFiles)){
-        QMessageBox::warning(this,"Project Wiki",error);return;
-    }
+    if(!scanWiki(pending,skipped,error,settings.includeTaskFiles)){message=error;return -1;}
     const QString skippedText=QString("Sources skipped: %1.").arg(skipped);
-    if(pending.isEmpty()){
-        QMessageBox::information(this,"Project Wiki","The Wiki is up to date. "+skippedText);return;
-    }
+    if(pending.isEmpty()){message="The Wiki is up to date. "+skippedText;return 0;}
     if(settings.sourcesPerUpdate>0 && pending.size()>settings.sourcesPerUpdate){
         data["wikiDeferred"]=pending.size()-settings.sourcesPerUpdate;
         while(pending.size()>settings.sourcesPerUpdate)pending.removeLast();
@@ -632,7 +635,9 @@ void ProjectPanel::enqueueWiki(){
     data["wikiPosition"]=0;
     data["wikiSkipped"]=skipped;
     data["web"]=false;
-    if(!queueProjectJob(wikiRole,data,settings.tokenBudget))QMessageBox::warning(this,"Project Wiki","Could not queue AgentWiki.");
+    if(!queueProjectJob(wikiRole,data,settings.tokenBudget,queued)){message="Could not queue AgentWiki.";return -1;}
+    message=QString("Wiki update queued: %1 sources. ").arg(pending.size())+skippedText;
+    return 1;
 }
 
 void ProjectPanel::continueWiki(){

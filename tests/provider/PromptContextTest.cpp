@@ -120,6 +120,18 @@ int main(int argc,char **argv){
         const QString source=wikiSourceInstructions({{"cmd_a","read_wiki_source"},{"cmd_b","publish_wiki"}},700);
         expect(source.contains("read_wiki_source = cmd_a") && source.contains("publish_wiki = cmd_b") && source.contains("to 700 characters"),"Wiki source instructions");
     }
+    {   // The token budget of a web research run, as AgentWiki is told it.
+        expect(requestsLeft(89298,90105,35000)==0,"no request when the next reservation does not fit (project 22)");
+        expect(requestsLeft(160000,90000,35000)==3,"the next one, then one per request cost");
+        expect(requestsLeft(100,0,0)==101,"a zero cost counts as one token");
+        expect(researchBudgetNote(0,10,1,1,"cmd_p","cmd_f").isEmpty(),"no budget, no note");
+        const QString plenty=researchBudgetNote(2000000,500000,90000,35000,"cmd_p","cmd_f");
+        expect(plenty.contains("Tokens: 500000 of 2000000 used, about 41 requests left.") && !plenty.contains("cmd_f"),"plenty left: numbers only");
+        const QString low=researchBudgetNote(2000000,1700000,90000,35000,"cmd_p","cmd_f");
+        expect(low.contains("about 7 requests left") && low.contains("running low") && low.contains("cmd_p") && low.contains("cmd_f"),"running low");
+        const QString last=researchBudgetNote(2000000,1850000,90000,35000,"cmd_p","cmd_f");
+        expect(last.contains("about 2 requests left") && last.contains("almost used") && last.contains("Start no new search"),"almost used");
+    }
 
     std::printf("%d/%d checks passed\n",passed,passed+failed);
     return failed?1:0;

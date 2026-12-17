@@ -2,6 +2,7 @@
 // download, page text, file names.
 // Usage: WebResearchTest.exe   (prints one line per failed check and the count of passed checks)
 #include "../../WebResearch.h"
+#include <QFile>
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -30,6 +31,13 @@ bool accepted(const char *url){
 int main(int argc,char **argv){
     QCoreApplication app(argc,argv);
     using namespace WebResearch;
+    // WebResearchTest page.html: print the text a saved page would get, to check the extraction on real pages.
+    if(argc==2){
+        QFile file(QString::fromLocal8Bit(argv[1]));
+        if(!file.open(QIODevice::ReadOnly))return 2;
+        std::fputs(pageText(file.readAll(),"text/html").toUtf8().constData(),stdout);
+        return 0;
+    }
 
     // Search requests.
     {
@@ -93,6 +101,29 @@ int main(int argc,char **argv){
                "HTML text: "+QString(text).replace('\n',"\\n"));
         expect(pageTitle(html)=="Acme & Co","page title");
         expect(pageText("a,b\r\n1,2\r\n","text/csv")=="a,b\n1,2","CSV kept as it is");
+        const QString body=QString("The quarterly results were strong. ").repeated(15);
+        const QByteArray site=("<html><body><a href='#c'>Skip to main content</a><nav><ul><li>Home</li><li>Stocks</li></ul></nav>"
+            "<header><p>Site header</p></header><main><h1>Results</h1><p>"+body+"</p><aside>Related: other news</aside>"
+            "</main><footer><p>Copyright 2026</p></footer></body></html>").toUtf8();
+        const QString cleaned=pageText(site,"text/html");
+        expect(cleaned.startsWith("Results\n\nThe quarterly") && !cleaned.contains("Home") && !cleaned.contains("Site header") &&
+               !cleaned.contains("Related") && !cleaned.contains("Copyright") &&
+               !cleaned.contains("Skip to"),"main content without menus, sidebars and footers: "+QString(cleaned).left(80));
+        const QByteArray articles=("<html><body><nav>Menu</nav><article><p>Short teaser.</p></article><article><h2>Story</h2><p>"+
+            body+"</p></article><footer>Contacts</footer></body></html>").toUtf8();
+        const QString story=pageText(articles,"text/html");
+        expect(story.startsWith("Story") && !story.contains("teaser") && !story.contains("Contacts"),"the longest article");
+        const QByteArray small="<html><body><nav>Menu</nav><main><p>Too short to trust.</p></main><p>Other text.</p></body></html>";
+        const QByteArray webForms=("<html><body><form action='default.aspx'><nav>Web Menu</nav><div><h1>Q3 results</h1><p>"+body+
+            "</p></div><footer>Contacts</footer></form></body></html>").toUtf8();
+        const QString aspx=pageText(webForms,"text/html");
+        expect(aspx.startsWith("Q3 results") && !aspx.contains("Web Menu") && !aspx.contains("Contacts"),"a page inside one form (ASP.NET)");
+        const QString kept=pageText(small,"text/html");
+        expect(kept.contains("Too short") && kept.contains("Other text") && !kept.contains("Menu"),"a short main keeps the whole page");
+        const QByteArray filing=("<html><body><div style='display:none'><ix:header><ix:hidden>falseAugust302026FY</ix:hidden></ix:header></div>"
+            "<p>"+QString("x").repeated(200)+"</p><p>Annual report text.</p></body></html>").toUtf8();
+        const QString annual=pageText(filing,"text/html");
+        expect(annual=="Annual report text.","XBRL header and machine strings dropped: "+annual.left(60));
         expect(textContent("text/html; charset=UTF-8") && textContent("application/json") && !textContent("application/pdf") &&
                !textContent("image/png"),"downloaded content types");
     }

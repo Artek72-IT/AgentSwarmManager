@@ -47,21 +47,40 @@ const QList<ConfigTool> &configTools(){
         {"approve_flow","flow/approve","Approve a flow revision so tasks can run it.",
             {{"revision",QJsonObject{{"type","integer"},{"description","The revision get_flow shows."}}}},{"revision"}},
         {"list_schedules","schedules","List the recurring tasks: name, assignment, interval, next and last run, last outcome.",{},{}},
-        {"save_schedule","schedules/save","Create or update a recurring task that submits an AgentMaster assignment every N minutes "
-            "while the experiment is open. Without id it creates one. start: ISO 8601 first run (time without offset is local), "
-            "default now; on update, leave it out to keep the next run.",
+        {"save_schedule","schedules/save","Create or update a recurring task that runs every N minutes while the experiment is "
+            "open: an AgentMaster assignment, or with agent AgentWiki a Wiki web research whose brief is the markdown. "
+            "{{file TaskFiles/name.md}} in the markdown is replaced by that file when the run starts. Without id it creates one. "
+            "start: ISO 8601 first run (time without offset is local), default now; on update, leave it out to keep the next run.",
             {{"id",stringField("Existing recurring task id, to update it.")},{"name",stringField("1-80 characters.")},
              {"markdown",stringField("The assignment for AgentMaster.")},
              {"every_minutes",QJsonObject{{"type","integer"},{"minimum",5},{"maximum",527040}}},
              {"start",stringField("First run, ISO 8601.")},{"enabled",QJsonObject{{"type","boolean"}}},
-             {"token_budget",QJsonObject{{"type","integer"},{"minimum",0},{"description","Per run; 0 = project budget."}}}},
+             {"token_budget",QJsonObject{{"type","integer"},{"minimum",0},{"description","Per run; 0 = project budget."}}},
+             {"agent",QJsonObject{{"type","string"},{"enum",QJsonArray{"AgentMaster","AgentWiki"}},
+                 {"description","Who runs it: AgentMaster (default) or AgentWiki for a Wiki web research."}}}},
             {"name","markdown","every_minutes"}},
         {"run_schedule","schedules/run","Start one run of a recurring task now, without moving its schedule. Returns the task id.",
             {{"id",stringField("Recurring task id.")}},{"id"}},
         {"delete_schedule","schedules/delete","Delete a recurring task; tasks it started are kept.",{{"id",stringField("Recurring task id.")}},{"id"}},
-        {"list_files","files/list","List files under TaskFiles, ProjectDocuments, WebAddons or Flusso, or a folder inside them.",
+        {"get_wiki","wiki","Read the project Wiki: its settings (web research on/off, search service, searches and pages per run, "
+            "note sizes, token budgets, research brief), whether the search service has a key (true/false only), the published "
+            "notes with their dates, and the latest AgentWiki runs with their state. Read a note with read_file.",{},{}},
+        {"set_wiki","wiki/set","Change Wiki settings: send only the keys to change, with the names and types get_wiki shows "
+            "(for example webResearch, searchService, searchesPerRun, pagesPerRun, topicChars, researchTokenBudget, "
+            "researchBrief). Numbers are kept within their ranges; the reply shows the saved values. The search key is set "
+            "by the user in Manager, never here.",{{"settings",QJsonObject{{"type","object"}}}},{"settings"}},
+        {"start_wiki_research","wiki/research","Start one Wiki web research run by AgentWiki now. brief: the research "
+            "assignment (default: the brief saved in the Wiki settings); {{file TaskFiles/name.md}} is replaced by that file. "
+            "A run continues the previous runs of the same brief that stopped before completing. Returns the task id: follow "
+            "it with get_status and get_result.",
+            {{"brief",stringField("Research assignment in Markdown.")},
+             {"token_budget",QJsonObject{{"type","integer"},{"minimum",0},
+                 {"description","For this run; 0 = the Wiki research budget, then the Wiki one, then the project's."}}}},{}},
+        {"start_wiki_update","wiki/update","Start a Wiki update now: AgentWiki writes a note for each project source "
+            "(TaskFiles, ProjectDocuments) not yet published. Returns the task id, or an error when the Wiki is up to date.",{},{}},
+        {"list_files","files/list","List files under TaskFiles, ProjectDocuments, WebAddons, Flusso or Wiki, or a folder inside them.",
             {{"folder",stringField("For example TaskFiles or WebAddons/classifica.")}},{"folder"}},
-        {"read_file","files/read","Read a text file under TaskFiles, ProjectDocuments, WebAddons or Flusso (at most 256 KiB, "
+        {"read_file","files/read","Read a text file under TaskFiles, ProjectDocuments, WebAddons, Flusso or Wiki (at most 256 KiB, "
             "longer files are cut and marked truncated).",{{"path",stringField("Relative path, e.g. TaskFiles/report.csv.")}},{"path"}},
         {"write_file","files/write","Write a text file: a document under ProjectDocuments (.md .txt .csv .tsv .json; the document "
             "index is refreshed) or a web add-on file under WebAddons/<name>/ (.html .js .css .json .svg .md .txt .csv; an add-on "
@@ -80,7 +99,7 @@ QJsonObject configSchema(const ConfigTool &tool){
 
 // The bridge exposes experiment creation and test operations within the Manager's MCP scope.
 QJsonArray availableTools(){
-    const auto taskId=schema("task_id","Task ID returned by submit_task.");
+    const auto taskId=schema("task_id","Task ID returned by submit_task, start_wiki_research, start_wiki_update or run_schedule.");
     auto experiment=schema("name","Name under Progetti/McpExperiments. Reuse the name to reopen the project.");
     auto experimentProperties=experiment.value("properties").toObject();
     auto name=experimentProperties.value("name").toObject();
@@ -102,9 +121,9 @@ QJsonArray availableTools(){
     return {
         tool("create_project","Create and open a DeepSeek Flash experiment, or reopen it by name.",experiment),
         tool("submit_task","Replace AgentMaster's assignment with the supplied Markdown for a new test.",submission),
-        tool("get_status","Check a test's current state and token usage.",taskId),
-        tool("get_result","Read the outcome of a finished test, or its current state while pending.",taskId),
-        tool("cancel_task","Request cancellation of a test.",taskId)
+        tool("get_status","Check the current state and token usage of a test or of an AgentWiki run.",taskId),
+        tool("get_result","Read the outcome of a finished test or AgentWiki run, or its current state while pending.",taskId),
+        tool("cancel_task","Request cancellation of a test or of an AgentWiki run.",taskId)
     };
 }
 

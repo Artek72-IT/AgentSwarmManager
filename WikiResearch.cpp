@@ -4,6 +4,7 @@
 #include "TestHooks.h"
 #include "WebResearch.h"
 #include "PromptHistory.h"
+#include "PromptContext.h"
 #include <QCryptographicHash>
 #include <QHostInfo>
 #include <QSaveFile>
@@ -168,6 +169,24 @@ QString ProjectPanel::previousResearchRuns(const QString &briefDigest,int &count
         "This run continues them. The notes they published are current: do not research them again unless the assignment "
         "asks for something they lack; cover first what is still missing. The pages they saved can be read with read_web_page "
         "and cited as evidence by their file name (Wiki/Web/...), without downloading them again.\n\n"+sections.join("\n\n");
+}
+
+QString ProjectPanel::researchStatus(const QHash<QString,QString> &commands){
+    const auto settings=WikiSettings::fromJson(snapshot.value("wikiSettings").toObject());
+    QStringList notes;
+    for(const auto &note:snapshot.value("researchPublishedNotes").toArray())notes.append(note.toString().section('/',-1).chopped(3));
+    QString status="## State of this run\n\n"+
+        QString("Notes published: %1%2. Searches: %3 of %4. Pages read: %5 of %6.")
+            .arg(notes.size()).arg(notes.isEmpty()?QString():" ("+notes.join("; ")+")")
+            .arg(snapshot.value("researchSearches").toInt()).arg(settings.searchesPerRun)
+            .arg(snapshot.value("researchPages").toInt()).arg(settings.pagesPerRun);
+    QSqlQuery q(db);
+    if(!sql("SELECT b.budget,COALESCE(SUM(COALESCE(r.used,r.reserved)),0),AVG(r.used),"
+            "(SELECT reserved FROM runs WHERE task_id=b.task_id AND agent=? ORDER BY rowid DESC LIMIT 1) FROM job_budgets b "
+            "LEFT JOIN runs r ON r.task_id=b.task_id AND r.provider IS NOT 'Locale' AND r.agent IS NOT 'CondenserAgent' "
+            "WHERE b.task_id=? GROUP BY b.task_id",{wikiRole,taskId},&q) || !q.next())return status;
+    return status+Prompt::researchBudgetNote(q.value(0).toLongLong(),q.value(1).toLongLong(),q.value(3).toLongLong(),
+        q.value(2).toLongLong(),commands.key("publish_topic"),commands.key("finish_research"));
 }
 
 void ProjectPanel::startWikiResearch(){
@@ -337,6 +356,9 @@ void ProjectPanel::wikiResearchTool(const QString &action,const QString &run,con
         QString error;
         if(!refreshWikiIndex(error))log("Could not refresh the Wiki index | "+error);
         snapshot["researchPublished"]=snapshot.value("researchPublished").toInt()+1;
+        auto titles=snapshot.value("researchPublishedNotes").toArray();
+        if(!titles.contains(note))titles.append(note);
+        snapshot["researchPublishedNotes"]=titles;
         timeline("wiki.topic_published",wikiRole,run,{{"note",note},{"evidence",evidence.size()}});
         owner->updateWorkflowProgress("wiki",{},0,0,"Published | "+note);
         respond("Saved "+note+QString(" with %1 evidence items.").arg(evidence.size()),true);
