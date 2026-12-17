@@ -104,6 +104,17 @@ def main():
             if time.time() > deadline or manager.poll() is not None:
                 raise RuntimeError("the Manager did not open the experiment")
             time.sleep(0.3)
+
+        # A new project gives AgentWiki the local provider: with no local model (the CI) its runs are blocked at once,
+        # with one (a user's machine) they wait. On DeepSeek, with the fake key and the closed port, every machine waits.
+        def admin_call(method, path, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            request = urllib.request.Request(f"http://127.0.0.1:{api_port}/api/v1{path}", data=data, method=method,
+                                             headers={"Authorization": "Bearer " + admin, "Content-Type": "application/json"})
+            return json.loads(urllib.request.urlopen(request, timeout=10).read())
+        catalog = admin_call("GET", "/agents")["catalog"]
+        deepseek = next(iter(catalog.get("DeepSeek", {})), "")
+        admin_call("PUT", "/agents", {"project": name, "agents": [{"id": "AgentWiki", "provider": "DeepSeek", "model": deepseek, "reasoning": ""}]})
         bridge_env = dict(env, ASM_MANAGER_MCP_TOKEN=hmac.new(admin.encode(), CONTEXT, hashlib.sha256).hexdigest())
         bridge = Bridge(bridge_env)
         bridge.rpc("initialize", {"protocolVersion": "2025-06-18"})
