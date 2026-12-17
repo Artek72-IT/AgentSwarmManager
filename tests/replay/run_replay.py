@@ -161,6 +161,9 @@ class ReplayServer:
                                   "aliases": {alias: operation for operation, alias in operations.items()},
                                   "body": body})
             index = self.position
+            limit = body.get("max_tokens")
+            if not claude and isinstance(limit, int) and not 1 <= limit <= 393216:  # as DeepSeek answers
+                self.failures.append(f"request from {actor}: max_tokens {limit} outside [1, 393216]")
             if index >= len(self.steps):
                 self.failures.append(f"request {index + 1} from {actor}: no scripted response left")
                 return 500, {"error": {"message": "replay: no scripted response left"}}
@@ -381,6 +384,8 @@ def configure(database, settings):
                     (provider, settings.get("model", default_model)))
         if "wiki" in settings:  # Wiki settings, e.g. {"webResearch": true}
             con.execute("INSERT OR REPLACE INTO wiki_settings(id, options) VALUES(1, ?)", (json.dumps(settings["wiki"]),))
+        for agent, tokens in settings.get("output_tokens", {}).items():
+            con.execute("INSERT OR REPLACE INTO agent_cloud_output(id, max_tokens) VALUES(?, ?)", (agent, tokens))
         for agent, tokens in settings.get("context_tokens", {}).items():
             con.execute("INSERT OR REPLACE INTO agent_cloud_context(id, max_tokens) VALUES(?, ?)", (agent, tokens))
     con.close()

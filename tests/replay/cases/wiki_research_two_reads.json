@@ -1,11 +1,14 @@
 {
-  "title": "AgentWiki web research that asks for two consultations in one response, without resoconto, as DeepSeek does: the Manager runs both (read_progress and search_wiki) and passes both results; AgentWiki keeps no action diary, so it needs no note per call",
+  "title": "AgentWiki web research that asks for two consultations in one response, without resoconto, as DeepSeek does: the Manager runs both (read_progress and search_wiki) and passes both results; AgentWiki keeps no action diary, so it needs no note per call The AgentWiki output limit is set above DeepSeek's maximum: the Manager sends 393,216.",
   "settings": {
     "wiki": {
       "webResearch": true,
       "searchService": "Tavily",
       "searchesPerRun": 2,
       "pagesPerRun": 2
+    },
+    "output_tokens": {
+      "AgentWiki": 1400000
     }
   },
   "web": {

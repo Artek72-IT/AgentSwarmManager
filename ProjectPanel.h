@@ -55,6 +55,10 @@ private:
         if(provider=="DeepSeek" || provider=="Claude")return 32768;  // reasoning counts toward the limit
         return role.startsWith("AgentCoder")?4096:2048;
     }
+    // The largest output a provider accepts: DeepSeek refuses max_tokens above 393,216 with HTTP 400.
+    static int cloudOutputCeiling(const QString &provider){
+        return provider=="DeepSeek"?393216:std::numeric_limits<int>::max();
+    }
     QSpinBox *cloudOutputTokens = nullptr;
     // Input prepared for each cloud request, in tokens (about two bytes of prompt each).
     static constexpr int defaultCloudContextTokens=16384;

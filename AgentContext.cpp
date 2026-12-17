@@ -48,7 +48,7 @@ bool ProjectPanel::turnContext(TurnPlan &t){
     auto &toolCatalog=t.toolCatalog;
     const QSettings localSettings("AgentSwarmManager","Locale");
     const int maxOutput=qMax(1,local?localSettings.value("maxOutput",2048).toInt():
-        runProfile.value("maxOutputTokens").toInt(defaultCloudOutputTokens(runActor,service)));
+        qMin(runProfile.value("maxOutputTokens").toInt(defaultCloudOutputTokens(runActor,service)),cloudOutputCeiling(service)));
     // Cloud prompt retention is independent of the requested generation length.
     const qint64 inputTokens=local?qMax<qint64>(0,qint64(localSettings.value("context",16384).toInt())/
         qMax(1,localSettings.value("slots",1).toInt())-maxOutput-512):
