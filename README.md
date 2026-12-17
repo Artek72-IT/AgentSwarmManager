@@ -27,10 +27,10 @@ Most agent frameworks give the model a shell and hope for the best. That is fine
 | Agent | Role |
 |---|---|
 | **AgentMaster** | Interprets the assignment, plans, delegates, evaluates the evidence and closes the task. |
-| **AgentCoder** | Writes tools in Python or C++17, with a usage guide for each tool. Several Coders can work in parallel. |
+| **AgentCoder** | Writes tools in Python or C++17, with a usage guide for each tool. With several Coders (AgentCoder1, AgentCoder2…), tasks running in parallel get different Coders. |
 | **AgentInspector** | Reviews every source before it is compiled or run, and returns a score and a verdict. |
-| **AgentWorker** | Carries out bounded sub-tasks, such as analysis, comparison or extraction. |
-| **AgentWiki** | Reads project sources and writes verified wiki notes. |
+| **AgentWorker** | Carries out bounded sub-tasks, such as analysis, comparison or extraction. Tasks running in parallel can use it at the same time. |
+| **AgentWiki** | Reads project sources, or researches the web on an assignment, and writes verified wiki notes. |
 | **CondenserAgent** | Summarizes older history so long tasks fit in the model's context. |
 | **FlowChartAgent** | In flow mode, turns a long assignment (a book, a video, a large project) into the project flow: work nodes in order, each with an end clause the Manager checks. |
 
@@ -40,6 +40,7 @@ Each agent receives only its own role prompt, the data that is relevant to it an
 
 - **Verified notes.** AgentWiki turns project sources into Markdown notes. Each note cites an exact excerpt, which the Manager checks word for word against the source, and is tied to a specific revision of that source.
 - **Long sources.** These are read page by page. The Manager keeps track of the position, and the agent carries its observations from one page to the next.
+- **Web research.** On an assignment (for example a list of topics and the sections each note must have), AgentWiki searches the web with Tavily or Brave Search, saves the pages it reads in `Wiki/Web/` and publishes topic notes that cite them. A run has its own limits (searches, pages, token budget) and can be repeated as a recurring task; a run that stopped picks up where it left off.
 - **Search and reading.** Agents use `search_wiki` and `read_wiki`. With the decision model enabled, the Manager can pick the right note in advance and hand it to AgentMaster, which saves model turns.
 - **Readable by people too.** The wiki is a plain folder of Markdown files, so you can browse it from the app or open it in Obsidian.
 
@@ -54,24 +55,28 @@ Each agent receives only its own role prompt, the data that is relevant to it an
 
 A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, for example "search the documents first", "read this wiki note" or "this search found nothing, try another source". It chooses only among alternatives that the Manager has already validated, so it cannot step outside the rules. Every decision is logged with its latency and fallback. Modes range from *observe only* to *route startup and recovery*, so its contribution can be measured before it is trusted.
 
+- **Decision profiles.** In `DECISIONI.json` each project defines what agents may ask the decision model with the `decide` operation: the input (fields the agent passes, project files and, for each Wiki topic note, its sections), the question with 2 to 6 answers, and the output (shown to the agent ranked by score, recorded in a CSV, or both). Profiles are edited and tested with a sample input from **Decision Models → Project profiles…** or the dashboard's **Decisioni** tab; for example, one question per company note tells which stocks a news item touches.
+- **Estimates.** With `estimate` the Master records the model's probability for each outcome of a scenario, without seeing it, so the estimates can be compared with what happened.
+
 ### Local and cloud models
 
 - **Local models** run with llama.cpp on GGUF files: each model is loaded on demand, with an optional draft model for faster generation.
 - **Cloud providers** are DeepSeek, OpenAI, Claude, and the ChatGPT sign-in path available in the app.
   - **Claude** works only with an Anthropic API key from the Claude Console. A Claude Pro or Max subscription cannot be used: Anthropic's terms do not allow third-party apps to use claude.ai sign-in or subscription credentials.
-- **Provider and model per agent.** You can, for example, run a cloud model as Master and a local model as Worker.
+- **Provider and model per agent.** One task can mix them: for example the Master on Claude, the Coders on OpenAI, AgentWorker on DeepSeek and CondenserAgent on a local model (the replay case `mixed_providers` checks this combination).
 - **Recurring tasks.** An assignment can be submitted by the Manager itself at a fixed interval (every N minutes, hours or days) while the project is open, from the window or the web dashboard.
 - **Budgets.** Each task has a token budget, the project has an overall ceiling, and each profile has a maximum response size.
 
 ### API, MCP and automation
 
 - **HTTP API** (`/api/v1`, bearer token): manage projects, agents, tasks, OCR runs and paused commands. A headless `--api-only` mode starts the Manager without a window.
-- **MCP bridge** (`ManagerMcpBridge.exe`, STDIO): lets an MCP client such as Claude or another assistant create experiments and submit, monitor or cancel tasks.
+- **MCP bridge** (`ManagerMcpBridge.exe`, STDIO): lets an MCP client such as Claude or another assistant create experiments and submit, monitor or cancel tasks, and read, configure and start the Wiki and its web research.
 - **File command queue:** another program can drive the Manager by dropping JSON files into a folder.
-- **Local web dashboard** on `127.0.0.1`, in English or Italian (a button switches the language), with five tabs:
+- **Local web dashboard** on `127.0.0.1`, in English or Italian (a button switches the language), with six tabs:
   - **Overview:** task counters, cloud tokens against the project limit, provider balance and usage, service status, and token usage by agent and by provider.
   - **Tasks:** submit assignments and watch each task live. An animated agent-flow diagram shows the active agent pulsing and requests travelling through the Manager. The tab also has a phase stepper, a per-agent activity timeline, a cumulative token chart, the task budget and a filterable event log.
   - **Flow:** the project flow as a diagram of nodes, with each node's state, executor, goal and end clauses, the tokens of the flow's tasks, JSON editing and revision requests, and the answers to nodes that wait for the user.
+  - **Decisioni (Decisions):** the project's decision profiles: input, question and output of each, which agents have `decide`, and a test with the local model.
   - **Progress:** the project's progress journal.
   - **Settings:** task options, agent profiles, API keys, the project token limit and the document index.
   - **Project add-ons:** a project can add its own tabs, such as charts or reports of its results, from `WebAddons/<name>/`. Each runs sandboxed and sees only the project files it declares.
@@ -81,7 +86,7 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
 
 - **Progress journal.** `ProjectDocuments/AVANZAMENTO.md` holds the project state and its history. The Manager adds the outcome of every task. If a task fails or is cancelled, the Manager restores the previous state and marks that task's notes as unconfirmed.
 - **Checkpoints and resume.** A task can resume from its last checkpoint: a model request, a web page, an approved compilation.
-- **Several tasks in parallel,** with a limit on execution slots. An optional pause stops the task before each Manager action and waits for your approval.
+- **Several tasks in parallel,** with a limit on execution slots. Each task delegates on its own, so several Coders and AgentWorker work at the same time (the replay case `parallel_workers_coders` checks four tasks at once). An optional pause stops the task before each Manager action and waits for your approval.
 - **Memory management.** Older steps are condensed, and agents can `recall` any earlier step by its number.
 
 ## Safety by design
