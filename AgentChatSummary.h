@@ -13,6 +13,7 @@ inline QString agentCommandSummary(const QString &operation){
         {"write_file","Salva un file."},{"apply_patch","Modifica un file."},
         {"search_text","Cerca testo nei file."},{"verify_file","Verifica un file."},
         {"verify_html","Verifica una pagina HTML."},{"read_page","Legge una pagina web."},{"estimate","Chiede una stima al modello decisionale locale."},
+        {"decide","Interroga il modello decisionale con un profilo del progetto."},
         {"read_progress","Consulta lo stato del progetto."},{"record_progress","Registra un aggiornamento del progetto."},
         {"recall","Recupera un passaggio precedente."},{"search_wiki","Cerca nella wiki."},
         {"read_wiki","Legge una scheda della wiki."},{"read_wiki_source","Legge la fonte di una scheda."},

@@ -1,0 +1,203 @@
+{
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 6,
+    "agent_tools_add": {
+      "AgentMaster": [
+        "decide"
+      ]
+    }
+  },
+  "project_files": {
+    "DECISIONI.json": {
+      "profiles": [
+        {
+          "id": "notizia_titoli",
+          "description": "Quali titoli della Wiki tocca una notizia",
+          "agents": [
+            "AgentMaster"
+          ],
+          "inputs": {
+            "notizia": "Testo della notizia"
+          },
+          "for_each": {
+            "wiki_notes": "^(?!Fattore)"
+          },
+          "state": "News: {{notizia}}\n\nPortfolio:\n{{file TaskFiles/portafoglio.md}}\n\nCompany: {{note.title}}\n{{note.section:Dipendenze}}",
+          "question": "Does the news affect this company?",
+          "options": {
+            "direct": "The news hits a central dependency.",
+            "indirect": "The news touches a secondary dependency.",
+            "none": "No link."
+          },
+          "output": {
+            "score": [
+              "direct",
+              "indirect"
+            ],
+            "min_score": 0.5,
+            "top": 5
+          }
+        },
+        {
+          "id": "rischio",
+          "description": "Rischio della notizia, registrato e non mostrato",
+          "agents": [
+            "AgentMaster"
+          ],
+          "inputs": {
+            "notizia": "Testo della notizia"
+          },
+          "state": "News: {{notizia}}",
+          "question": "How risky is this news for the portfolio?",
+          "options": {
+            "high": "High risk.",
+            "low": "Low risk."
+          },
+          "output": {
+            "show": false,
+            "record": "TaskFiles/decisioni_nascoste.csv"
+          }
+        }
+      ]
+    },
+    "Wiki/Index.md": "# Wiki\n\n## Argomenti\n\n- [PEP](Argomenti/PEP - PepsiCo.md)\n",
+    "Wiki/Argomenti/PEP - PepsiCo.md": "# PEP - PepsiCo\n\n## Attività\n- Bevande e snack.\n\n## Dipendenze\n- Packaging in alluminio e PET.\n",
+    "Wiki/Argomenti/BA - Boeing.md": "# BA - Boeing\n\n## Dipendenze\n- Certificazioni FAA.\n",
+    "Wiki/Argomenti/Fattore - Tassi.md": "# Fattore - Tassi\n\n## Titoli della lista che ne dipendono\n- BA.\n"
+  },
+  "task_files": {
+    "portafoglio.md": "PEP 10 azioni\n"
+  },
+  "decision": {
+    "choice": "low",
+    "probabilities": {
+      "high": 0.3,
+      "low": 0.7
+    }
+  },
+  "decisions_by_state": [
+    {
+      "contains": "Company: PEP - PepsiCo",
+      "choice": "direct",
+      "probabilities": {
+        "direct": 0.81,
+        "indirect": 0.12,
+        "none": 0.07
+      }
+    },
+    {
+      "contains": "Company: BA - Boeing",
+      "choice": "none",
+      "probabilities": {
+        "direct": 0.04,
+        "indirect": 0.06,
+        "none": 0.9
+      }
+    }
+  ],
+  "markdown": "Valuta quali titoli tocca la notizia sull'alluminio, poi rispondi FATTO.",
+  "timeout_s": 120,
+  "title": "decide runs a profile of DECISIONI.json: one question per Wiki topic note (the Fattore note excluded by the filter), with a TaskFiles file in the state, answers ranked by score for the Master; an extra input field is refused; a profile with show false records the answer in its CSV without showing it",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "decide",
+          "args": {
+            "profile": "notizia_titoli",
+            "input": {
+              "notizia": "Aluminum can prices jump 18% after new US tariffs."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Decision notizia_titoli on 2 Wiki notes, ranked by direct + indirect, at least 50%",
+        "1. PEP - PepsiCo (Wiki/Argomenti/PEP - PepsiCo.md): 93%, direct",
+        "Not listed: 1 notes"
+      ],
+      "reject_prompt": [
+        "Fattore - Tassi (Wiki"
+      ],
+      "calls": [
+        {
+          "op": "decide",
+          "args": {
+            "profile": "notizia_titoli",
+            "input": {
+              "notizia": "Aluminum can prices jump 18% after new US tariffs.",
+              "extra": "x"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "input.extra is not a field of profile notizia_titoli"
+      ],
+      "calls": [
+        {
+          "op": "decide",
+          "args": {
+            "profile": "rischio",
+            "input": {
+              "notizia": "Aluminum can prices jump 18% after new US tariffs."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Decision rischio recorded in TaskFiles/decisioni_nascoste.csv and not shown"
+      ],
+      "reject_prompt": [
+        "low (70%)"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "FATTO"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "events": [
+      "decision.profile"
+    ],
+    "event_details": [
+      {
+        "type": "decision.profile",
+        "contains": "\"profile\":\"notizia_titoli\""
+      }
+    ],
+    "decisions": [
+      "Portfolio:\nPEP 10 azioni",
+      "Company: BA - Boeing\n- Certificazioni FAA."
+    ],
+    "files": [
+      {
+        "path": "TaskFiles/decisioni_nascoste.csv",
+        "contains": [
+          "time_utc,task,profile,note,choice,score",
+          "\"rischio\"",
+          "\"low\"",
+          "replay-decision"
+        ]
+      }
+    ]
+  }
+}

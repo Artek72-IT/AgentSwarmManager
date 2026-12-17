@@ -295,6 +295,39 @@ For a single Master search or an anticipated consultation, the Manager can open 
 
 The timeline event `decision.wiki` records the number of candidates, the choice, the path, the inclusion of the note, the model, the duration and any error. A direct read has zero decision time.
 
+### Decision profiles with `decide`
+
+With `decide` an agent asks the local decision model through a **profile** defined for the project in `DECISIONI.json`, next to `TOOL_AGENTI.json`. The profile sets three things: the input (what the agent passes and which project texts the Manager adds), the question with its possible answers, and the output (what the agent receives and what is recorded). The Manager reads the file when each task starts; an invalid file stops the start with the name of the profile and of the field to fix.
+
+```json
+{"profiles": [{
+  "id": "notizia_titoli",
+  "description": "Which Wiki stocks a news item touches",
+  "agents": ["AgentMaster"],
+  "inputs": {"notizia": "News text"},
+  "for_each": {"wiki_notes": "^(?!Fattore)"},
+  "state": "News: {{notizia}}\n\nCompany: {{note.title}}\n{{note.section:Attività}}\n{{note.section:Dipendenze}}",
+  "question": "Given the dependencies documented for this company, does the news affect its results?",
+  "options": {"direct": "Central dependency.", "indirect": "Secondary dependency.", "none": "No link."},
+  "output": {"score": ["direct", "indirect"], "min_score": 0.5, "top": 5, "record": "TaskFiles/decisioni.csv"}
+}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `id`, `description` | Profile name (lowercase, digits, `_`) and the description shown to the agent. |
+| `agents` | Agents that may use it; `decide` must also be in their list in `TOOL_AGENTI.json`. |
+| `inputs` | Text fields the agent passes in `input`, name → description (up to 8, 8,000 characters in all). |
+| `for_each` | Optional: `{"wiki_notes": "<regular expression on the title>"}` asks one question per note published in `Wiki/Argomenti` whose title matches (empty: all; at most 60). |
+| `state` | The text sent to the model. Placeholders: `{{name}}` for an input field, `{{file TaskFiles/name.md}}` for a file and, with `for_each`, `{{note.title}}`, `{{note.path}}`, `{{note.text}}`, `{{note.section:Heading}}` (the note's `## Heading` section). At most 6,000 characters before the files. |
+| `question`, `options` | The question and 2 to 6 possible answers, name → description. |
+| `output.show` | `true` (default): the agent receives the answer; `false`: the answer is only recorded, as with `estimate`. |
+| `output.score` | Answers whose probabilities add up to the score; empty: the probability of the chosen answer. |
+| `output.min_score`, `output.top` | With `for_each`: minimum score (0–1) and maximum number of notes listed to the agent. |
+| `output.record` | Optional: a `.csv` file in `TaskFiles` the Manager appends each answer to (time, task, profile, note, choice, score, probabilities, model, error, input). Required when `show` is false. |
+
+The agent calls `decide` with `profile` and `input`; the tool description lists its profiles and their fields. With `for_each` it receives the notes ranked by score, for example `1. PEP - PepsiCo, Inc (Wiki/Argomenti/…): 94%, direct - direct 71%, indirect 23%, none 6%`, and how many notes stayed below the threshold. The `decision.profile` event records the profile, number of questions, missed answers, model and duration. When the model does not answer, the agent is told and goes on.
+
 ### Master estimates with `estimate`
 
 The `estimate` operation lets the Master ask `d1-3B` for the probability of each outcome of a scenario. The Master passes `subject` (such as a symbol, up to 40 characters), `scenario` (the facts to judge, 20 to 4000 characters), `options` (2 to 6 outcomes, each with a lowercase id and a one-line description), and optionally `question` and `horizon_days` (1 to 365). The Manager sends the request to the local server configured in **Decision Models**, with the same timeout.

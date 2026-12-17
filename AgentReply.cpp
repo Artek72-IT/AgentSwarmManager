@@ -693,6 +693,7 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                     wikiResearchTool(action,id,args,payload);return;
                 }
                 if(action=="estimate"){estimateTool(actor,id,args,payload);return;}
+                if(action=="decide"){decideTool(actor,id,args,payload);return;}
                 if(action=="read_page"){ fetchPage(QUrl(args.value("url").toString()),actor,payload,previous); return; }
                 if(action=="list_tools" || action=="tool_guide" || action=="run_tool"){
                     if(!checkpointCall(actor,payload,action,id,args,{})){blockTask(actor,id,"Could not save the resume point");return;}

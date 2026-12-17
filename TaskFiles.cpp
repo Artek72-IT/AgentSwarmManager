@@ -219,6 +219,13 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
     if(actor=="AgentWiki" && (command=="recall" || command=="read_progress"))return true;
     // estimate (DecisionModels.cpp) is opt-in: only for the Master, and only when TOOL_AGENTI.json lists it.
     if(command=="estimate")return actor=="AgentMaster" && config.value(actor).toArray().contains(command);
+    // decide (DecisionModels.cpp) is opt-in too: TOOL_AGENTI.json lists it and DECISIONI.json has a profile for the agent.
+    if(command=="decide"){
+        if(!config.value(actor).toArray().contains(command))return false;
+        for(const auto &profile:snapshot.value("decisionProfiles").toArray())
+            if(profile.toObject().value("agents").toArray().contains(actor))return true;
+        return false;
+    }
     // FlowChartAgent only writes the flow: everything it needs is in its request.
     if(actor=="FlowChartAgent" || command=="submit_flow")
         return actor=="FlowChartAgent" && (command=="submit_flow" || command=="report_blocked");

@@ -293,6 +293,39 @@ Per una ricerca singola del Master o una consultazione anticipata, il Manager pu
 
 L'evento di timeline `decision.wiki` registra numero di candidati, scelta, percorso, inclusione della nota, modello, durata ed eventuale errore. Una lettura diretta ha durata decisionale zero.
 
+### Profili decisionali con `decide`
+
+Con `decide` un agente interroga il modello decisionale locale con un **profilo** definito per il progetto nel file `DECISIONI.json`, accanto a `TOOL_AGENTI.json`. Il profilo stabilisce tre cose: l'ingresso (cosa passa l'agente e quali testi del progetto il Manager aggiunge), la domanda con le risposte possibili, e l'uscita (cosa riceve l'agente e cosa resta registrato). Il Manager legge il file all'avvio di ogni task; un file non valido blocca l'avvio con il nome del profilo e del campo da correggere.
+
+```json
+{"profiles": [{
+  "id": "notizia_titoli",
+  "description": "Quali titoli della Wiki tocca una notizia",
+  "agents": ["AgentMaster"],
+  "inputs": {"notizia": "Testo della notizia"},
+  "for_each": {"wiki_notes": "^(?!Fattore)"},
+  "state": "News: {{notizia}}\n\nCompany: {{note.title}}\n{{note.section:Attività}}\n{{note.section:Dipendenze}}",
+  "question": "Given the dependencies documented for this company, does the news affect its results?",
+  "options": {"direct": "Central dependency.", "indirect": "Secondary dependency.", "none": "No link."},
+  "output": {"score": ["direct", "indirect"], "min_score": 0.5, "top": 5, "record": "TaskFiles/decisioni.csv"}
+}]}
+```
+
+| Campo | Significato |
+|---|---|
+| `id`, `description` | Nome del profilo (minuscole, cifre, `_`) e descrizione mostrata all'agente. |
+| `agents` | Agenti che possono usarlo; `decide` deve essere anche nella loro lista in `TOOL_AGENTI.json`. |
+| `inputs` | Campi di testo che l'agente passa in `input`, nome → descrizione (fino a 8, in tutto 8.000 caratteri). |
+| `for_each` | Facoltativo: `{"wiki_notes": "<espressione regolare sul titolo>"}` fa una domanda per ogni nota pubblicata in `Wiki/Argomenti` il cui titolo corrisponde (vuota: tutte; al massimo 60). |
+| `state` | Il testo inviato al modello. Segnaposto: `{{nome}}` per un campo d'ingresso, `{{file TaskFiles/nome.md}}` per un file, e con `for_each` `{{note.title}}`, `{{note.path}}`, `{{note.text}}`, `{{note.section:Titolo}}` (la sezione `## Titolo` della nota). Al massimo 6.000 caratteri prima dei file. |
+| `question`, `options` | La domanda e da 2 a 6 risposte possibili, nome → descrizione. |
+| `output.show` | `true` (predefinito): l'agente riceve la risposta; `false`: la risposta è solo registrata, come con `estimate`. |
+| `output.score` | Risposte le cui probabilità si sommano nel punteggio; vuoto: la probabilità della risposta scelta. |
+| `output.min_score`, `output.top` | Con `for_each`: punteggio minimo (0–1) e numero massimo di note elencate all'agente. |
+| `output.record` | Facoltativo: file `.csv` in `TaskFiles` a cui il Manager aggiunge ogni risposta (ora, task, profilo, nota, scelta, punteggio, probabilità, modello, errore, ingresso). Obbligatorio con `show` falso. |
+
+L'agente chiama `decide` con `profile` e `input`; la descrizione dello strumento elenca i suoi profili e i loro campi. Con `for_each` riceve le note ordinate per punteggio, per esempio `1. PEP - PepsiCo, Inc (Wiki/Argomenti/…): 94%, direct - direct 71%, indirect 23%, none 6%`, e quante note sono rimaste sotto la soglia. L'evento `decision.profile` registra profilo, numero di domande, risposte mancate, modello e durata. Se il modello non risponde, l'agente lo sa e prosegue.
+
 ### Stime del Master con `estimate`
 
 L'operazione `estimate` permette al Master di chiedere a `d1-3B` la probabilità di ciascun esito di uno scenario. Il Master passa `subject` (per esempio un simbolo, fino a 40 caratteri), `scenario` (i fatti da giudicare, da 20 a 4000 caratteri), `options` (da 2 a 6 esiti, ognuno con un id minuscolo e una descrizione di una riga), e facoltativamente `question` e `horizon_days` (da 1 a 365). Il Manager invia la richiesta al server locale configurato in **Decision Models**, con lo stesso timeout.

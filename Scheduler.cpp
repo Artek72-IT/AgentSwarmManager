@@ -32,6 +32,9 @@ bool ProjectPanel::taskConfiguration(QJsonObject &data,QString &configError){
     data["documentExtensions"]=documentExtensions;
     data["agentToolOptions"]=agentToolOptions;
     data["decisionConfiguration"]=decisionConfiguration();
+    QJsonArray decisionProfiles;
+    if(!loadDecisionProfiles(decisionProfiles,configError))return false;
+    data["decisionProfiles"]=decisionProfiles;
     WikiSettings wikiSettings;
     if(!loadWikiSettings(wikiSettings)){
         configError="Could not read the project Wiki settings.";

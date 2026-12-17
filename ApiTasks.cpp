@@ -63,7 +63,7 @@ bool ProjectPanel::recordApiExperiment(const QString &id,const QJsonObject &data
     QJsonObject settings;
     for(const auto key:{"localOnly","port","reviewThreshold","reviewLimit","masterLimit","useCondenser",
                         "useFlow","flowApproval","condenserTriggerTokens","condenserSummaryTokens","reviewHtml",
-                        "useMarkdownMemory","pauseManagerRequests","apiLocalModel","agentToolOptions","decisionConfiguration"})
+                        "useMarkdownMemory","pauseManagerRequests","apiLocalModel","agentToolOptions","decisionConfiguration","decisionProfiles"})
         if(data.contains(key))settings[key]=data.value(key);
     const auto checks=data.value("apiChecks").toArray();
     const QJsonObject manifest{{"schema_version",1},{"task_id",id},

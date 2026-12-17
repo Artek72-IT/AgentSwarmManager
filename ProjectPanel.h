@@ -424,6 +424,10 @@ private:
     QString researchStatus(const QHash<QString,QString> &commands);
     void wikiResearchTool(const QString &action,const QString &run,const QJsonObject &args,const QString &payload);
     void estimateTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload);
+    // DECISIONI.json: the decision profiles of the project, checked, as a JSON list (empty when the file is missing).
+    bool loadDecisionProfiles(QJsonArray &profiles,QString &error) const;
+    // decide: an agent asks the local decision model with one of the project's profiles (DecisionProfiles.h).
+    void decideTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload);
     void researchFetch(QUrl url,int redirects,const QString &run,const QString &context,const QString &requested);
     QString searchKey(const QString &service);
     QStringList researchNotePaths() const;

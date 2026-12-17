@@ -72,6 +72,7 @@ class ReplayServer:
         # The local decision model (estimate): "decision": {"choice", "probabilities"} answers POST /v1/systemone.
         self.decision = None
         self.decisions = []
+        self.decisions_by_state = []  # [{"contains", "choice", "probabilities"}]: the first whose text is in the state
         self.position = 0
         self.failures = []
         self.requests = []
@@ -105,7 +106,10 @@ class ReplayServer:
                 if self.path == "/v1/systemone":
                     with server.lock:
                         server.decisions.append(body)
-                    answer = {"model": "replay-decision", "answers": {"route": server.decision or {}}}
+                    state = body.get("state", "")
+                    route = next((rule for rule in server.decisions_by_state if rule["contains"] in state), None)
+                    route = {k: v for k, v in route.items() if k != "contains"} if route else (server.decision or {})
+                    answer = {"model": "replay-decision", "answers": {"route": route}}
                     self.reply(200, "application/json", json.dumps(answer).encode("utf-8"))
                     return
                 if self.path == "/search":
@@ -530,6 +534,7 @@ def run_case(path, exe, keep, record=None):
     env.pop("OPENAI_API_KEY", None)
     replay = ReplayServer(case["responses"], case.get("web"))
     replay.decision = case.get("decision")
+    replay.decisions_by_state = case.get("decisions_by_state", [])
     replay.start()
     for variable in ("TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY"):
         env.pop(variable, None)

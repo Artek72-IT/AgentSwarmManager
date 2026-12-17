@@ -1,4 +1,5 @@
 #include "AgentDispatchShared.h"
+#include "DecisionProfiles.h"
 
 // Phase 3 of an agent turn: the operations the agent may call, their aliases and the tool catalogs.
 bool ProjectPanel::turnTools(TurnPlan &t){
@@ -190,6 +191,20 @@ bool ProjectPanel::turnTools(TurnPlan &t){
                  {"additionalProperties",QJsonObject{{"type","string"}}}}},
              {"question",QJsonObject{{"type","string"},{"description","Optional: the question, up to 300 characters."}}},
              {"horizon_days",QJsonObject{{"type","string"},{"description","Optional: trading days the outcome refers to, 1 to 365."}}}}));
+    {
+        QList<DecisionProfiles::Profile> profiles;
+        QString profileError;
+        if(DecisionProfiles::parse(snapshot.value("decisionProfiles").toArray(),profiles,profileError)){
+            profiles=DecisionProfiles::forAgent(profiles,actor);
+            QJsonArray ids;
+            for(const auto &profile:profiles)ids.append(profile.id);
+            if(!profiles.isEmpty())
+                tools.append(functionTool("decide",DecisionProfiles::toolDescription(profiles),
+                    {{"profile",QJsonObject{{"type","string"},{"enum",ids},{"description","The profile id."}}},
+                     {"input",QJsonObject{{"type","object"},{"description","The profile's input fields, each as text."},
+                         {"additionalProperties",QJsonObject{{"type","string"}}}}}}));
+        }
+    }
     const bool masterWithoutCoder=actor=="AgentMaster" && !snapshot.value("coderEnabled").toBool(true);
     if(actor=="AgentMaster")
         tools.append(functionTool("invia_script",

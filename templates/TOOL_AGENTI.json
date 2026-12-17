@@ -3,6 +3,7 @@
     "apply_patch",
     "check_package",
     "compile_cpp",
+    "decide",
     "delegate_task",
     "estimate",
     "finish_task",
