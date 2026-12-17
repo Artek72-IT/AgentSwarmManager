@@ -218,7 +218,11 @@ bool ProjectPanel::turnContext(TurnPlan &t){
             QSqlQuery rows(db);
             // In flow mode the Master's history starts where the current node was opened: closed nodes are summarised
             // in the node context.
-            const qint64 historyFloor=actor=="AgentMaster"?flowHistoryFloor():0;
+            // AgentWiki: its results are shown oldest first after a floor that moves forward in blocks (addStepHistory).
+            auto floors=snapshot.value("wikiHistoryFloor").toObject();
+            qint64 floor=qMax(historyThrough,floors.value(historyScope).toInteger());
+            const qint64 floorBefore=floor;
+            const qint64 historyFloor=actor=="AgentMaster"?flowHistoryFloor():wiki?floor+1:0;
             if(!sql("SELECT step,operation,result FROM context_steps WHERE task_id=? AND actor=? AND assignment_id=? AND step>? "
                     "AND step>=? ORDER BY step DESC LIMIT ?",{taskId,actor,contextAssignment,historyThrough,historyFloor,wiki?120:30},&rows)){
                 blockTask(actor,{},"Could not read the step history");return false;
@@ -240,8 +244,14 @@ bool ProjectPanel::turnContext(TurnPlan &t){
                     if(summarizeHistory(archived.compact,summaryBytes,history.latest))return false;
                 }
             }
+            // AgentWiki: oldest first, cut in blocks, so the provider's prompt cache keeps the history from turn to turn.
             addStepHistory(messages,tools,budget,exchangeIndex,history,
-                           historySummary.isEmpty()?QString():summaryHeading+historySummary,wiki,local,canRecall,visibleSteps);
+                           historySummary.isEmpty()?QString():summaryHeading+historySummary,wiki,local,canRecall,visibleSteps,
+                           wiki?&floor:nullptr,wiki?qsizetype(4096):0);
+            if(wiki && floor!=floorBefore && !markdownPreview){
+                floors[historyScope]=floor;
+                snapshot["wikiHistoryFloor"]=floors;
+            }
             QStringList previousChats;
             for(const auto &entry:snapshot.value("agentChatHistory").toObject().value(actor).toArray())previousChats.append(entry.toString());
             addAgentChats(messages,tools,budget,exchangeIndex,previousChats);

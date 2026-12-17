@@ -1,4 +1,6 @@
 #include "PromptHistory.h"
+#include <algorithm>
+#include <QJsonDocument>
 #include "PromptContext.h"
 #include <QJsonObject>
 
@@ -85,8 +87,40 @@ ArchivedHistory archivedHistory(const QString &summary,const StepHistory &histor
     return out;
 }
 
+namespace{
+// AgentWiki: earlier results oldest first, cut in blocks (see addStepHistory).
+void addChronologicalResults(QJsonArray &messages,const QJsonArray &tools,qsizetype budget,qsizetype index,
+                             const StepHistory &history,QSet<qint64> &visible,qint64 &floor){
+    QList<QPair<qint64,QString>> results=history.recalled+history.results;
+    std::sort(results.begin(),results.end(),[](const auto &a,const auto &b){return a.first<b.first;});
+    results.erase(std::remove_if(results.begin(),results.end(),[floor](const auto &r){return r.first<=floor;}),results.end());
+    if(results.isEmpty())return;
+    const auto block=[&floor](const QList<QPair<qint64,QString>> &shown){
+        QString text="## Earlier Manager responses\n";
+        if(floor>0)
+            text+=QString("\nThe results up to step #%1 are no longer shown: what you published is in the Wiki notes, and "
+                          "recall with the step number retrieves an earlier result.\n").arg(floor);
+        for(const auto &[step,result]:shown)text+=QString("\n### Step #%1\n").arg(step)+result+"\n";
+        return text.trimmed();
+    };
+    const qsizetype base=promptSize(messages,tools);
+    const auto size=[](const QString &text){return QJsonDocument(QJsonArray{QJsonObject{{"role","user"},{"content",text}}})
+        .toJson(QJsonDocument::Compact).size();};
+    if(base+size(block(results))>budget){
+        const qsizetype target=base+qMax<qsizetype>(0,budget-base)*6/10;
+        while(!results.isEmpty() && base+size(block(results))>target){
+            floor=results.first().first;
+            results.removeFirst();
+        }
+    }
+    if(results.isEmpty() || !addWithinBudget(messages,tools,budget,{{"role","user"},{"content",block(results)}},index))return;
+    for(const auto &[step,result]:results)markVisibleSteps(visible,step,result);
+}
+}
+
 void addStepHistory(QJsonArray &messages,const QJsonArray &tools,qsizetype budget,qsizetype index,StepHistory history,
-                    const QString &summary,bool wiki,bool local,bool canRecall,QSet<qint64> &visible){
+                    const QString &summary,bool wiki,bool local,bool canRecall,QSet<qint64> &visible,
+                    qint64 *wikiFloor,qsizetype reserve){
     if(!summary.isEmpty())
         addContext(messages,tools,budget,summary,"\n[Summary shortened.]",index);
     auto &steps=history.actions;
@@ -95,6 +129,10 @@ void addStepHistory(QJsonArray &messages,const QJsonArray &tools,qsizetype budge
         while(!steps.isEmpty() && (steps.join("\n").toUtf8().size()>2048 ||
               !addWithinBudget(messages,tools,budget,{{"role","user"},{"content",head+steps.join("\n")}},index)))
             steps.removeFirst();
+    }
+    if(wiki && wikiFloor){
+        addChronologicalResults(messages,tools,qMax<qsizetype>(0,budget-reserve),index,history,visible,*wikiFloor);
+        return;
     }
     // Reuse recent pages of a recalled document across successive requests for its other pages.
     const bool retainMorePages=!history.recalled.isEmpty() && !local;

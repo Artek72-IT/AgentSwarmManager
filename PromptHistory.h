@@ -44,8 +44,13 @@ ArchivedHistory archivedHistory(const QString &summary,const StepHistory &histor
 // Adds the summary of earlier steps, the action list (at most 2 KB), the earlier results within their share of the
 // budget (all of them for AgentWiki) and, for AgentWiki, a note when some did not fit. visible receives the steps shown
 // in full. summary is empty or starts with its heading.
+// With wikiFloor (AgentWiki), the results come oldest first after the steps up to *wikiFloor, so the next turn only
+// appends to them and the provider's prompt cache keeps the whole block. When they no longer fit, *wikiFloor moves
+// forward until they take about 60% of the room: the block then stays the same again for several turns. reserve is kept
+// free for what the turn adds after the history.
 void addStepHistory(QJsonArray &messages,const QJsonArray &tools,qsizetype budget,qsizetype index,StepHistory history,
-                    const QString &summary,bool wiki,bool local,bool canRecall,QSet<qint64> &visible);
+                    const QString &summary,bool wiki,bool local,bool canRecall,QSet<qint64> &visible,
+                    qint64 *wikiFloor=nullptr,qsizetype reserve=0);
 
 // The agent's earlier chat messages: the newest that fit, the last one shortened if alone.
 void addAgentChats(QJsonArray &messages,const QJsonArray &tools,qsizetype budget,qsizetype index,QStringList chats);

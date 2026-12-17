@@ -138,6 +138,39 @@ int main(int argc,char **argv){
         expect(none.size()==1,"no chats, nothing added");
     }
 
+    {   // AgentWiki: results oldest first after a floor that moves in blocks, so each prompt extends the previous one.
+        const auto rowsUpTo=[](int last){
+            QList<StepRow> rows;
+            for(int s=last;s>=1;--s)rows.append({s,"read_wiki",QString("[Manager result] read_wiki\nNote %1\n").arg(s)+QString(900,'n')});
+            return rows;
+        };
+        const auto turn=[&](int last,qint64 &floor){
+            auto messages=start();
+            QSet<qint64> visible;
+            addStepHistory(messages,{},12000,1,collectSteps(rowsUpTo(last),{},"",last+1,true,0,0),{},true,false,true,visible,&floor,1000);
+            return content(messages,1);
+        };
+        qint64 floor=0;
+        const QString first=turn(3,floor),second=turn(4,floor);
+        expect(first.startsWith("## Earlier Manager responses\n\n### Step #1\n") && floor==0,"oldest first, nothing dropped");
+        expect(second.startsWith(first) && second.contains("### Step #4"),"the next turn only appends");
+        QString previous=second;
+        int moves=0,kept=0;
+        for(int last=5;last<=30;++last){
+            const qint64 before=floor;
+            const QString now=turn(last,floor);
+            expect(now.size()+64<=12000-1000,QString("turn %1 within the budget").arg(last));
+            if(floor!=before){
+                ++moves;
+                expect(now.contains(QString("results up to step #%1 are no longer shown").arg(floor)) &&
+                       now.contains(QString("### Step #%1\n").arg(floor+1)) && !now.contains(QString("### Step #%1\n").arg(before+1)),
+                       QString("turn %1: the floor moves past the oldest results").arg(last));
+            }else if(now.startsWith(previous))++kept;
+            previous=now;
+        }
+        expect(moves>=2 && moves<=8 && kept>=moves*2,QString("cut in blocks: %1 moves, %2 turns that only append").arg(moves).arg(kept));
+    }
+
     std::printf("%d/%d checks passed\n",passed,passed+failed);
     return failed?1:0;
 }
