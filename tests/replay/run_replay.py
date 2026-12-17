@@ -369,7 +369,11 @@ def configure(database, settings):
         con.execute("UPDATE settings SET budget=?", (settings.get("budget", 1000000),))
         con.execute("UPDATE flow_options SET enabled=?", (int(settings.get("flow", False)),))
         con.execute("UPDATE flow_approval_options SET enabled=?", (int(settings.get("flow_approval", False)),))
-        con.execute("UPDATE memory_options SET condenser=0")
+        condenser = settings.get("condenser")  # {"trigger_tokens", "summary_tokens"}: the condenser on, with these limits
+        con.execute("UPDATE memory_options SET condenser=?", (int(bool(condenser)),))
+        if condenser:
+            con.execute("UPDATE condenser_settings SET trigger_tokens=?", (condenser.get("trigger_tokens", 0),))
+            con.execute("UPDATE condenser_summary_settings SET max_tokens=?", (condenser.get("summary_tokens", 0),))
         con.execute("UPDATE manager_pause_options SET enabled=0")
         provider = settings.get("provider", "DeepSeek")
         default_model = "claude-opus-5-5" if provider == "Claude" else "deepseek-v4-flash"

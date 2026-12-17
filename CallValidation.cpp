@@ -40,35 +40,32 @@ static QString operationOf(const QJsonValue &call,const QHash<QString,QString> &
     return commands.value(call.toObject().value("function").toObject().value("name").toString(),fallback);
 }
 
+bool endsSequence(const QString &operation){
+    static const QSet<QString> operations{"finish_task","report_blocked","return_result","delegate_task","submit_python",
+        "submit_script","submit_cpp_file","invia_script","submit_flow","node_done","finish_research"};
+    return operations.contains(operation);
+}
+
 Selection select(const QJsonArray &calls,const QHash<QString,QString> &commands,const QString &actor,bool local,bool isolatedReview){
+    Q_UNUSED(actor);
     Selection out;
     out.calls=calls;
-    out.readOnlyBatch=!local && !isolatedReview && calls.size()>1 &&
-        std::all_of(calls.constBegin(),calls.constEnd(),[&](const QJsonValue &entry){return readOnly(operationOf(entry,commands));});
-    if(actor=="AgentMaster" && !local && calls.size()>1 && !out.readOnlyBatch){
-        QJsonValue runCall;
-        for(const auto &entry:calls){
-            const QString operation=operationOf(entry,commands);
-            if(operation=="run_tool" && runCall.isNull())runCall=entry;
-            else if(readOnly(operation))out.deferredReads.append(operation);
-            else {runCall=QJsonValue();break;}
-        }
-        if(!runCall.isNull())out.calls=QJsonArray{runCall};
-        else out.deferredReads.clear();
+    if(local || isolatedReview || calls.size()<2)return out;
+    out.readOnlyBatch=std::all_of(calls.constBegin(),calls.constEnd(),[&](const QJsonValue &entry){return readOnly(operationOf(entry,commands));});
+    if(out.readOnlyBatch)return out;
+    static const QSet<QString> terminal{"finish_task","report_blocked","return_result"};
+    for(qsizetype i=0;i+1<calls.size();++i)
+        if(terminal.contains(operationOf(calls.at(i),commands)))return out;   // kept whole: rejected as before
+    QJsonArray kept;
+    for(qsizetype i=0;i<calls.size();++i){
+        const QString operation=operationOf(calls.at(i),commands,"unknown");
+        const bool closed=!kept.isEmpty() && (kept.size()>=maxSequence ||
+            endsSequence(operationOf(kept.last(),commands)));
+        if(closed)out.deferredOperations.append(operation);
+        else kept.append(calls.at(i));
     }
-    if(!local && !isolatedReview && out.calls.size()>1 && !out.readOnlyBatch){
-        static const QSet<QString> terminal{"finish_task","report_blocked","return_result"};
-        qsizetype chosen=-1;
-        for(qsizetype i=0;i<out.calls.size();++i)
-            if(!readOnly(operationOf(out.calls.at(i),commands))){chosen=i;break;}
-        const QString chosenOperation=chosen<0?QString():operationOf(out.calls.at(chosen),commands);
-        if(!chosenOperation.isEmpty() && !terminal.contains(chosenOperation)){
-            for(qsizetype i=0;i<out.calls.size();++i)
-                if(i!=chosen)out.deferredOperations.append(operationOf(out.calls.at(i),commands,"unknown"));
-            out.calls=QJsonArray{out.calls.at(chosen)};
-            out.chosen=chosenOperation;
-        }
-    }
+    out.calls=QJsonArray{kept.first()};
+    for(qsizetype i=1;i<kept.size();++i)out.sequence.append(kept.at(i));
     return out;
 }
 

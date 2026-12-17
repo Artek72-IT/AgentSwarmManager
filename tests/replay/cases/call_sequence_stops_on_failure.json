@@ -1,0 +1,61 @@
+{
+  "title": "A sequence stops at the first call that does not succeed: a patch of a missing file fails, so the write after it does not run, and the Master is told which operations were not executed",
+  "settings": {
+    "provider": "DeepSeek",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "markdown": "Correggi bozza.md e poi scrivi finale.md.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "apply_patch",
+          "args": {
+            "name": "bozza.md",
+            "before": "vecchio",
+            "after": "nuovo"
+          }
+        },
+        {
+          "op": "write_file",
+          "args": {
+            "name": "finale.md",
+            "text": "Testo finale."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Operation results in order",
+        "apply_patch",
+        "The sequence stopped at",
+        "Not executed: write_file"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "bozza.md non esiste: nulla da correggere."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "absent_files": [
+      "TaskFiles/finale.md"
+    ],
+    "event_counts": [
+      {
+        "type": "calls.sequence_finished",
+        "count": 1
+      }
+    ]
+  }
+}

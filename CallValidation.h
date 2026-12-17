@@ -22,17 +22,21 @@ QString takeActionNote(QJsonObject &args);
 bool validActionNote(const QString &note);
 
 // Several calls in one response (cloud models, outside isolated reviews):
-// - only read-only operations: a batch, all run in order;
-// - Master's run_tool with reads: run_tool alone, the reads noted for later (deferredReads);
-// - otherwise the first operation that changes something runs, the others are reported as not executed, unless it is
-//   finish_task, report_blocked or return_result (then the response is rejected as before).
+// - only read-only operations: a batch, all run at once;
+// - otherwise a sequence: the calls run one after the other, in order (calls holds the first, sequence the others), and
+//   the agent receives all the results in one message. A call that hands the work over (delegate_task, a submission,
+//   node_done, finish_research) ends the sequence: the calls after it are not executed (deferredOperations), nor are
+//   those past maxSequence. finish_task, report_blocked and return_result are accepted only as the last call: anywhere
+//   else the response is kept whole, to be rejected as before.
+constexpr int maxSequence=10;
 struct Selection{
     QJsonArray calls;
+    QJsonArray sequence;       // the calls that run after the first one, in order
     bool readOnlyBatch=false;
-    QStringList deferredReads;
     QStringList deferredOperations;
-    QString chosen;            // the operation kept when others were deferred
 };
+// Operations after which a sequence cannot continue: the work passes to another agent or the task ends.
+bool endsSequence(const QString &operation);
 Selection select(const QJsonArray &calls,const QHash<QString,QString> &commands,const QString &actor,bool local,bool isolatedReview);
 
 struct Context{

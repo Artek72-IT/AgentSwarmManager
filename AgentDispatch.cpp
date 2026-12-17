@@ -86,7 +86,8 @@ QString ProjectPanel::selectCoder(const QStringList &eligibleCoders) const{
 
 // Build and send one role's turn. The current role, project permissions and tool schemas define the allowed operations.
 void ProjectPanel::dispatch(QString actor, QString payload){
-    if(cancelled){unlock();return;}
+    if(cancelled){callSequences.clear();unlock();return;}
+    if(continueCallSequence(actor,payload))return;
     if(actor=="AgentMaster" && !markdownPreview &&
        !snapshot["decisionStartupChecked"].toBool() && (snapshot["phase"]=="start" || snapshot["phase"]=="web")){
         snapshot["decisionStartupChecked"]=true;
@@ -141,7 +142,10 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         (snapshot["lastRespondingRun"].toString()+"\n"+actor+"\n"+payload).toUtf8(),QCryptographicHash::Sha256).toHex()):QString();
     const bool condenserEnabled=handoff && snapshot.value("useCondenser").toBool();
     const bool condenserAttempted=handoff && snapshot["condenserHandoffKey"]==handoffKey;
-    const QString segment=condenserEnabled && condenserAttempted && snapshot["condenserHistoryThrough"].toInteger()>0
+    // The results of several calls past the condenser threshold (CallSequence.cpp) are summarized before the agent sees them.
+    const bool condensingResults=!markdownPreview && snapshot.value("sequenceCondense").toObject().value("actor").toString()==actor;
+    const QString segment=condensingResults?snapshot.value("sequenceCondense").toObject().value("input").toString():
+        condenserEnabled && condenserAttempted && snapshot["condenserHistoryThrough"].toInteger()>0
         ?snapshot["condenserInput"].toString():QString();
     const bool condensing=!segment.isEmpty() || (markdownPreview && actor=="CondenserAgent");
     const QString runActor=condensing?QStringLiteral("CondenserAgent"):actor;
@@ -156,6 +160,7 @@ void ProjectPanel::dispatch(QString actor, QString payload){
         if(condensing){
             snapshot.remove("condenserInput");
             snapshot.remove("condenserHistoryThrough");
+            snapshot.remove("sequenceCondense");
         }
         else if(actor=="AgentInspector" && snapshot["reviewLanguage"]=="html"){assignmentFailed(actor,{},reason);return;}
         else {blockTask(actor,{},reason);return;}

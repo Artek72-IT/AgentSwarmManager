@@ -19,6 +19,7 @@
 using namespace Prompt;
 
 void ProjectPanel::deliver(const QString &agent,const QString &result){
+    abandonCallSequences();
     delegated=false;
     snapshot.remove("delegatedAgent");
     const auto documents=snapshot.take("delegatedDocuments").toArray();
@@ -65,6 +66,8 @@ void ProjectPanel::blockTask(QString actor,QString run,QString reason){
 }
 
 void ProjectPanel::unlock(bool success){
+    callSequences.clear();
+    snapshot.remove("sequenceCondense");
     if(!taskId.isEmpty()){
         auto owner=coordinator?coordinator:this;
         const bool completed=success && !buildFailed && !cancelled;

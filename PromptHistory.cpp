@@ -28,6 +28,14 @@ StepHistory collectSteps(const QList<StepRow> &rows,const QHash<qint64,QString> 
     QSet<QString> seenRecallResults;
     QSet<QString> readHeadings;
     readHeadings.insert(currentResult.section('\n',0,0));
+    // A message with the results of several calls lists their steps ("Steps: #4, #5"): those it holds in full, or
+    // summarized by CondenserAgent, are not repeated; a step it holds only as an excerpt stays in the history.
+    QSet<qint64> currentSteps;
+    for(const QString &line:currentResult.section('\n',0,3).split('\n'))
+        if(line.startsWith("Steps: "))
+            for(const QString &item:line.mid(7).split(", "))
+                if(item.startsWith('#') && !currentResult.contains("[Excerpt. Use recall(step="+item.mid(1)+","))
+                    currentSteps.insert(item.mid(1).toLongLong());
     for(const auto &row:rows){
         const QString &operation=row.operation;
         const QString &result=row.result;
@@ -44,7 +52,7 @@ StepHistory collectSteps(const QList<StepRow> &rows,const QHash<qint64,QString> 
         if(!note.isEmpty())item+=" · "+note;
         if(!status.isEmpty() && step!=currentStep)item+=" · Result: "+compactText(status,90);
         out.actions.prepend(item);
-        if(step==currentStep || (wiki && step==wikiSourceStep))continue;
+        if(step==currentStep || currentSteps.contains(step) || (wiki && step==wikiSourceStep))continue;
         out.archived.prepend(item);
         out.latest=qMax(out.latest,step);
         if(result.isEmpty())continue;

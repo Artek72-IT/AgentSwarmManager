@@ -170,8 +170,34 @@ private:
         std::shared_ptr<LocalChatStream> stream;
         std::function<bool()> isStream;
         QString previous;
+        QJsonObject queuedData;   // a call of a sequence (CallSequence.cpp): the response, already parsed, holding it alone
     };
     void handleAgentReply(const AgentTurn &turn);
+    // Several operations in one response (CallSequence.cpp): they run one after the other, as replies of the same
+    // request, and the agent receives all the results in one message.
+    struct CallSequence{
+        AgentTurn turn;            // the reply that asked for them
+        QJsonArray remaining;      // calls still to run, in order
+        QString context;           // the agent's message without its previous result
+        QStringList sections;      // one per executed call: its step and result
+        QStringList steps;
+        QStringList notExecuted;   // dropped when the response was read (after a hand-over or past the limit)
+        QString run;               // the call in progress
+        QString operation;
+        bool restartGoal=false;    // the Master's restart flag before the call in progress
+    };
+    QHash<QString,CallSequence> callSequences;
+    void startCallSequence(const AgentTurn &turn,const QJsonArray &remaining,const QStringList &notExecuted,
+                           const QString &operation,bool restartGoal);
+    bool continueCallSequence(const QString &actor,const QString &payload);
+    void nextSequenceCall(const QString &actor);
+    void finishCallSequence(const QString &actor,const QString &stopReason);
+    void abandonCallSequences();
+    // A read of task source by the Master, inside a message of several results: replaced by the note dispatch gives.
+    QString reservedSourceRead(const QString &actor,const QString &result);
+    void deliverCallResults(const QString &actor,const QString &context,const QStringList &sections,
+                            const QStringList &steps,const QStringList &notExecuted,const QString &stopReason,
+                            const QString &heading,bool canRecall);
     // The phases of dispatch after its first checks; each returns false when the turn stops there.
     struct TurnPlan;  // AgentDispatchShared.h
     bool turnModel(TurnPlan &t);

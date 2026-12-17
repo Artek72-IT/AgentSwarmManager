@@ -60,6 +60,18 @@ int main(int argc,char **argv){
         expect(results==QList<qint64>({2,1}),"reads of the current file are not repeated; source step skipped");
         expect(collectSteps({},{},"",0,false,0,9).latest==9,"latest starts at the summarized step");
     }
+    {   // The steps listed in a message with the results of several calls are already in it: not repeated.
+        const auto history=collectSteps(rows,{},"[Manager result] Operation results in order\nSteps: #2, #3\n\n### Step #2",0,false,0,0);
+        QList<qint64> results;
+        for(const auto &r:history.results)results.append(r.first);
+        expect(!results.contains(2) && !results.contains(3) && results.contains(1),"listed steps are not repeated");
+        expect(history.actions.size()==6,"listed steps stay among the actions");
+        const auto excerpt=collectSteps(rows,{},"[Manager result] Operation results in order\nSteps: #2, #3\n\n### Step #3\n"
+            "[Excerpt. Use recall(step=3, length=8192) for the archived result.]",0,false,0,0);
+        QList<qint64> kept;
+        for(const auto &r:excerpt.results)kept.append(r.first);
+        expect(!kept.contains(2) && kept.contains(3),"a step shown as an excerpt stays in the history");
+    }
     {   // Archived history for CondenserAgent.
         StepHistory history;
         history.archived={"- #1 · a","- #2 · b"};

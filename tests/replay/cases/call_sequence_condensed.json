@@ -1,0 +1,85 @@
+{
+  "title": "Past the condenser threshold the results of a sequence are summarized: two reads of long files and a write go over the trigger, CondenserAgent summarizes the results and the Master receives the summary, with the step numbers to recall the full text",
+  "settings": {
+    "provider": "DeepSeek",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3,
+    "condenser": {
+      "trigger_tokens": 1500,
+      "summary_tokens": 300
+    }
+  },
+  "task_files": {
+    "misure_a.txt": "riga 1: misura 7\nriga 2: misura 14\nriga 3: misura 21\nriga 4: misura 28\nriga 5: misura 35\nriga 6: misura 42\nriga 7: misura 49\nriga 8: misura 56\nriga 9: misura 63\nriga 10: misura 70\nriga 11: misura 77\nriga 12: misura 84\nriga 13: misura 91\nriga 14: misura 98\nriga 15: misura 105\nriga 16: misura 112\nriga 17: misura 119\nriga 18: misura 126\nriga 19: misura 133\nriga 20: misura 140\nriga 21: misura 147\nriga 22: misura 154\nriga 23: misura 161\nriga 24: misura 168\nriga 25: misura 175\nriga 26: misura 182\nriga 27: misura 189\nriga 28: misura 196\nriga 29: misura 203\nriga 30: misura 210\nriga 31: misura 217\nriga 32: misura 224\nriga 33: misura 231\nriga 34: misura 238\nriga 35: misura 245\nriga 36: misura 252\nriga 37: misura 259\nriga 38: misura 266\nriga 39: misura 273\nriga 40: misura 280\nriga 41: misura 287\nriga 42: misura 294\nriga 43: misura 301\nriga 44: misura 308\nriga 45: misura 315\nriga 46: misura 322\nriga 47: misura 329\nriga 48: misura 336\nriga 49: misura 343\nriga 50: misura 350\nriga 51: misura 357\nriga 52: misura 364\nriga 53: misura 371\nriga 54: misura 378\nriga 55: misura 385\nriga 56: misura 392\nriga 57: misura 399\nriga 58: misura 406\nriga 59: misura 413\nriga 60: misura 420\nriga 61: misura 427\nriga 62: misura 434\nriga 63: misura 441\nriga 64: misura 448\nriga 65: misura 455\nriga 66: misura 462\nriga 67: misura 469\nriga 68: misura 476\nriga 69: misura 483\nriga 70: misura 490\nriga 71: misura 497\nriga 72: misura 504\nriga 73: misura 511\nriga 74: misura 518\nriga 75: misura 525\nriga 76: misura 532\nriga 77: misura 539\nriga 78: misura 546\nriga 79: misura 553\nriga 80: misura 560\nriga 81: misura 567\nriga 82: misura 574\nriga 83: misura 581\nriga 84: misura 588\nriga 85: misura 595\nriga 86: misura 602\nriga 87: misura 609\nriga 88: misura 616\nriga 89: misura 623\nriga 90: misura 630\nriga 91: misura 637\nriga 92: misura 644\nriga 93: misura 651\nriga 94: misura 658\nriga 95: misura 665\nriga 96: misura 672\nriga 97: misura 679\nriga 98: misura 686\nriga 99: misura 693\nriga 100: misura 700\nriga 101: misura 707\nriga 102: misura 714\nriga 103: misura 721\nriga 104: misura 728\nriga 105: misura 735\nriga 106: misura 742\nriga 107: misura 749\nriga 108: misura 756\nriga 109: misura 763\nriga 110: misura 770\nriga 111: misura 777\nriga 112: misura 784\nriga 113: misura 791\nriga 114: misura 798\nriga 115: misura 805\nriga 116: misura 812\nriga 117: misura 819\nriga 118: misura 826\nriga 119: misura 833\nriga 120: misura 840\nriga 121: misura 847\nriga 122: misura 854\nriga 123: misura 861\nriga 124: misura 868\nriga 125: misura 875\nriga 126: misura 882\nriga 127: misura 889\nriga 128: misura 896\nriga 129: misura 903\nriga 130: misura 910\nriga 131: misura 917\nriga 132: misura 924\nriga 133: misura 931\nriga 134: misura 938\nriga 135: misura 945\nriga 136: misura 952\nriga 137: misura 959\nriga 138: misura 966\nriga 139: misura 973\nriga 140: misura 980\nriga 141: misura 987\nriga 142: misura 994\nriga 143: misura 1001\nriga 144: misura 1008\nriga 145: misura 1015\nriga 146: misura 1022\nriga 147: misura 1029\nriga 148: misura 1036\nriga 149: misura 1043\nriga 150: misura 1050\nriga 151: misura 1057\nriga 152: misura 1064\nriga 153: misura 1071\nriga 154: misura 1078\nriga 155: misura 1085\nriga 156: misura 1092\nriga 157: misura 1099\nriga 158: misura 1106\nriga 159: misura 1113\nriga 160: misura 1120\nriga 161: misura 1127\nriga 162: misura 1134\nriga 163: misura 1141\nriga 164: misura 1148\nriga 165: misura 1155\nriga 166: misura 1162\nriga 167: misura 1169\nriga 168: misura 1176\nriga 169: misura 1183\nriga 170: misura 1190\nriga 171: misura 1197\nriga 172: misura 1204\nriga 173: misura 1211\nriga 174: misura 1218\nriga 175: misura 1225\nriga 176: misura 1232\nriga 177: misura 1239\nriga 178: misura 1246\nriga 179: misura 1253\nriga 180: misura 1260\nriga 181: misura 1267\nriga 182: misura 1274\nriga 183: misura 1281\nriga 184: misura 1288\nriga 185: misura 1295\nriga 186: misura 1302\nriga 187: misura 1309\nriga 188: misura 1316\nriga 189: misura 1323\nriga 190: misura 1330\nriga 191: misura 1337\nriga 192: misura 1344\nriga 193: misura 1351\nriga 194: misura 1358\nriga 195: misura 1365\nriga 196: misura 1372\nriga 197: misura 1379\nriga 198: misura 1386\nriga 199: misura 1393\nriga 200: misura 1400",
+    "misure_b.txt": "riga 1: valore 7\nriga 2: valore 14\nriga 3: valore 21\nriga 4: valore 28\nriga 5: valore 35\nriga 6: valore 42\nriga 7: valore 49\nriga 8: valore 56\nriga 9: valore 63\nriga 10: valore 70\nriga 11: valore 77\nriga 12: valore 84\nriga 13: valore 91\nriga 14: valore 98\nriga 15: valore 105\nriga 16: valore 112\nriga 17: valore 119\nriga 18: valore 126\nriga 19: valore 133\nriga 20: valore 140\nriga 21: valore 147\nriga 22: valore 154\nriga 23: valore 161\nriga 24: valore 168\nriga 25: valore 175\nriga 26: valore 182\nriga 27: valore 189\nriga 28: valore 196\nriga 29: valore 203\nriga 30: valore 210\nriga 31: valore 217\nriga 32: valore 224\nriga 33: valore 231\nriga 34: valore 238\nriga 35: valore 245\nriga 36: valore 252\nriga 37: valore 259\nriga 38: valore 266\nriga 39: valore 273\nriga 40: valore 280\nriga 41: valore 287\nriga 42: valore 294\nriga 43: valore 301\nriga 44: valore 308\nriga 45: valore 315\nriga 46: valore 322\nriga 47: valore 329\nriga 48: valore 336\nriga 49: valore 343\nriga 50: valore 350\nriga 51: valore 357\nriga 52: valore 364\nriga 53: valore 371\nriga 54: valore 378\nriga 55: valore 385\nriga 56: valore 392\nriga 57: valore 399\nriga 58: valore 406\nriga 59: valore 413\nriga 60: valore 420\nriga 61: valore 427\nriga 62: valore 434\nriga 63: valore 441\nriga 64: valore 448\nriga 65: valore 455\nriga 66: valore 462\nriga 67: valore 469\nriga 68: valore 476\nriga 69: valore 483\nriga 70: valore 490\nriga 71: valore 497\nriga 72: valore 504\nriga 73: valore 511\nriga 74: valore 518\nriga 75: valore 525\nriga 76: valore 532\nriga 77: valore 539\nriga 78: valore 546\nriga 79: valore 553\nriga 80: valore 560\nriga 81: valore 567\nriga 82: valore 574\nriga 83: valore 581\nriga 84: valore 588\nriga 85: valore 595\nriga 86: valore 602\nriga 87: valore 609\nriga 88: valore 616\nriga 89: valore 623\nriga 90: valore 630\nriga 91: valore 637\nriga 92: valore 644\nriga 93: valore 651\nriga 94: valore 658\nriga 95: valore 665\nriga 96: valore 672\nriga 97: valore 679\nriga 98: valore 686\nriga 99: valore 693\nriga 100: valore 700\nriga 101: valore 707\nriga 102: valore 714\nriga 103: valore 721\nriga 104: valore 728\nriga 105: valore 735\nriga 106: valore 742\nriga 107: valore 749\nriga 108: valore 756\nriga 109: valore 763\nriga 110: valore 770\nriga 111: valore 777\nriga 112: valore 784\nriga 113: valore 791\nriga 114: valore 798\nriga 115: valore 805\nriga 116: valore 812\nriga 117: valore 819\nriga 118: valore 826\nriga 119: valore 833\nriga 120: valore 840\nriga 121: valore 847\nriga 122: valore 854\nriga 123: valore 861\nriga 124: valore 868\nriga 125: valore 875\nriga 126: valore 882\nriga 127: valore 889\nriga 128: valore 896\nriga 129: valore 903\nriga 130: valore 910\nriga 131: valore 917\nriga 132: valore 924\nriga 133: valore 931\nriga 134: valore 938\nriga 135: valore 945\nriga 136: valore 952\nriga 137: valore 959\nriga 138: valore 966\nriga 139: valore 973\nriga 140: valore 980\nriga 141: valore 987\nriga 142: valore 994\nriga 143: valore 1001\nriga 144: valore 1008\nriga 145: valore 1015\nriga 146: valore 1022\nriga 147: valore 1029\nriga 148: valore 1036\nriga 149: valore 1043\nriga 150: valore 1050\nriga 151: valore 1057\nriga 152: valore 1064\nriga 153: valore 1071\nriga 154: valore 1078\nriga 155: valore 1085\nriga 156: valore 1092\nriga 157: valore 1099\nriga 158: valore 1106\nriga 159: valore 1113\nriga 160: valore 1120\nriga 161: valore 1127\nriga 162: valore 1134\nriga 163: valore 1141\nriga 164: valore 1148\nriga 165: valore 1155\nriga 166: valore 1162\nriga 167: valore 1169\nriga 168: valore 1176\nriga 169: valore 1183\nriga 170: valore 1190\nriga 171: valore 1197\nriga 172: valore 1204\nriga 173: valore 1211\nriga 174: valore 1218\nriga 175: valore 1225\nriga 176: valore 1232\nriga 177: valore 1239\nriga 178: valore 1246\nriga 179: valore 1253\nriga 180: valore 1260\nriga 181: valore 1267\nriga 182: valore 1274\nriga 183: valore 1281\nriga 184: valore 1288\nriga 185: valore 1295\nriga 186: valore 1302\nriga 187: valore 1309\nriga 188: valore 1316\nriga 189: valore 1323\nriga 190: valore 1330\nriga 191: valore 1337\nriga 192: valore 1344\nriga 193: valore 1351\nriga 194: valore 1358\nriga 195: valore 1365\nriga 196: valore 1372\nriga 197: valore 1379\nriga 198: valore 1386\nriga 199: valore 1393\nriga 200: valore 1400"
+  },
+  "markdown": "Leggi misure_a.txt e misure_b.txt, poi scrivi sintesi.md.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "sintesi.md",
+            "text": "Bozza."
+          }
+        },
+        {
+          "op": "read_file",
+          "args": {
+            "name": "misure_a.txt"
+          }
+        },
+        {
+          "op": "read_file",
+          "args": {
+            "name": "misure_b.txt"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "CondenserAgent",
+      "expect_prompt": [
+        "Summarize the results of the operations",
+        "riga 200: misura 1400",
+        "riga 200: valore 1400"
+      ],
+      "content": "sintesi.md salvato. misure_a.txt: 200 righe, misura da 7 a 1400. misure_b.txt: 200 righe, valore da 7 a 1400."
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Operation results in order",
+        "Summary by CondenserAgent",
+        "misura da 7 a 1400"
+      ],
+      "reject_prompt": [
+        "riga 199: misura 1393"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Letti i due file."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "event_counts": [
+      {
+        "type": "calls.condensed",
+        "count": 1
+      },
+      {
+        "type": "calls.condensed_finished",
+        "count": 1
+      }
+    ]
+  }
+}

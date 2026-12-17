@@ -66,16 +66,22 @@ int main(int argc,char **argv){
         expect(!select({call("cmd_r"),call("cmd_l")},commands,"AgentMaster",true,false).readOnlyBatch,"local servers never batch");
         expect(!select({call("cmd_r"),call("cmd_l")},commands,"AgentInspector",false,true).readOnlyBatch,"isolated reviews never batch");
         const auto run=select({call("cmd_r"),call("cmd_t"),call("cmd_l")},commands,"AgentMaster",false,false);
-        expect(operations(run.calls)==QStringList{"run_tool"} && run.deferredReads==QStringList({"read_file","list_files"}) &&
-               run.deferredOperations.isEmpty(),"Master: run_tool alone, reads noted");
-        const auto coderRun=select({call("cmd_r"),call("cmd_t")},commands,"AgentCoder1",false,false);
-        expect(operations(coderRun.calls)==QStringList{"run_tool"} && coderRun.deferredReads.isEmpty() &&
-               coderRun.deferredOperations==QStringList{"read_file"} && coderRun.chosen=="run_tool","other agents: first operation, others deferred");
-        const auto mixed=select({call("cmd_r"),call("cmd_w"),call("cmd_p"),call("cmd_unknown")},commands,"AgentMaster",false,false);
-        expect(operations(mixed.calls)==QStringList{"write_file"} && mixed.deferredOperations==QStringList({"read_file","apply_patch","unknown"}) &&
-               mixed.deferredReads.isEmpty(),"first changing operation runs");
+        expect(operations(run.calls)==QStringList{"read_file"} && operations(run.sequence)==QStringList({"run_tool","list_files"}) &&
+               run.deferredOperations.isEmpty() && !run.readOnlyBatch,"mixed calls: a sequence, in order");
+        const auto handOver=select({call("cmd_w"),call("cmd_s"),call("cmd_r")},commands,"AgentCoder1",false,false);
+        expect(operations(handOver.calls)==QStringList{"write_file"} && operations(handOver.sequence)==QStringList{"submit_cpp_file"} &&
+               handOver.deferredOperations==QStringList{"read_file"},"nothing runs after a hand-over");
+        QJsonArray many;
+        for(int i=0;i<12;++i)many.append(call(i%2?"cmd_w":"cmd_r"));
+        const auto limited=select(many,commands,"AgentMaster",false,false);
+        expect(limited.sequence.size()==maxSequence-1 && limited.deferredOperations.size()==12-maxSequence,"at most maxSequence calls");
+        const auto unknown=select({call("cmd_w"),call("cmd_unknown")},commands,"AgentMaster",false,false);
+        expect(unknown.sequence.size()==1,"an unknown alias stays in the sequence, to be rejected by validation");
         const auto terminal=select({call("cmd_r"),call("cmd_f")},commands,"AgentMaster",false,false);
-        expect(terminal.calls.size()==2 && terminal.chosen.isEmpty(),"finish_task with others: kept for rejection");
+        expect(terminal.calls.size()==1 && operations(terminal.sequence)==QStringList{"finish_task"},"finish_task last: it ends the sequence");
+        const auto early=select({call("cmd_f"),call("cmd_w")},commands,"AgentMaster",false,false);
+        expect(early.calls.size()==2 && early.sequence.isEmpty(),"finish_task before others: kept for rejection");
+        expect(endsSequence("delegate_task") && endsSequence("finish_research") && !endsSequence("write_file"),"hand-over operations");
         expect(select({call("cmd_w")},commands,"AgentMaster",false,false).calls.size()==1,"a single call is untouched");
     }
     Context context;

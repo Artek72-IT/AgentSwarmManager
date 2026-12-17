@@ -82,9 +82,6 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         actor.startsWith("AgentCoder") && delegated && payload.startsWith(assignment)?assignment.size():0);
     const QString context=previousResult<0?payload:payload.left(previousResult);
     auto finish=[=](bool ok,QString result,const QString &readIdentity=QString()){
-        const QString deferred=args["_deferredReads"].toString();
-        if(!deferred.isEmpty())
-            result+="\n\nRead-only calls deferred: "+deferred+". Send them separately if still needed.";
         timeline("tool.finished",actor,id,{{"action",action},{"ok",ok},{"file",name},{"source_run",reviewRun}});
         if(queuedResult && !ok){
             *queuedResult="[Manager result] "+action+(name.isEmpty()?QString():" "+name)+

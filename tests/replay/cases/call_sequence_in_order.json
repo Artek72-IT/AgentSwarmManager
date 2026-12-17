@@ -1,0 +1,84 @@
+{
+  "title": "Several operations in one response run in order: the Master writes a file, reads it back and lists the files in one response; the Manager runs the three calls one after the other, each with its own step, and answers with one message holding the three results in order",
+  "settings": {
+    "provider": "DeepSeek",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "markdown": "Scrivi note.md con una riga, poi rileggilo e controlla l'elenco dei file.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "note.md",
+            "text": "Il faro era spento da anni."
+          }
+        },
+        {
+          "op": "read_file",
+          "args": {
+            "name": "note.md"
+          }
+        },
+        {
+          "op": "list_files",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Operation results in order",
+        "· write_file",
+        "· read_file",
+        "Il faro era spento da anni.",
+        "· list_files"
+      ],
+      "reject_prompt": [
+        "Not executed"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "note.md scritto e verificato."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "files": [
+      {
+        "path": "TaskFiles/note.md",
+        "contains": [
+          "Il faro era spento da anni."
+        ]
+      }
+    ],
+    "event_counts": [
+      {
+        "type": "calls.sequence",
+        "count": 1
+      },
+      {
+        "type": "calls.sequence_finished",
+        "count": 1
+      },
+      {
+        "type": "api.finished",
+        "count": 2
+      }
+    ],
+    "absent_events": [
+      "calls.deferred",
+      "task.blocked"
+    ]
+  }
+}

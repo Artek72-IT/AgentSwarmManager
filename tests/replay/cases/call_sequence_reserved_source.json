@@ -1,0 +1,55 @@
+{
+  "title": "A read of task source by the Master inside a sequence is reserved for review, as when it is sent alone: the message with the results holds the note, not the source",
+  "settings": {
+    "provider": "DeepSeek",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "task_files": {
+    "conta.py": "print('RIGA_SEGRETA')\n",
+    "dati.txt": "1\n2\n3\n"
+  },
+  "markdown": "Controlla dati.txt e lo strumento conta.py.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "nota.md",
+            "text": "Controllo in corso."
+          }
+        },
+        {
+          "op": "read_file",
+          "args": {
+            "name": "conta.py"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Operation results in order",
+        "Task source is reserved for review"
+      ],
+      "reject_prompt": [
+        "RIGA_SEGRETA"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Controllo fatto."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed"
+  }
+}

@@ -36,9 +36,10 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
     const auto isStream=turn.isStream;
     const auto previous=turn.previous;
     auto bytes=reply->readAll();
-    const bool streamed=isStream();
+    const bool queued=!turn.queuedData.isEmpty();   // a call of a sequence (CallSequence.cpp), not a model response
+    const bool streamed=!queued && isStream();
     if(streamed)stream->feed(bytes,true);
-    auto data = streamed ? stream->result() : plus ? plusResponse(bytes) :
+    auto data = queued ? turn.queuedData : streamed ? stream->result() : plus ? plusResponse(bytes) :
         claude ? claudeChatResult(QJsonDocument::fromJson(bytes).object()) : QJsonDocument::fromJson(bytes).object();
     auto choices = data["choices"].toArray();
     QString answer;
@@ -122,6 +123,18 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
             {"cached_input_tokens",cachedTokens},{"duration_ms",taskClock.elapsed()-start}});
         const QString recipient=actor;
         log("AGENTS | "+runActor+" -> "+recipient+" | task "+taskId+" | "+detail);
+        const auto results=snapshot.take("sequenceCondense").toObject();
+        if(results.value("actor").toString()==recipient){
+            // The results of several calls (CallSequence.cpp): the summary replaces them in the message; if the
+            // summary failed, the message keeps the excerpts it already had.
+            reply->deleteLater();
+            if(cancelled || !saved){unlock();return;}
+            timeline("calls.condensed_finished",recipient,id,{{"ok",complete},{"summary_bytes",qint64(summary.toUtf8().size())}});
+            dispatch(recipient,complete?results.value("prefix").toString()+"\n\n"+
+                QString("Summary by CondenserAgent of %1 bytes of results; use recall with the step numbers above for the full text.\n\n")
+                    .arg(results.value("bytes").toInteger())+summary:payload);
+            return;
+        }
         snapshot.remove("condenserInput");
         const auto through=snapshot.take("condenserHistoryThrough");
         if(complete){
@@ -147,16 +160,13 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
     log("Chat output | "+actor+" | "+id+" | "+QString::fromUtf8(QJsonDocument(chatOutput).toJson(QJsonDocument::Compact)));
     auto calls = message["tool_calls"].toArray();
     const QString chatHeader="AGENTS | "+actor+" -> Manager | task "+taskId;
+    // Several operations in one response: only reads run at once (readOnlyBatch); otherwise the first call runs here
+    // and the others follow in order (CallSequence.cpp). Terminal calls before the last keep the strict rejection.
     const auto selection=Calls::select(calls,commands,actor,local,isolatedReview);
     calls=selection.calls;
     const bool readOnlyBatch=selection.readOnlyBatch;
-    const QStringList deferredReads=selection.deferredReads;
-    // Several operations in one response: run the first operational call and report the others as not executed,
-    // so the agent does not have to regenerate a valid submission. Terminal calls keep the strict rejection.
+    const QJsonArray sequenceCalls=selection.sequence;
     const QStringList deferredOperations=selection.deferredOperations;
-    if(!selection.chosen.isEmpty())
-        log(chatHeader+" | Several operations in one response: running only "+selection.chosen+
-            " | not executed: "+deferredOperations.join(", "));
     if(local && !thought.isEmpty())log(chatHeader+" | Thinking\n"+thought);
     if(http==200 && message["content"].toString().isEmpty() && calls.isEmpty())
         log(chatHeader+" | No text or tool call received | "+choice["finish_reason"].toString()+
@@ -242,6 +252,39 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
           args=first.args;
           actionNote=first.note;
       }
+      // The calls that follow in a sequence are checked now: one that would be rejected rejects the whole response,
+      // before anything runs.
+      for(qsizetype i=0;!action.isEmpty() && i<sequenceCalls.size();++i){
+          const auto call=sequenceCalls.at(i).toObject();
+          const auto fn=call.value("function").toObject();
+          auto fields=toolArguments(fn);
+          const bool declares=fields.contains("da");
+          const bool sender=(!declares || fields.take("da").toString()==actor) && senderValid;
+          fields.remove("messaggio");
+          const QString note=Calls::takeActionNote(fields);
+          bool offered=false;
+          for(const auto &tool:tools)if(tool.toObject().value("function").toObject().value("name")==fn.value("name"))offered=true;
+          QString problem;
+          const QString operation=commands.value(fn.value("name").toString(),"unknown");
+          if(!sender)problem="sender mismatch";
+          else if(!offered || call.value("type")!="function" || call.value("id").toString().isEmpty())
+              problem="unknown or unavailable alias: "+fn.value("name").toString();
+          else if(actionDiaryEnabled && !Calls::validActionNote(note))problem="resoconto field: "+actionNoteInstruction;
+          else{
+              Calls::Context context;
+              context.actor=actor; context.commands=commands; context.tools=tools;
+              context.approvedRevision=approvedRevision; context.reviewRun=reviewRun;
+              context.allowedSite=allowedSite->text().trimmed();
+              context.recipients=recipients; context.eligibleCoders=eligibleCoders;
+              const auto verdict=Calls::validate(fn.value("name").toString(),fields,context);
+              if(verdict.action.isEmpty())problem=verdict.rejection.isEmpty()?QString("invalid call"):verdict.rejection;
+          }
+          if(!problem.isEmpty()){
+              action.clear();
+              rejectionDetail=QString("call %1 of %2 (%3): ").arg(i+2).arg(sequenceCalls.size()+1).arg(operation)+problem+
+                  " Nothing was executed.";
+          }
+      }
     }
     if(requested && action.isEmpty() && rejectionDetail.isEmpty() && calls.size()==1){
         const QString alias=calls.first().toObject().value("function").toObject().value("name").toString();
@@ -312,7 +355,7 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
         answer=QString("Qt transport error %1 | %2").arg(int(reply->error())).arg(reply->errorString());
         log(actor+" | "+id+" | "+answer);
     }
-    timeline("api.finished",actor,id,{{"ok",ok},{"duration_ms",taskClock.elapsed()-start},{"http",http},{"network_error",int(reply->error())},
+    if(!queued)timeline("api.finished",actor,id,{{"ok",ok},{"duration_ms",taskClock.elapsed()-start},{"http",http},{"network_error",int(reply->error())},
         {"input_tokens",consumption.value("prompt_tokens").toVariant()},{"output_tokens",consumption.value("completion_tokens").toVariant()},
         {"total_tokens",usage.toVariant()},{"cached_input_tokens",cachedTokens.toVariant()},{"action",action}});
     QString state = ok?"received":"error";
@@ -320,8 +363,19 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
         if(!(ok && action=="finish_task"))publishChat(actor,id,chatText);
         const QString tokenText=usage.toInteger(-1)>=0 ? charged.toString() :
             (charged.isNull() ? "unknown, reservation retained" : "not reported, reservation released");
-        log(QString("API response | %1 | HTTP %2 | %3 | tokens %4").arg(id).arg(http).arg(state,tokenText));
-        if(cancelled){reply->deleteLater();unlock();return;}
+        if(!queued)log(QString("API response | %1 | HTTP %2 | %3 | tokens %4").arg(id).arg(http).arg(state,tokenText));
+        if(cancelled){reply->deleteLater();callSequences.clear();unlock();return;}
+        if(queued && !ok){
+            // Checked with the response, so this is rare: the state changed since. The sequence stops here.
+            reply->deleteLater();
+            if(callSequences.contains(actor)){
+                auto &sequence=callSequences[actor];
+                sequence.sections.append("### "+sequence.operation+"\nNot executed: "+answer);
+                finishCallSequence(actor,"The sequence stopped at "+sequence.operation+
+                    ", which was rejected: the operations after it were not executed.");
+            }
+            return;
+        }
         if(deepseek && !ok && http==200 && reply->error()==QNetworkReply::NoError &&
            calls.size()>1 && !tools.isEmpty() && !deepSeekRetry){
             snapshot["deepSeekMultiToolRetry"]=actor;
@@ -442,7 +496,9 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
         }
         if(ok && !action.isEmpty()){
             reply->deleteLater();
-            if(!deferredOperations.isEmpty()){
+            if(!sequenceCalls.isEmpty())
+                startCallSequence(turn,sequenceCalls,deferredOperations,action,snapshot.value("restartGoal").toBool());
+            else if(!deferredOperations.isEmpty()){
                 auto deferred=snapshot.value("deferredCalls").toObject();
                 deferred[actor]=deferredOperations.join(", ");
                 snapshot["deferredCalls"]=deferred;
@@ -530,20 +586,12 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                         if(actionDiaryEnabled && !appendAction(diary,compactText(result.simplified(),320),true)){
                             blockTask(actor,id,"Could not save the result to the action log");return;
                         }
-                        results.append(QString("### Step #%1\n").arg(step)+result);
+                        const QString marker="[Manager result] ";
+                        results.append(QString("### Step #%1 · ").arg(step)+queued.action+"\n"+
+                                       reservedSourceRead(actor,result.startsWith(marker)?result.mid(marker.size()):result));
                         const QString stepNumber=QString("#%1").arg(step);
                         steps.append(stepNumber);
                         invocations.append(stepNumber+" "+request);
-                    }
-                    if(memory && commands.values().contains("recall") &&
-                       limitSummary(results.join("\n\n"),12288)!=results.join("\n\n")){
-                        // Keep each step visible when a batch contains a large file.
-                        const qsizetype share=12288/results.size();
-                        for(qsizetype i=0;i<results.size();++i){
-                            const QString excerpt=limitSummary(results.at(i),share);
-                            if(excerpt!=results.at(i))results[i]=excerpt+
-                                "\n[Excerpt. Use recall(step="+steps.at(i).mid(1)+", length=8192) for the archived result.]";
-                        }
                     }
                     auto contextRuns=snapshot.value("lastContextRuns").toObject();
                     contextRuns.remove(actor);
@@ -553,8 +601,8 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                     snapshot["lastManagerCalls"]=previousCalls;
                     const qsizetype split=payload.indexOf("\n[Manager result]",
                         delegated && actor.startsWith("AgentCoder") && payload.startsWith(assignment)?assignment.size():0);
-                    dispatch(actor,(split<0?payload:payload.left(split))+
-                        "\n[Manager result] Consultation results in order\nSteps: "+steps.join(", ")+"\n\n"+results.join("\n\n"));
+                    deliverCallResults(actor,split<0?payload:payload.left(split),results,steps,{},{},
+                                       "Consultation results in order",memory && commands.values().contains("recall"));
                     return;
                 }
                 if(!sql("INSERT OR IGNORE INTO context_steps(task_id,actor,assignment_id,run_id,operation,command,result) "
@@ -638,10 +686,6 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                 if(action=="estimate"){estimateTool(actor,id,args,payload);return;}
                 if(action=="read_page"){ fetchPage(QUrl(args.value("url").toString()),actor,payload,previous); return; }
                 if(action=="list_tools" || action=="tool_guide" || action=="run_tool"){
-                    if(!deferredReads.isEmpty()){
-                        args["_deferredReads"]=deferredReads.join(", ");
-                        log("Manager deferred read-only calls bundled with run_tool | "+args["_deferredReads"].toString());
-                    }
                     if(!checkpointCall(actor,payload,action,id,args,{})){blockTask(actor,id,"Could not save the resume point");return;}
                     localTool(action,actor,id,args,payload);return;
                 }
