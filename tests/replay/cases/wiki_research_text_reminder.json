@@ -1,0 +1,64 @@
+{
+  "title": "AgentWiki web research that answers once with text and no operation: the Manager reminds it to continue with an operation instead of blocking the task, and the research ends normally",
+  "settings": {
+    "wiki": {
+      "webResearch": true,
+      "searchService": "Tavily",
+      "searchesPerRun": 2,
+      "pagesPerRun": 2
+    }
+  },
+  "web": {
+    "search": [],
+    "pages": {}
+  },
+  "project_files": {
+    "Wiki/Index.md": "# Wiki\n\n## Argomenti\n\n- [Acme Servers](Argomenti/Acme Servers.md)\n",
+    "Wiki/Argomenti/Acme Servers.md": "# Acme Servers\n\nAcme builds rack servers.\n"
+  },
+  "tasks": [
+    {
+      "schedule": {
+        "name": "Ricerca Acme",
+        "markdown": "Update the topic note Acme Servers.",
+        "every_minutes": 1440,
+        "agent": "AgentWiki"
+      },
+      "expect": {
+        "state": "completed",
+        "event_counts": [
+          {
+            "type": "agent.no_operation",
+            "count": 1
+          }
+        ],
+        "absent_events": [
+          "task.blocked"
+        ]
+      }
+    }
+  ],
+  "timeout_s": 120,
+  "responses": [
+    {
+      "actor": "AgentWiki",
+      "content": "I'll try alternative pages for the missing items.",
+      "calls": []
+    },
+    {
+      "actor": "AgentWiki",
+      "expect_prompt": [
+        "Your last response had no operation",
+        "finish_research to end"
+      ],
+      "calls": [
+        {
+          "op": "finish_research",
+          "args": {
+            "summary": "Acme Servers note published."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -480,8 +480,16 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
         if(ok && action.isEmpty() && !delegated){
             reply->deleteLater();
             if(actor=="AgentWiki"){
-                blockTask(actor,id,snapshot.contains("wikiResearch")?"Use the publish_topic alias for notes and finish_research to end.":
-                                   "Use the publish_wiki alias to save the source note.");return;
+                // A text without an operation gets one reminder, as the Master's does; a second one in a row blocks.
+                const QString hint=snapshot.contains("wikiResearch")?"Use the publish_topic alias for notes and finish_research to end.":
+                                   "Use the publish_wiki alias to save the source note.";
+                if(snapshot.value("wikiMissingCall").toBool()){
+                    blockTask(actor,id,hint+" | "+compactText(answer.simplified(),300));return;
+                }
+                snapshot["wikiMissingCall"]=true;
+                timeline("agent.no_operation",actor,id,{{"text",compactText(answer.simplified(),200)}});
+                dispatch(actor,payload+"\n[Manager] Your last response had no operation: \""+compactText(answer.simplified(),200)+
+                    "\". Continue with an operation now. "+hint);return;
             }
             if(actor!="AgentMaster"){deliver(actor,answer);return;}
             if(snapshot["missingFinalCommand"].toBool()){
@@ -515,6 +523,7 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                         {"chat",memory?QString():chatText}};
                 }
                 if(actor=="AgentMaster")snapshot.remove("missingFinalCommand");
+                if(actor=="AgentWiki")snapshot.remove("wikiMissingCall");
                 // A delegated agent that only consults, turn after turn, makes no progress (project 16d: a Coder
                 // recalled chapter pages for a million tokens): past the limit the assignment goes back to the Master.
                 if(delegated && actor!="AgentMaster" && actor!="AgentInspector"){
