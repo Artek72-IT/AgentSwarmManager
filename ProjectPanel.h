@@ -409,6 +409,9 @@ private:
     // Web research of AgentWiki (WikiResearch.cpp).
     bool queueWikiResearch(const QString &brief,int tokenBudget,QString &error,QString *queued=nullptr);
     void startWikiResearch();
+    // The research runs of the same assignment that ended without completing, newest first: what they published and
+    // the pages they saved, so that the new run continues from there (WikiResearch.cpp).
+    QString previousResearchRuns(const QString &briefDigest,int &count);
     void wikiResearchTool(const QString &action,const QString &run,const QJsonObject &args,const QString &payload);
     void estimateTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload);
     void researchFetch(QUrl url,int redirects,const QString &run,const QString &context,const QString &requested);

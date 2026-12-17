@@ -558,6 +558,7 @@ def run_case(path, exe, keep, record=None):
         # Consecutive tasks in the same project share one list of scripted responses; each has its own expectations.
         tasks = case.get("tasks") or [{"markdown": case["markdown"], "expect": case.get("expect", {}),
                                        "crash": case.get("crash")}]
+        schedule_agent = None  # the agent of the recurring task created by the case, for its later runs
         for number, step in enumerate(tasks, 1):
             label = f"task {number}: " if len(tasks) > 1 else ""
             # Dashboard calls made before the task, as the user would in the Flow view: {"method", "path", "body",
@@ -588,6 +589,7 @@ def run_case(path, exe, keep, record=None):
                 manager.stop()
                 manager.start(crash_at=crash["at"])
             if "schedule" in step:  # a recurring task: the Manager queues the run by itself (RecurringTasks.cpp)
+                schedule_agent = step["schedule"].get("agent")
                 saved = manager.call("PUT", "/web/schedules", dict(step["schedule"], project=name))
                 schedule_id = saved["id"]
                 task_id = wait_scheduled_run(manager, schedule_id, "")
@@ -601,7 +603,7 @@ def run_case(path, exe, keep, record=None):
                 task_id = task["id"]
             task = {"id": task_id}
             # An AgentWiki run is not an API task: the dashboard route reads any task of the project.
-            status_path = (f"/web/tasks/{task_id}" if step.get("schedule", {}).get("agent") == "AgentWiki"
+            status_path = (f"/web/tasks/{task_id}" if (step.get("schedule") or ({"agent": schedule_agent} if step.get("schedule_run") else {})).get("agent") == "AgentWiki"
                            else f"/tasks/{task_id}")
             crashed = False
             deadline = time.time() + case.get("timeout_s", 120)

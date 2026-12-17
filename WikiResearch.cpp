@@ -3,6 +3,8 @@
 #include "ProjectPanel.h"
 #include "TestHooks.h"
 #include "WebResearch.h"
+#include "PromptHistory.h"
+#include <QCryptographicHash>
 #include <QHostInfo>
 #include <QSaveFile>
 
@@ -101,14 +103,90 @@ bool ProjectPanel::queueWikiResearch(const QString &brief,int tokenBudget,QStrin
     return true;
 }
 
+QString ProjectPanel::previousResearchRuns(const QString &briefDigest,int &count){
+    count=0;
+    QSqlQuery jobs(db);
+    if(!sql("SELECT id,state FROM jobs WHERE actor=? AND id<>? ORDER BY rowid DESC LIMIT 20",{wikiRole,taskId},&jobs))return {};
+    QList<QPair<QString,QString>> runs;
+    while(jobs.next())runs.append({jobs.value(0).toString(),jobs.value(1).toString()});
+    jobs.finish();
+    const QDateTime oldest=QDateTime::currentDateTimeUtc().addDays(-7);
+    QStringList sections;
+    for(const auto &[id,state]:runs){
+        QSqlQuery events(db);
+        if(!sql("SELECT utc,type,details_json FROM task_events WHERE task_id=? ORDER BY seq",{id},&events))break;
+        QString started,reason,summary,digest;
+        bool research=false;
+        QStringList published;
+        while(events.next()){
+            const QString type=events.value(1).toString();
+            const auto details=QJsonDocument::fromJson(events.value(2).toByteArray()).object();
+            if(started.isEmpty())started=events.value(0).toString();
+            if(type=="wiki.research_started"){research=true;digest=details.value("brief_sha").toString();}
+            else if(type.startsWith("web."))research=true;
+            else if(type=="wiki.topic_published"){
+                const QString note=details.value("note").toString();
+                if(!published.contains(note))published.append(note);
+            }
+            else if(type=="task.finished")reason=details.value("reason").toString();
+            else if(type=="task.completion_requested")summary=details.value("summary").toString();
+        }
+        events.finish();
+        if(!research)continue;                              // a source-note update: not this research
+        if(!digest.isEmpty() && digest!=briefDigest)break;  // another assignment: the chain ends
+        if(state=="concluso")break;                          // the last complete run: nothing to continue
+        const QDateTime when=QDateTime::fromString(started,Qt::ISODate);
+        if(when.isValid() && when<oldest)break;
+        QStringList pages;
+        QSqlQuery steps(db);
+        if(sql("SELECT result FROM context_steps WHERE task_id=? AND operation='fetch_url' AND result LIKE '[Manager result] fetch_url%' "
+               "ORDER BY step",{id},&steps))
+            while(steps.next()){
+                const QString result=steps.value(0).toString();
+                static const QRegularExpression saved("^Source W\\d+ saved as (\\S[^\\n]*)\\nURL: ([^\\n]*)\\nTitle: ([^\\n]*)",
+                                                      QRegularExpression::MultilineOption);
+                const auto match=saved.match(result);
+                if(!match.hasMatch())continue;
+                const QString file=match.captured(1).trimmed();
+                if(!researchNotePaths().contains(file))continue;   // removed since
+                const QString line="- "+file+" · "+match.captured(3).trimmed()+" · "+match.captured(2).trimmed();
+                if(!pages.contains(line))pages.append(line);
+            }
+        ++count;
+        const QString stateName=state=="bloccato"?"blocked":state=="fallito"?"failed":state=="interrotto"?"interrupted":
+                                state=="annullato"?"cancelled":state;
+        QString section="### Run of "+QDateTime::fromString(started,Qt::ISODate).toLocalTime().toString("yyyy-MM-dd HH:mm")+
+            ", "+stateName+(reason.isEmpty()?QString():": "+Prompt::compactText(reason.simplified(),300))+"\n\n";
+        if(!summary.isEmpty())section+="Its account: "+Prompt::compactText(summary.simplified(),600)+"\n\n";
+        section+="Notes it published:\n"+(published.isEmpty()?QString("- none"):"- "+published.join("\n- "))+"\n\n";
+        section+="Pages it saved:\n"+(pages.isEmpty()?QString("- none"):pages.mid(0,60).join('\n'));
+        sections.append(section);
+        if(count>=3)break;
+    }
+    if(sections.isEmpty())return {};
+    return "## Previous runs of this research, not completed\n\n"
+        "This run continues them. The notes they published are current: do not research them again unless the assignment "
+        "asks for something they lack; cover first what is still missing. The pages they saved can be read with read_web_page "
+        "and cited as evidence by their file name (Wiki/Web/...), without downloading them again.\n\n"+sections.join("\n\n");
+}
+
 void ProjectPanel::startWikiResearch(){
     auto owner=coordinator?coordinator:this;
     owner->updateWorkflowProgress("wiki","Web research",0,0);
+    const QDir root(QFileInfo(db.databaseName()).absolutePath());
     QStringList topics;
-    for(const auto &path:researchNotePaths())if(path.startsWith(topicsFolder+"/"))topics.append("- "+path);
+    for(const auto &path:researchNotePaths())
+        if(path.startsWith(topicsFolder+"/"))
+            topics.append("- "+path+" (updated "+QFileInfo(root.filePath(path)).lastModified().toString("yyyy-MM-dd HH:mm")+")");
     const auto settings=WikiSettings::fromJson(snapshot.value("wikiSettings").toObject());
-    dispatch(wikiRole,"Web research for the project Wiki.\n\n## Assignment\n\n"+snapshot.value("wikiResearch").toString()+
+    const QString brief=snapshot.value("wikiResearch").toString();
+    const QString digest=QString::fromLatin1(QCryptographicHash::hash(brief.trimmed().toUtf8(),QCryptographicHash::Sha256).toHex());
+    int continued=0;
+    const QString previous=previousResearchRuns(digest,continued);
+    timeline("wiki.research_started",wikiRole,{},{{"brief_sha",digest},{"continues",continued}});
+    dispatch(wikiRole,"Web research for the project Wiki.\n\n## Assignment\n\n"+brief+
         "\n\n## Topic notes already in the Wiki\n\n"+(topics.isEmpty()?QString("None yet."):topics.join('\n'))+
+        (previous.isEmpty()?QString():"\n\n"+previous)+
         QString("\n\n## Limits of this run\n\nSearches: %1. Pages read: %2.").arg(settings.searchesPerRun).arg(settings.pagesPerRun));
 }
 
