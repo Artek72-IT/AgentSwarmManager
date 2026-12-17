@@ -1,0 +1,225 @@
+{
+  "title": "Four tasks at the same time (4 slots, AgentCoder1 and AgentCoder2): two delegate to AgentCoder, two to AgentWorker; the Manager gives the coding tasks different Coders, the four delegated requests are in flight together, each result reaches its own Master and every task completes",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3,
+    "slots": 4,
+    "coders": 2
+  },
+  "timeout_s": 240,
+  "parallel": [
+    {
+      "markdown": "[PAR-A] Crea alfa.py che stampa ALFA=1.",
+      "expect": {
+        "state": "completed",
+        "events": [
+          "task.delegated"
+        ]
+      }
+    },
+    {
+      "markdown": "[PAR-B] Crea beta.py che stampa BETA=2.",
+      "expect": {
+        "state": "completed",
+        "events": [
+          "task.delegated"
+        ]
+      }
+    },
+    {
+      "markdown": "[PAR-C] Fai riassumere l'incarico ad AgentWorker.",
+      "expect": {
+        "state": "completed",
+        "events": [
+          "task.delegated"
+        ]
+      }
+    },
+    {
+      "markdown": "[PAR-D] Fai riassumere l'incarico ad AgentWorker.",
+      "expect": {
+        "state": "completed",
+        "events": [
+          "task.delegated"
+        ]
+      }
+    }
+  ],
+  "expect_concurrent": [
+    [
+      "AgentCoder1",
+      "AgentCoder2",
+      "AgentWorker",
+      "AgentWorker"
+    ]
+  ],
+  "responses": [
+    {
+      "task": "[PAR-A]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "[PAR-A] Create alfa.py: print ALFA=1."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-A]",
+      "actor": "AgentCoder",
+      "delay_s": 4,
+      "expect_prompt": [
+        "[PAR-A]"
+      ],
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "alfa.py",
+            "source": "print('ALFA=1')\n",
+            "usage_md": "## Purpose\nPrints ALFA=1.\n\n**Input.** None.\n\n**Output.** Prints `ALFA=1`.\n\n**Example.** run_tool name=alfa.py prints `ALFA=1`."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-A]",
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "alfa.py"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "[PAR-A] FATTO"
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-B]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "[PAR-B] Create beta.py: print BETA=2."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-B]",
+      "actor": "AgentCoder",
+      "delay_s": 4,
+      "expect_prompt": [
+        "[PAR-B]"
+      ],
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "beta.py",
+            "source": "print('BETA=2')\n",
+            "usage_md": "## Purpose\nPrints BETA=2.\n\n**Input.** None.\n\n**Output.** Prints `BETA=2`.\n\n**Example.** run_tool name=beta.py prints `BETA=2`."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-B]",
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "beta.py"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "[PAR-B] FATTO"
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-C]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentWorker",
+            "task": "[PAR-C] Summarize the assignment in one line."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-C]",
+      "actor": "AgentWorker",
+      "delay_s": 4,
+      "expect_prompt": [
+        "[PAR-C]"
+      ],
+      "content": "[PAR-C] Riassunto C pronto."
+    },
+    {
+      "task": "[PAR-C]",
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Riassunto C pronto."
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "[PAR-C] FATTO"
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-D]",
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentWorker",
+            "task": "[PAR-D] Summarize the assignment in one line."
+          }
+        }
+      ]
+    },
+    {
+      "task": "[PAR-D]",
+      "actor": "AgentWorker",
+      "delay_s": 4,
+      "expect_prompt": [
+        "[PAR-D]"
+      ],
+      "content": "[PAR-D] Riassunto D pronto."
+    },
+    {
+      "task": "[PAR-D]",
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Riassunto D pronto."
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "[PAR-D] FATTO"
+          }
+        }
+      ]
+    }
+  ]
+}

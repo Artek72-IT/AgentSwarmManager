@@ -74,6 +74,12 @@ class ReplayServer:
         self.decisions = []
         self.decisions_by_state = []  # [{"contains", "choice", "probabilities"}]: the first whose text is in the state
         self.position = 0
+        # Steps with a "task" marker belong to tasks that run at the same time (see answer); "delay_s" holds a
+        # response that long, so requests of different tasks overlap. intervals: (actor, task, start, end) per request.
+        self.parallel = any("task" in step for step in self.steps)
+        self.used = set()
+        self.intervals = []
+        self.local = threading.local()  # the step answered by this request's thread
         self.failures = []
         self.requests = []
         self.lock = threading.Lock()
@@ -119,7 +125,12 @@ class ReplayServer:
                     self.reply(200, "application/json", json.dumps({"query": body.get("query"), "results": results}).encode("utf-8"))
                     return
                 claude = self.path.startswith("/v1/messages")
+                started = time.time()
                 status, payload = server.answer(self.headers, body, claude)
+                step = server.steps[server.local.index] if server.local.index >= 0 else {}
+                time.sleep(step.get("delay_s", 0))
+                with server.lock:
+                    server.intervals.append((self.headers.get("X-ASM-Test-Actor", ""), step.get("task", ""), started, time.time()))
                 if claude and status == 200 and body.get("stream"):
                     data, kind = claude_events(payload).encode("utf-8"), "text/event-stream"
                 else:
@@ -150,6 +161,7 @@ class ReplayServer:
         self.httpd.server_close()
 
     def answer(self, headers, body, claude=False):
+        self.local.index = -1
         with self.lock:
             actor = headers.get("X-ASM-Test-Actor", "")
             operations = {}
@@ -165,6 +177,11 @@ class ReplayServer:
                                   "aliases": {alias: operation for operation, alias in operations.items()},
                                   "body": body})
             index = self.position
+            if self.parallel:
+                # Tasks running at the same time: the step is the first unused one of the request's task (its "task"
+                # marker is in the prompt) and actor, whatever the order of the requests.
+                index = next((i for i, s in enumerate(self.steps) if i not in self.used and s["task"] in prompt
+                              and actor.startswith(s.get("actor", ""))), len(self.steps))
             limit = body.get("max_tokens")
             if not claude and isinstance(limit, int) and not 1 <= limit <= 393216:  # as DeepSeek answers
                 self.failures.append(f"request from {actor}: max_tokens {limit} outside [1, 393216]")
@@ -172,6 +189,8 @@ class ReplayServer:
                 self.failures.append(f"request {index + 1} from {actor}: no scripted response left")
                 return 500, {"error": {"message": "replay: no scripted response left"}}
             step = self.steps[index]
+            self.used.add(index)
+            self.local.index = index
             self.position += 1
             if claude:
                 if not headers.get("x-api-key") or headers.get("Authorization"):
@@ -382,6 +401,7 @@ def configure(database, settings):
             con.execute("UPDATE condenser_settings SET trigger_tokens=?", (condenser.get("trigger_tokens", 0),))
             con.execute("UPDATE condenser_summary_settings SET max_tokens=?", (condenser.get("summary_tokens", 0),))
         con.execute("UPDATE manager_pause_options SET enabled=0")
+        con.execute("UPDATE scheduler SET capacity=?", (settings.get("slots", 1),))  # tasks run at the same time
         provider = settings.get("provider", "DeepSeek")
         default_model = "claude-opus-5-5" if provider == "Claude" else "deepseek-v4-flash"
         con.execute("UPDATE agents SET provider=?, model=? WHERE id<>'AgentManager'",
@@ -520,6 +540,47 @@ def record_requests(requests, folder, out):
     out.write_text(text, encoding="utf-8", newline="\n")
 
 
+def run_parallel(case, manager, replay, project, name):
+    """Tasks submitted together and run at the same time ("parallel": [{"markdown", "expect"}], with "slots" in the
+    settings); the steps of each are found by its "task" marker. "expect_concurrent": [[actor, ...]] lists groups of
+    agents whose requests must all have been in flight at one moment (an actor may appear more than once)."""
+    failures, ids = [], []
+    for number, item in enumerate(case["parallel"], 1):
+        ids.append(manager.call("POST", "/tasks", {"project": name, "markdown": item["markdown"], "routing_mode": "off",
+                                                   "request_id": f"replay-{name}-{number}"})["id"])
+    deadline = time.time() + case.get("timeout_s", 120)
+    states = {}
+    while time.time() < deadline:
+        states = {task_id: manager.call("GET", f"/tasks/{task_id}") for task_id in ids}
+        if all(task.get("terminal") for task in states.values()):
+            break
+        time.sleep(0.5)
+    else:
+        failures.append("tasks not finished within the time limit: " +
+                        ", ".join(f"{i[:8]} {s.get('state')}" for i, s in states.items()))
+    manager.stop()
+    for number, (item, task_id) in enumerate(zip(case["parallel"], ids), 1):
+        found, _ = check(item.get("expect", {}), states.get(task_id, {"id": task_id}) | {"id": task_id},
+                         project / "AgentSwarmManager.sqlite", replay, number == len(ids))
+        failures += [f"task {number}: {failure}" for failure in found]
+    for group in case.get("expect_concurrent", []):
+        best = []
+        for _, _, start, _ in replay.intervals:
+            active = [actor for actor, _, begin, end in replay.intervals if begin <= start < end]
+            missing = list(group)
+            for actor in active:
+                match = next((wanted for wanted in missing if actor.startswith(wanted)), None)
+                if match:
+                    missing.remove(match)
+            if not missing:
+                break
+            if len(active) > len(best):
+                best = active
+        else:
+            failures.append(f"never in flight together: {', '.join(group)} (at most: {', '.join(best) or 'none'})")
+    return failures
+
+
 def run_case(path, exe, keep, record=None):
     case = json.loads(path.read_text(encoding="utf-8"))
     name = path.stem
@@ -550,6 +611,15 @@ def run_case(path, exe, keep, record=None):
     try:
         manager.start()          # first start creates the project database
         manager.stop()
+        # "coders": N adds AgentCoder2..N, with AgentCoder1's instructions, as the Add button of the agents panel.
+        coders = case.get("settings", {}).get("coders", 1)
+        if coders > 1:
+            con = sqlite3.connect(project / "AgentSwarmManager.sqlite")
+            with con:
+                for number in range(2, coders + 1):
+                    shutil.copyfile(project / "PrivateAgents" / "AgentCoder1.md", project / "PrivateAgents" / f"AgentCoder{number}.md")
+                    con.execute("INSERT INTO agents(id, md) VALUES(?, '')", (f"AgentCoder{number}",))
+            con.close()
         configure(project / "AgentSwarmManager.sqlite", case.get("settings", {}))
         # Commands added to agents in TOOL_AGENTI.json, e.g. {"AgentMaster": ["estimate"]}.
         for agent, commands in case.get("settings", {}).get("agent_tools_add", {}).items():
@@ -565,9 +635,11 @@ def run_case(path, exe, keep, record=None):
             (project / file_name).write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False),
                                              encoding="utf-8", newline="\n")
         manager.start()
+        if "parallel" in case:
+            failures += run_parallel(case, manager, replay, project, name)
         # Consecutive tasks in the same project share one list of scripted responses; each has its own expectations.
-        tasks = case.get("tasks") or [{"markdown": case["markdown"], "expect": case.get("expect", {}),
-                                       "crash": case.get("crash")}]
+        tasks = [] if "parallel" in case else case.get("tasks") or [
+            {"markdown": case["markdown"], "expect": case.get("expect", {}), "crash": case.get("crash")}]
         schedule_agent = None  # the agent of the recurring task created by the case, for its later runs
         for number, step in enumerate(tasks, 1):
             label = f"task {number}: " if len(tasks) > 1 else ""
