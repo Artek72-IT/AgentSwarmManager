@@ -172,16 +172,17 @@ const tabKey = button => button.dataset.addon ? 'addon:' + button.dataset.addon 
 function setTab(name) {
   const addon = name.startsWith('addon:') && S.addons.some(a => 'addon:' + a.name === name);
   if (name.startsWith('addon:') && !addon) S.wantedTab = name;  // add-ons not loaded yet: shown when they are
-  if (!addon && !['overview', 'tasks', 'flusso', 'progress', 'settings'].includes(name)) name = 'overview';
+  if (!addon && !['overview', 'tasks', 'flusso', 'decisioni', 'progress', 'settings'].includes(name)) name = 'overview';
   S.tab = name;
   for (const button of document.querySelectorAll('.tabs [role=tab]')) {
     const on = tabKey(button) === name;
     button.setAttribute('aria-selected', String(on));
     button.tabIndex = on ? 0 : -1;
   }
-  for (const id of ['overview', 'tasks', 'flusso', 'progress', 'settings', 'addon']) $(id).hidden = id !== (addon ? 'addon' : name);
+  for (const id of ['overview', 'tasks', 'flusso', 'decisioni', 'progress', 'settings', 'addon']) $(id).hidden = id !== (addon ? 'addon' : name);
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   S.lastOverview = S.lastProgress = S.lastFlow = 0; S.flowSignature = '';
+  if (name === 'decisioni') loadDecisions();
   if (name === 'settings') loadSettings();
   if (addon) showAddon(name.slice(6));
   refresh();
@@ -314,6 +315,11 @@ async function refresh() {
         const {addons} = await request('/web/addons');
         if (generation === S.epoch) renderAddonTabs(addons);
       }
+      // The profiles are read once per project; the page keeps the edits until they are saved.
+      if (S.tab === 'decisioni' && !S.decisions && !S.decLoading) {
+        S.decLoading = true;
+        try { await loadDecisions(); } finally { S.decLoading = false; }
+      }
       if (S.tab.startsWith('addon:') && now - S.lastAddon > 15000) await postAddonData();
       if (S.tab === 'progress' && now - S.lastProgress > 8000) {
         S.lastProgress = now;
@@ -336,6 +342,7 @@ function resetProject() {
   for (const button of document.querySelectorAll('.tabs [data-addon]')) button.remove();
   S.addons = []; S.addonSignature = ''; S.addonShown = ''; $('addonFrame').removeAttribute('src');
   S.schedules = []; $('scheduleList').replaceChildren(); $('scheduleCount').textContent = ''; scheduleForm(null);
+  S.decisions = null; S.decCurrent = -1; $('decList').replaceChildren(); $('decAgents').replaceChildren(); decisionForm(null);
   S.flow = null; S.flowNode = ''; S.flowSignature = ''; $('flowBadge').hidden = true;
   $('flowEditForm').hidden = $('flowReviseForm').hidden = true;
   $('events').replaceChildren(); $('pState').textContent = ''; $('pHistory').replaceChildren();
@@ -951,6 +958,156 @@ $('scheduleForm').onsubmit = e => {
     scheduleForm(null);
     notice(t('Task ciclico salvato.'));
     S.lastSchedules = 0; await refresh();
+  });
+};
+
+/* ---------- decision profiles ---------- */
+// The profiles of DECISIONI.json (DecisionProfilesPage.cpp has the same page in the Manager): list, form, decide per agent, test.
+S.decisions = null; S.decCurrent = -1;
+function linesToObject(text) {
+  const out = {}; let last = '';
+  for (const line of text.split('\n')) {
+    const m = /^\s*([A-Za-z][A-Za-z0-9_]*)\s*:\s?(.*)$/.exec(line);
+    if (m) { last = m[1]; out[last] = m[2].trim(); }
+    else if (last && line.trim()) out[last] += '\n' + line.trim();
+  }
+  return out;
+}
+const objectToLines = o => Object.entries(o || {}).map(([k, v]) => k + ': ' + v).join('\n');
+function decisionForm(p) {
+  $('decFields').disabled = $('decTestFields').disabled = !p;
+  p = p || {};
+  const out = p.output || {};
+  $('decId').value = p.id || ''; $('decDescription').value = p.description || '';
+  for (const box of $('decProfileAgents').querySelectorAll('input')) box.checked = (p.agents || []).includes(box.value);
+  $('decInputs').value = objectToLines(p.inputs);
+  $('decForEach').checked = !!p.for_each; $('decFilter').value = p.for_each?.wiki_notes || '';
+  $('decState').value = p.state || ''; $('decQuestion').value = p.question || '';
+  $('decOptions').value = objectToLines(p.options);
+  $('decShow').checked = out.show !== false; $('decScore').value = (out.score || []).join(', ');
+  $('decMin').value = out.min_score || 0; $('decTop').value = out.top || 0; $('decRecord').value = out.record || '';
+  $('decSample').value = Object.keys(p.inputs || {}).map(k => k + ': ').join('\n');
+  $('decResult').textContent = '';
+  decisionPlaceholders();
+}
+function decisionFromForm() {
+  const p = {id: $('decId').value.trim(), state: $('decState').value, question: $('decQuestion').value.trim(),
+    options: linesToObject($('decOptions').value),
+    agents: [...$('decProfileAgents').querySelectorAll('input:checked')].map(b => b.value)};
+  if ($('decDescription').value.trim()) p.description = $('decDescription').value.trim();
+  const inputs = linesToObject($('decInputs').value);
+  if (Object.keys(inputs).length) p.inputs = inputs;
+  if ($('decForEach').checked) p.for_each = {wiki_notes: $('decFilter').value};
+  const out = {show: $('decShow').checked};
+  const score = $('decScore').value.split(',').map(s => s.trim()).filter(Boolean);
+  if (score.length) out.score = score;
+  if (Number($('decMin').value) > 0) out.min_score = Number($('decMin').value);
+  if (Number($('decTop').value) > 0) out.top = Number($('decTop').value);
+  if ($('decRecord').value.trim()) out.record = $('decRecord').value.trim();
+  p.output = out;
+  return p;
+}
+function decisionStore() {
+  if (S.decisions && S.decCurrent >= 0 && S.decCurrent < S.decisions.profiles.length) S.decisions.profiles[S.decCurrent] = decisionFromForm();
+}
+function decisionPlaceholders() {
+  const box = $('decPlaceholders'); box.replaceChildren();
+  const names = [...Object.keys(linesToObject($('decInputs').value)).map(k => '{{' + k + '}}'),
+    '{{note.title}}', '{{note.section:Attività}}', '{{note.section:Dipendenze}}', '{{file TaskFiles/nome.md}}'];
+  for (const text of names) {
+    const b = make('button', 'link', text); b.type = 'button';
+    b.onclick = () => { const s = $('decState'), at = s.selectionStart ?? s.value.length; s.setRangeText(text, at, s.selectionEnd ?? at, 'end'); s.focus(); };
+    box.append(b);
+  }
+}
+function renderDecisions() {
+  const d = S.decisions; if (!d) return;
+  $('decFileError').hidden = !d.error; $('decFileError').textContent = d.error ? t('DECISIONI.json non è valido: {error}', {error: d.error}) : '';
+  const list = $('decList'); list.replaceChildren();
+  d.profiles.forEach((p, i) => {
+    const item = make('div', 'schedule-item' + (i === S.decCurrent ? ' selected' : ''));
+    item.tabIndex = 0; item.setAttribute('role', 'button');
+    item.append(make('strong', '', p.id || t('(senza id)')), make('p', 'hint', [p.description, p.for_each ? t('una domanda per nota') : '',
+      (p.agents || []).map(agentName).join(', ')].filter(Boolean).join(' · ')));
+    item.onclick = item.onkeydown = e => {
+      if (e.type === 'keydown' && e.key !== 'Enter') return;
+      decisionStore(); S.decCurrent = i; decisionForm(p); renderDecisions();
+    };
+    list.append(item);
+  });
+  if (!d.profiles.length) list.append(make('p', 'hint', t('Nessun profilo: il progetto non ha ancora DECISIONI.json.')));
+  const agents = $('decAgents');
+  if (!agents.childElementCount || agents.dataset.for !== S.project) {
+    agents.replaceChildren(); agents.dataset.for = S.project;
+    const profileAgents = $('decProfileAgents'); profileAgents.replaceChildren();
+    for (const a of d.agents) {
+      const label = make('label', 'switch'), box = make('input'); box.type = 'checkbox'; box.value = a;
+      box.onchange = () => act(null, async () => {
+        try {
+          const r = await request('/web/decisions/agents', 'PUT', {project: S.project, agent: a, enabled: box.checked});
+          S.decisions.decide_agents = r.decide_agents;
+        } catch (e) { box.checked = !box.checked; throw e; }
+      });
+      label.append(box, make('span', '', agentName(a))); agents.append(label);
+      const own = make('label', 'check'), check = make('input'); check.type = 'checkbox'; check.value = a;
+      own.append(check, ' ' + agentName(a)); profileAgents.append(own);
+    }
+  }
+  for (const box of agents.querySelectorAll('input')) box.checked = d.decide_agents.includes(box.value);
+}
+async function loadDecisions() {
+  if (!S.bearer || !S.project) return;
+  const project = S.project;
+  await act(null, async () => {
+    const data = await request('/web/decisions');
+    if (project !== S.project) return;
+    S.decisions = data;
+    S.decCurrent = S.decisions.profiles.length ? 0 : -1;
+    renderDecisions();
+    decisionForm(S.decisions.profiles[S.decCurrent] || null);
+    renderDecisions();
+  });
+}
+$('decInputs').oninput = decisionPlaceholders;
+$('decNew').onclick = () => {
+  if (!S.decisions) return;
+  decisionStore();
+  S.decisions.profiles.push({id: 'profilo_' + (S.decisions.profiles.length + 1), agents: ['AgentMaster'], state: '', question: '',
+    options: {yes: 'Yes.', no: 'No.'}, output: {show: true}});
+  S.decCurrent = S.decisions.profiles.length - 1; decisionForm(S.decisions.profiles[S.decCurrent]); renderDecisions(); $('decId').focus();
+};
+$('decCopy').onclick = () => {
+  if (!S.decisions || S.decCurrent < 0) return;
+  decisionStore();
+  const copy = structuredClone(S.decisions.profiles[S.decCurrent]); copy.id += '_copia';
+  S.decisions.profiles.push(copy); S.decCurrent = S.decisions.profiles.length - 1; decisionForm(copy); renderDecisions();
+};
+$('decDelete').onclick = () => {
+  if (!S.decisions || S.decCurrent < 0) return;
+  const p = S.decisions.profiles[S.decCurrent];
+  if (!confirm(t('Eliminare il profilo "{id}"? Viene tolto da DECISIONI.json quando salvi.', {id: p.id}))) return;
+  S.decisions.profiles.splice(S.decCurrent, 1);
+  S.decCurrent = Math.min(S.decCurrent, S.decisions.profiles.length - 1);
+  decisionForm(S.decisions.profiles[S.decCurrent] || null); renderDecisions();
+};
+$('decForm').onsubmit = e => {
+  e.preventDefault();
+  act($('decSave'), async () => {
+    decisionStore();
+    const saved = await request('/web/decisions', 'PUT', {project: S.project, profiles: S.decisions.profiles});
+    S.decisions = saved; renderDecisions();
+    $('decSaved').textContent = t('Profili salvati: valgono per i task avviati da adesso.'); $('decSaved').hidden = false;
+    setTimeout(() => { $('decSaved').hidden = true; }, 5000);
+  });
+};
+$('decTestForm').onsubmit = e => {
+  e.preventDefault();
+  act($('decTest'), async () => {
+    $('decResult').textContent = t('Chiedo al modello locale…');
+    try {
+      const r = await request('/web/decisions/test', 'POST', {project: S.project, profile: decisionFromForm(), input: linesToObject($('decSample').value)});
+      $('decResult').textContent = r.report;
+    } catch (err) { $('decResult').textContent = t('Prova non riuscita: {error}', {error: err.message}); }
   });
 };
 

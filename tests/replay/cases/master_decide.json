@@ -97,9 +97,8 @@
       }
     }
   ],
-  "markdown": "Valuta quali titoli tocca la notizia sull'alluminio, poi rispondi FATTO.",
   "timeout_s": 120,
-  "title": "decide runs a profile of DECISIONI.json: one question per Wiki topic note (the Fattore note excluded by the filter), with a TaskFiles file in the state, answers ranked by score for the Master; an extra input field is refused; a profile with show false records the answer in its CSV without showing it",
+  "title": "the dashboard reads, tests and saves the profiles and enables decide per agent; decide runs a profile of DECISIONI.json: one question per Wiki topic note (the Fattore note excluded by the filter), with a TaskFiles file in the state, answers ranked by score for the Master; an extra input field is refused; a profile with show false records the answer in its CSV without showing it",
   "responses": [
     {
       "actor": "AgentMaster",
@@ -173,31 +172,248 @@
       ]
     }
   ],
-  "expect": {
-    "state": "completed",
-    "events": [
-      "decision.profile"
-    ],
-    "event_details": [
-      {
-        "type": "decision.profile",
-        "contains": "\"profile\":\"notizia_titoli\""
-      }
-    ],
-    "decisions": [
-      "Portfolio:\nPEP 10 azioni",
-      "Company: BA - Boeing\n- Certificazioni FAA."
-    ],
-    "files": [
-      {
-        "path": "TaskFiles/decisioni_nascoste.csv",
-        "contains": [
-          "time_utc,task,profile,note,choice,score",
-          "\"rischio\"",
-          "\"low\"",
-          "replay-decision"
+  "tasks": [
+    {
+      "markdown": "Valuta quali titoli tocca la notizia sull'alluminio, poi rispondi FATTO.",
+      "expect": {
+        "state": "completed",
+        "events": [
+          "decision.profile"
+        ],
+        "event_details": [
+          {
+            "type": "decision.profile",
+            "contains": "\"profile\":\"notizia_titoli\""
+          }
+        ],
+        "decisions": [
+          "Portfolio:\nPEP 10 azioni",
+          "Company: BA - Boeing\n- Certificazioni FAA."
+        ],
+        "files": [
+          {
+            "path": "TaskFiles/decisioni_nascoste.csv",
+            "contains": [
+              "time_utc,task,profile,note,choice,score",
+              "\"rischio\"",
+              "\"low\"",
+              "replay-decision"
+            ]
+          }
         ]
-      }
-    ]
-  }
+      },
+      "before": [
+        {
+          "method": "GET",
+          "path": "/web/decisions",
+          "expect_json": [
+            "\"id\": \"notizia_titoli\"",
+            "\"decide_agents\": [\"AgentMaster\"]"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/web/decisions/test",
+          "body": {
+            "project": "{project}",
+            "profile": {
+              "id": "notizia_titoli",
+              "description": "Quali titoli della Wiki tocca una notizia",
+              "agents": [
+                "AgentMaster"
+              ],
+              "inputs": {
+                "notizia": "Testo della notizia"
+              },
+              "for_each": {
+                "wiki_notes": "^(?!Fattore)"
+              },
+              "state": "News: {{notizia}}\n\nPortfolio:\n{{file TaskFiles/portafoglio.md}}\n\nCompany: {{note.title}}\n{{note.section:Dipendenze}}",
+              "question": "Does the news affect this company?",
+              "options": {
+                "direct": "The news hits a central dependency.",
+                "indirect": "The news touches a secondary dependency.",
+                "none": "No link."
+              },
+              "output": {
+                "score": [
+                  "direct",
+                  "indirect"
+                ],
+                "min_score": 0.5,
+                "top": 5
+              }
+            },
+            "input": {
+              "notizia": "Aluminum can prices jump 18% after new US tariffs."
+            }
+          },
+          "expect_json": [
+            "1. PEP - PepsiCo (Wiki/Argomenti/PEP - PepsiCo.md): 93%, direct",
+            "2 questions"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/web/decisions/test",
+          "body": {
+            "project": "{project}",
+            "profile": {
+              "id": "notizia_titoli",
+              "description": "Quali titoli della Wiki tocca una notizia",
+              "agents": [
+                "AgentMaster"
+              ],
+              "inputs": {
+                "notizia": "Testo della notizia"
+              },
+              "for_each": {
+                "wiki_notes": "^(?!Fattore)"
+              },
+              "state": "News: {{notizia}}\n\nPortfolio:\n{{file TaskFiles/portafoglio.md}}\n\nCompany: {{note.title}}\n{{note.section:Dipendenze}}",
+              "question": "Does the news affect this company?",
+              "options": {
+                "direct": "The news hits a central dependency.",
+                "indirect": "The news touches a secondary dependency.",
+                "none": "No link."
+              },
+              "output": {
+                "score": [
+                  "direct",
+                  "indirect"
+                ],
+                "min_score": 0.5,
+                "top": 5
+              }
+            },
+            "input": {}
+          },
+          "expect_error": "notizia"
+        },
+        {
+          "method": "PUT",
+          "path": "/web/decisions",
+          "body": {
+            "project": "{project}",
+            "profiles": [
+              {
+                "id": "Bad Id",
+                "description": "Quali titoli della Wiki tocca una notizia",
+                "agents": [
+                  "AgentMaster"
+                ],
+                "inputs": {
+                  "notizia": "Testo della notizia"
+                },
+                "for_each": {
+                  "wiki_notes": "^(?!Fattore)"
+                },
+                "state": "News: {{notizia}}\n\nPortfolio:\n{{file TaskFiles/portafoglio.md}}\n\nCompany: {{note.title}}\n{{note.section:Dipendenze}}",
+                "question": "Does the news affect this company?",
+                "options": {
+                  "direct": "The news hits a central dependency.",
+                  "indirect": "The news touches a secondary dependency.",
+                  "none": "No link."
+                },
+                "output": {
+                  "score": [
+                    "direct",
+                    "indirect"
+                  ],
+                  "min_score": 0.5,
+                  "top": 5
+                }
+              }
+            ]
+          },
+          "expect_error": "id"
+        },
+        {
+          "method": "PUT",
+          "path": "/web/decisions",
+          "body": {
+            "project": "{project}",
+            "profiles": [
+              {
+                "id": "notizia_titoli",
+                "description": "Quali titoli della Wiki tocca una notizia",
+                "agents": [
+                  "AgentMaster"
+                ],
+                "inputs": {
+                  "notizia": "Testo della notizia"
+                },
+                "for_each": {
+                  "wiki_notes": "^(?!Fattore)"
+                },
+                "state": "News: {{notizia}}\n\nPortfolio:\n{{file TaskFiles/portafoglio.md}}\n\nCompany: {{note.title}}\n{{note.section:Dipendenze}}",
+                "question": "Does the news affect this company?",
+                "options": {
+                  "direct": "The news hits a central dependency.",
+                  "indirect": "The news touches a secondary dependency.",
+                  "none": "No link."
+                },
+                "output": {
+                  "score": [
+                    "direct",
+                    "indirect"
+                  ],
+                  "min_score": 0.5,
+                  "top": 5
+                }
+              },
+              {
+                "id": "rischio",
+                "description": "Rischio della notizia, registrato e non mostrato",
+                "agents": [
+                  "AgentMaster"
+                ],
+                "inputs": {
+                  "notizia": "Testo della notizia"
+                },
+                "state": "News: {{notizia}}",
+                "question": "How risky is this news for the portfolio?",
+                "options": {
+                  "high": "High risk.",
+                  "low": "Low risk."
+                },
+                "output": {
+                  "show": false,
+                  "record": "TaskFiles/decisioni_nascoste.csv"
+                }
+              }
+            ]
+          },
+          "expect_json": [
+            "\"id\": \"rischio\"",
+            "\"error\": \"\""
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/web/decisions/agents",
+          "body": {
+            "project": "{project}",
+            "agent": "AgentWiki",
+            "enabled": true
+          },
+          "expect_json": [
+            "\"decide_agents\": [\"AgentMaster\", \"AgentWiki\"]"
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/web/decisions/agents",
+          "body": {
+            "project": "{project}",
+            "agent": "AgentWiki",
+            "enabled": false
+          },
+          "reject_json": [
+            "\"AgentWiki\"]"
+          ]
+        }
+      ]
+    }
+  ]
 }

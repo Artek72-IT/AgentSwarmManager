@@ -4,6 +4,7 @@
 #include <QtSql>
 #include <functional>
 #include <limits>
+#include "DecisionProfiles.h"
 
 // The visible coordinator owns the project. Each active task uses a hidden instance with its own snapshot and pending operations.
 class LocalChatStream;
@@ -428,6 +429,16 @@ private:
     bool loadDecisionProfiles(QJsonArray &profiles,QString &error) const;
     // decide: an agent asks the local decision model with one of the project's profiles (DecisionProfiles.h).
     void decideTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload);
+    struct DecisionRun{QList<DecisionProfiles::Answer> answers;QStringList models;qint64 elapsedMs=0;QString error;};
+    void runDecisionProfile(const DecisionProfiles::Profile &profile,const QJsonObject &input,bool forTask,QObject *context,
+                            std::function<void(const DecisionRun &)> done);
+    // The profiles page (DecisionProfilesPage.cpp and the dashboard): read, save, enable decide, test.
+    QJsonObject decisionProfilesOverview();
+    void showDecisionProfiles(QWidget *parent);
+    bool saveDecisionProfiles(const QJsonArray &profiles,QString &error);
+    bool setDecideEnabled(const QString &agent,bool enabled,QString &error);
+    void testDecisionProfile(const QJsonObject &profile,const QJsonObject &input,QObject *context,
+                             std::function<void(const QString &text,const QString &error)> done);
     void researchFetch(QUrl url,int redirects,const QString &run,const QString &context,const QString &requested);
     QString searchKey(const QString &service);
     QStringList researchNotePaths() const;

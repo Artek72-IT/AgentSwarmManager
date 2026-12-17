@@ -1,6 +1,7 @@
 #include "ProjectPanel.h"
 #include "DecisionSources.h"
 #include "WikiSelection.h"
+#include "TaskToolsShared.h"
 #include "DecisionProfiles.h"
 #include "TestHooks.h"
 #include "ui_DecisionModels.h"
@@ -210,6 +211,7 @@ void ProjectPanel::showDecisionModels(){
     statusTimer.start(250);
     refreshStatus();
 
+    connect(ui.profiles,&QPushButton::clicked,&dialog,[&]{showDecisionProfiles(&dialog);});
     connect(ui.startServer,&QPushButton::clicked,&dialog,[&]{
         const QFileInfo model(ui.modelPath->text().trimmed());
         QString program=ui.serverPath->text().trimmed();
@@ -657,8 +659,77 @@ bool ProjectPanel::loadDecisionProfiles(QJsonArray &profiles,QString &error) con
     return true;
 }
 
-// decide: one question to the local decision model, or one per published Wiki topic note, as the profile describes.
-// The answers are shown to the agent ranked by score, recorded in a CSV, or both.
+// Runs a profile: one question to the local decision model, or one per published Wiki topic note. forTask: the answers
+// belong to the running task, which a cancel stops; otherwise (a test from the windows or the dashboard) nothing of the
+// task is touched.
+void ProjectPanel::runDecisionProfile(const DecisionProfiles::Profile &source,const QJsonObject &input,bool forTask,
+                                      QObject *context,std::function<void(const DecisionRun &)> done){
+    DecisionRun failed;
+    const auto profile=std::make_shared<DecisionProfiles::Profile>(source);
+    failed.error=DecisionProfiles::checkInput(*profile,input);
+    if(!failed.error.isEmpty()){done(failed);return;}
+    struct Question{DecisionProfiles::Note note;QString state;};
+    auto questions=std::make_shared<QList<Question>>();
+    QList<DecisionProfiles::Note> notes;
+    if(profile->forEachNote){
+        const QRegularExpression filter(profile->noteFilter);
+        for(const auto &path:wikiPublishedPaths()){
+            if(!path.startsWith("Wiki/Argomenti/"))continue;
+            QString body,readError;
+            if(!taskFile(path,body,false,readError,true))continue;
+            const QString first=body.section('\n',0,0).trimmed();
+            const QString title=first.startsWith("# ")?first.mid(2).trimmed():QFileInfo(path).completeBaseName();
+            if(filter.match(title).hasMatch())notes.append({title,path,body});
+        }
+        if(notes.isEmpty()){failed.error="No published Wiki topic note matches the profile "+profile->id+".";done(failed);return;}
+        if(notes.size()>60){
+            failed.error=QString("The profile %1 matches %2 Wiki notes: at most 60 per decision.").arg(profile->id).arg(notes.size());
+            done(failed);return;
+        }
+    }else notes.append(DecisionProfiles::Note{});
+    for(const auto &note:notes){
+        QString expanded;
+        failed.error=expandFilePlaceholders(DecisionProfiles::render(*profile,input,profile->forEachNote?&note:nullptr),expanded);
+        if(!failed.error.isEmpty()){done(failed);return;}
+        questions->append({note,expanded.left(12000)});
+    }
+    auto config=forTask?snapshot.value("decisionConfiguration").toObject():QJsonObject{};
+    if(config.isEmpty())config=decisionConfiguration();
+    const int testPort=testDecisionPort();
+    const int port=testPort?testPort:config.value("port").toInt(defaultPort);
+    const int timeoutMs=config.value("timeout").toInt(defaultTimeout)*1000;
+    auto run=std::make_shared<DecisionRun>();
+    // The chain of questions: each pending answer keeps it alive through its own reference; the chain holds only a weak one,
+    // so it is released after the last answer without destroying itself while it runs.
+    auto next=std::make_shared<std::function<void()>>();
+    const std::weak_ptr<std::function<void()>> weakNext=next;
+    const QPointer<QObject> guard(context);
+    *next=[this,profile,questions,run,weakNext,port,timeoutMs,forTask,guard,done]{
+        if(run->answers.size()<questions->size()){
+            const auto question=questions->at(run->answers.size());
+            const auto chain=weakNext.lock();
+            auto *reply=requestDecision(loopback,port,timeoutMs,question.state,profile->options,this,
+                [this,profile,question,run,chain,forTask,guard,done](DecisionResult result){
+                    if(forTask && cancelled){unlock();return;}
+                    if(!guard)return;
+                    DecisionProfiles::Answer answer{question.note.title,question.note.path,result.choice,result.error,
+                        result.probabilities,0};
+                    if(answer.error.isEmpty())answer.score=DecisionProfiles::score(profile->output,answer.choice,answer.probabilities);
+                    run->answers.append(answer);
+                    if(!result.model.isEmpty() && !run->models.contains(result.model))run->models.append(result.model);
+                    run->elapsedMs+=result.elapsedMs;
+                    if(chain && *chain)(*chain)();
+                },profile->question);
+            if(forTask)pendingReply=reply;
+            return;
+        }
+        if(guard)done(*run);
+    };
+    (*next)();
+}
+
+// decide: an agent asks with one of the project's profiles. The answers are shown ranked by score, recorded in a CSV,
+// or both, as the profile says.
 void ProjectPanel::decideTool(const QString &actor,const QString &run,const QJsonObject &args,const QString &payload){
     const QString context=payload.section("\n[Manager result]",0,0);
     const auto respond=[this,actor,run,context](const QString &result,bool ok){
@@ -678,67 +749,15 @@ void ProjectPanel::decideTool(const QString &actor,const QString &run,const QJso
         for(const auto &p:mine)ids.append(p.id);
         respond("Unknown profile "+id+". Use one of: "+ids.join(", ")+".",false);return;
     }
-    const auto profile=std::make_shared<DecisionProfiles::Profile>(*found);
+    const DecisionProfiles::Profile profile=*found;
     const QJsonObject input=args.value("input").toObject();
-    error=DecisionProfiles::checkInput(*profile,input);
-    if(!error.isEmpty()){respond(error,false);return;}
-    // The questions: one, or one per topic note whose title matches the profile's filter.
-    struct Question{DecisionProfiles::Note note;QString state;};
-    auto questions=std::make_shared<QList<Question>>();
-    QList<DecisionProfiles::Note> notes;
-    if(profile->forEachNote){
-        const QRegularExpression filter(profile->noteFilter);
-        for(const auto &path:wikiPublishedPaths()){
-            if(!path.startsWith("Wiki/Argomenti/"))continue;
-            QString body,readError;
-            if(!taskFile(path,body,false,readError,true))continue;
-            const QString first=body.section('\n',0,0).trimmed();
-            const QString title=first.startsWith("# ")?first.mid(2).trimmed():QFileInfo(path).completeBaseName();
-            if(filter.match(title).hasMatch())notes.append({title,path,body});
-        }
-        if(notes.isEmpty()){respond("No published Wiki topic note matches the profile "+profile->id+".",false);return;}
-        if(notes.size()>60){respond(QString("The profile %1 matches %2 Wiki notes: at most 60 per decision.").arg(profile->id).arg(notes.size()),false);return;}
-    }else notes.append(DecisionProfiles::Note{});
-    for(const auto &note:notes){
-        QString expanded;
-        error=expandFilePlaceholders(DecisionProfiles::render(*profile,input,profile->forEachNote?&note:nullptr),expanded);
-        if(!error.isEmpty()){respond(error,false);return;}
-        questions->append({note,expanded.left(12000)});
-    }
-    auto config=snapshot.value("decisionConfiguration").toObject();
-    if(config.isEmpty())config=decisionConfiguration();
-    const int testPort=testDecisionPort();
-    const int port=testPort?testPort:config.value("port").toInt(defaultPort);
-    const int timeoutMs=config.value("timeout").toInt(defaultTimeout)*1000;
-    timeline("decision.profile_started",actor,run,{{"profile",profile->id},{"questions",questions->size()}});
-    auto answers=std::make_shared<QList<DecisionProfiles::Answer>>();
-    auto models=std::make_shared<QStringList>();
-    auto elapsed=std::make_shared<qint64>(0);
-    // The chain of questions: each pending answer keeps it alive through its own reference; the chain holds only a weak one,
-    // so it is released after the last answer without destroying itself while it runs.
-    auto next=std::make_shared<std::function<void()>>();
-    const std::weak_ptr<std::function<void()>> weakNext=next;
+    timeline("decision.profile_started",actor,run,{{"profile",profile.id}});
     const QString inputText=QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Compact));
-    *next=[this,respond,actor,run,profile,questions,answers,models,elapsed,weakNext,port,timeoutMs,inputText]{
-        if(answers->size()<questions->size()){
-            const auto question=questions->at(answers->size());
-            const auto chain=weakNext.lock();
-            pendingReply=requestDecision(loopback,port,timeoutMs,question.state,profile->options,this,
-                [this,profile,question,answers,models,elapsed,chain](DecisionResult result){
-                    if(cancelled){unlock();return;}
-                    DecisionProfiles::Answer answer{question.note.title,question.note.path,result.choice,result.error,
-                        result.probabilities,0};
-                    if(answer.error.isEmpty())answer.score=DecisionProfiles::score(profile->output,answer.choice,answer.probabilities);
-                    answers->append(answer);
-                    if(!result.model.isEmpty() && !models->contains(result.model))models->append(result.model);
-                    *elapsed+=result.elapsedMs;
-                    if(chain && *chain)(*chain)();
-                },profile->question);
-            return;
-        }
+    runDecisionProfile(profile,input,true,this,[this,respond,actor,run,profile,inputText](const DecisionRun &result){
+        if(result.answers.isEmpty()){respond(result.error,false);return;}
         bool saved=true;
-        if(!profile->output.record.isEmpty()){
-            const QString path=QFileInfo(db.databaseName()).absolutePath()+"/"+profile->output.record;
+        if(!profile.output.record.isEmpty()){
+            const QString path=QFileInfo(db.databaseName()).absolutePath()+"/"+profile.output.record;
             QDir().mkpath(QFileInfo(path).absolutePath());
             QFile file(path);
             const bool fresh=!file.exists();
@@ -746,11 +765,11 @@ void ProjectPanel::decideTool(const QString &actor,const QString &run,const QJso
             if(saved){
                 QByteArray lines=fresh?"time_utc,task,profile,note,choice,score,probabilities,model,error,input\n":"";
                 const QString now=QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-                for(const auto &a:*answers){
-                    QStringList row{now,taskId,profile->id,a.label.isEmpty()?QString():a.label,a.choice,
+                for(const auto &a:result.answers){
+                    QStringList row{now,taskId,profile.id,a.label,a.choice,
                         a.error.isEmpty()?QString::number(a.score,'f',3):QString(),
                         QString::fromUtf8(QJsonDocument(a.probabilities).toJson(QJsonDocument::Compact)),
-                        models->join(' '),a.error,inputText.left(1000)};
+                        result.models.join(' '),a.error,inputText.left(1000)};
                     for(auto &field:row)field=csvField(field);
                     lines+=row.join(',').toUtf8()+"\n";
                 }
@@ -758,16 +777,96 @@ void ProjectPanel::decideTool(const QString &actor,const QString &run,const QJso
                 file.close();
             }
         }
-        const auto failures=std::count_if(answers->begin(),answers->end(),[](const auto &a){return !a.error.isEmpty();});
-        timeline("decision.profile",actor,run,{{"profile",profile->id},{"questions",answers->size()},{"failed",qint64(failures)},
-            {"model",models->join(' ')},{"duration_ms",*elapsed},{"shown",profile->output.show},{"saved",saved}});
-        if(failures==answers->size()){
-            respond("The decision model is unavailable: "+answers->value(0).error+" Continue without this decision.",true);return;
+        const auto failures=std::count_if(result.answers.begin(),result.answers.end(),[](const auto &a){return !a.error.isEmpty();});
+        timeline("decision.profile",actor,run,{{"profile",profile.id},{"questions",result.answers.size()},{"failed",qint64(failures)},
+            {"model",result.models.join(' ')},{"duration_ms",result.elapsedMs},{"shown",profile.output.show},{"saved",saved}});
+        if(failures==result.answers.size()){
+            respond("The decision model is unavailable: "+result.answers.value(0).error+" Continue without this decision.",true);return;
         }
-        QString text=profile->output.show?DecisionProfiles::report(*profile,*answers)
-            :QString("Decision %1 recorded in %2 and not shown: continue with your own assessment.").arg(profile->id,profile->output.record);
-        if(!saved)text+="\nThe answers could not be saved in "+profile->output.record+".";
+        QString text=profile.output.show?DecisionProfiles::report(profile,result.answers)
+            :QString("Decision %1 recorded in %2 and not shown: continue with your own assessment.").arg(profile.id,profile.output.record);
+        if(!saved)text+="\nThe answers could not be saved in "+profile.output.record+".";
         respond(text,true);
-    };
-    (*next)();
+    });
+}
+
+// The profiles page of the windows and the dashboard: the profiles, the agents that have decide, and any file error.
+QJsonObject ProjectPanel::decisionProfilesOverview(){
+    QJsonArray profiles;
+    QString error;
+    const bool valid=loadDecisionProfiles(profiles,error);
+    if(!valid){
+        // An invalid file is shown as it is, so it can be fixed from the page.
+        const QString path=QDir(QFileInfo(db.databaseName()).absolutePath()).filePath("DECISIONI.json");
+        QFile file(path);
+        if(file.open(QIODevice::ReadOnly))profiles=QJsonDocument::fromJson(file.read(262144)).object().value("profiles").toArray();
+    }
+    QJsonObject tools;
+    QString toolError;
+    QJsonArray enabled;
+    static const QStringList agents{"AgentMaster","AgentWiki","AgentWorker","AgentInspector","AgentCoder1"};
+    if(loadAgentToolOptions(tools,toolError))
+        for(const auto &agent:agents)
+            if(tools.value(agent).toArray().contains("decide"))enabled.append(agent);
+    return {{"profiles",profiles},{"error",valid?QString():error},{"decide_agents",enabled},
+            {"agents",QJsonArray::fromStringList(agents)},{"file","DECISIONI.json"}};
+}
+
+bool ProjectPanel::saveDecisionProfiles(const QJsonArray &profiles,QString &error){
+    QList<DecisionProfiles::Profile> parsed;
+    if(!DecisionProfiles::parse(profiles,parsed,error))return false;
+    const QString path=QDir(QFileInfo(db.databaseName()).absolutePath()).filePath("DECISIONI.json");
+    QSaveFile file(path);
+    const QByteArray json=QJsonDocument(QJsonObject{{"profiles",profiles}}).toJson(QJsonDocument::Indented);
+    if(!file.open(QIODevice::WriteOnly) || file.write(json)!=json.size() || !file.commit()){
+        error="Could not save DECISIONI.json.";return false;
+    }
+    log("Decision profiles saved | "+QString::number(profiles.size()));
+    return true;
+}
+
+// Adds or removes decide in an agent's list of TOOL_AGENTI.json, keeping the rest of the file as it is.
+bool ProjectPanel::setDecideEnabled(const QString &agent,bool enabled,QString &error){
+    static const QStringList agents{"AgentMaster","AgentWiki","AgentWorker","AgentInspector","AgentCoder1"};
+    if(!agents.contains(agent)){error="Unknown agent "+agent+".";return false;}
+    QJsonObject current;
+    if(!loadAgentToolOptions(current,error))return false;   // creates the file from the template when missing
+    const QString path=QDir(QFileInfo(db.databaseName()).absolutePath()).filePath(TaskToolsShared::agentToolConfigName);
+    QFile source(path);
+    if(!source.open(QIODevice::ReadOnly)){error="Could not read "+TaskToolsShared::agentToolConfigName+".";return false;}
+    auto config=QJsonDocument::fromJson(source.readAll()).object();
+    source.close();
+    auto list=config.value(agent).toArray();
+    if(!config.contains(agent)){
+        // An agent without a list uses its default commands: keep them, adding or removing only decide.
+        error=TaskToolsShared::agentToolConfigName+" has no list for "+agent+": add one before enabling decide.";
+        return false;
+    }
+    for(qsizetype i=list.size();i>0;--i)if(list.at(i-1).toString()=="decide")list.removeAt(i-1);
+    if(enabled)list.append("decide");
+    config[agent]=list;
+    QSaveFile output(path);
+    const QByteArray json=QJsonDocument(config).toJson(QJsonDocument::Indented);
+    if(!output.open(QIODevice::WriteOnly) || output.write(json)!=json.size() || !output.commit()){
+        error="Could not save "+TaskToolsShared::agentToolConfigName+".";return false;
+    }
+    log(QString("decide %1 for %2 in %3").arg(enabled?"enabled":"disabled",agent,TaskToolsShared::agentToolConfigName));
+    return true;
+}
+
+// Test of one profile, as written in the page, with a sample input: the ranked answers, always shown.
+void ProjectPanel::testDecisionProfile(const QJsonObject &profileJson,const QJsonObject &input,QObject *context,
+                                       std::function<void(const QString &text,const QString &error)> done){
+    QList<DecisionProfiles::Profile> parsed;
+    QString error;
+    if(!DecisionProfiles::parse(QJsonArray{profileJson},parsed,error)){done({},error);return;}
+    auto profile=parsed.first();
+    profile.output.show=true;
+    runDecisionProfile(profile,input,false,context,[profile,done](const DecisionRun &result){
+        if(result.answers.isEmpty()){done({},result.error);return;}
+        QString text=DecisionProfiles::report(profile,result.answers);
+        text+=QString("\n\n%1 questions, %2 ms in all, model %3.").arg(result.answers.size()).arg(result.elapsedMs)
+            .arg(result.models.isEmpty()?QString("-"):result.models.join(' '));
+        done(text,{});
+    });
 }

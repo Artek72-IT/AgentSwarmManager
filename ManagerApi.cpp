@@ -395,9 +395,10 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
              path=="/api/v1/tasks" || path.startsWith("/api/v1/mcp/"))) ||
             (method=="PUT" && (path=="/api/v1/agents" || path=="/api/v1/credentials/deepseek" ||
              (dashboardLocal && (path=="/api/v1/web/credential" || path=="/api/v1/web/budget" || path=="/api/v1/web/options" ||
-                                 path=="/api/v1/web/flow" || path=="/api/v1/web/schedules")))) ||
+                                 path=="/api/v1/web/flow" || path=="/api/v1/web/schedules" ||
+                                 path=="/api/v1/web/decisions" || path=="/api/v1/web/decisions/agents")))) ||
             (method=="POST" && dashboardLocal && (path=="/api/v1/web/flow/approve" || path=="/api/v1/web/flow/revise" ||
-             path=="/api/v1/web/schedules/run" || path=="/api/v1/web/schedules/delete" ||
+             path=="/api/v1/web/schedules/run" || path=="/api/v1/web/schedules/delete" || path=="/api/v1/web/decisions/test" ||
              (path.startsWith("/api/v1/web/flow/nodes/") && path.endsWith("/answer"))));
         const auto lengthHeader=headers.value("content-length","0");
         bool validLength=false;
@@ -657,6 +658,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             if(method=="GET" && route=="/api/v1/web/schedules"){
                 send({200,"OK"},{{"schedules",project.recurringTaskList()},{"minimum_minutes",Recurring::minimumMinutes}});return;
             }
+            if(method=="GET" && route=="/api/v1/web/decisions"){send({200,"OK"},project.decisionProfilesOverview());return;}
             const auto data=QJsonDocument::fromJson(body).object();
             const bool sameProject=data.value("project").toString()==QFileInfo(QFileInfo(project.db.databaseName()).absolutePath()).fileName();
             if(route.startsWith("/api/v1/web/flow") && (method=="POST" || method=="PUT")){
@@ -708,6 +710,33 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 if(method=="POST" && route=="/api/v1/web/schedules/delete"){
                     if(!project.deleteRecurringTask(id)){reject(*socket,{404,"Not Found"},"Task ciclico non trovato.");return;}
                     send({200,"OK"},{{"deleted",true}});return;
+                }
+            }
+            // Decision profiles (DecisionProfilesPage.cpp): save, enable decide for an agent, test a profile with a sample input.
+            if(route.startsWith("/api/v1/web/decisions") && (method=="POST" || method=="PUT")){
+                if(!sameProject){reject(*socket,{409,"Conflict"},"Il progetto indicato non è quello aperto.");return;}
+                QString error;
+                if(method=="PUT" && route=="/api/v1/web/decisions"){
+                    if(!data.value("profiles").isArray()){reject(*socket,{400,"Bad Request"},"Manca la lista profiles.");return;}
+                    if(!project.saveDecisionProfiles(data.value("profiles").toArray(),error)){reject(*socket,{400,"Bad Request"},error);return;}
+                    send({200,"OK"},project.decisionProfilesOverview());return;
+                }
+                if(method=="PUT" && route=="/api/v1/web/decisions/agents"){
+                    if(!data.value("enabled").isBool()){reject(*socket,{400,"Bad Request"},"Indica enabled: true o false.");return;}
+                    if(!project.setDecideEnabled(data.value("agent").toString(),data.value("enabled").toBool(),error)){
+                        reject(*socket,{400,"Bad Request"},error);return;
+                    }
+                    send({200,"OK"},project.decisionProfilesOverview());return;
+                }
+                if(method=="POST" && route=="/api/v1/web/decisions/test"){
+                    const QPointer<QTcpSocket> client(socket);
+                    project.testDecisionProfile(data.value("profile").toObject(),data.value("input").toObject(),socket,
+                        [client](const QString &text,const QString &failure){
+                            if(!client)return;
+                            if(!failure.isEmpty())reject(*client,{422,"Unprocessable Content"},failure);
+                            else reply(*client,{200,"OK"},{{"report",text}});
+                        });
+                    return;
                 }
             }
             if(method=="PUT" && sameProject){

@@ -33,6 +33,7 @@
     <layout class="QHBoxLayout" name="serverControls">
      <item><widget class="QPushButton" name="startServer"><property name="text"><string>Start local server</string></property></widget></item>
      <item><widget class="QPushButton" name="stopServer"><property name="text"><string>Stop local server</string></property></widget></item>
+     <item><widget class="QPushButton" name="profiles"><property name="text"><string>Project profiles…</string></property><property name="toolTip"><string>What the decision model is asked through decide: input, question and output of each profile in DECISIONI.json.</string></property></widget></item>
     </layout>
    </item>
    <item><widget class="QLabel" name="status"><property name="wordWrap"><bool>true</bool></property><property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property></widget></item>
