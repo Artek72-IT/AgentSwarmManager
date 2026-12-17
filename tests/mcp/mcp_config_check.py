@@ -74,6 +74,10 @@ def main():
                 "ASM_TEST_DEEPSEEK_URL": f"http://127.0.0.1:{closed_port}",
                 "ASM_TEST_CLAUDE_URL": f"http://127.0.0.1:{closed_port}",
                 "ASM_TEST_SEARCH_URL": f"http://127.0.0.1:{closed_port}"})
+    # A machine without a saved key (the CI) would block the AgentWiki run at once, while the user's own key keeps it
+    # queued: a fake key, used only for env and against the closed port, makes both behave the same. A saved key wins.
+    env.setdefault("DEEPSEEK_API_KEY", "mcp_check_key_not_valid_0000")
+    env.setdefault("ANTHROPIC_API_KEY", "mcp_check_key_not_valid_0000")
     for variable in ("TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY"):  # the user's own keys stay out of the check
         env.pop(variable, None)
     log = open(folder.parent / f"{name}.log", "wb")
