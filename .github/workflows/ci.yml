@@ -75,18 +75,29 @@ jobs:
           $env:ASM_PYTHON = (Get-Command python).Source
           python -I -u tests/run_all.py --build build
 
+      # The projects of failed replay cases stay in the temporary folder, on another drive than the workspace: the upload
+      # takes files under the workspace only, so they are copied into it first, without their Python environments.
+      - name: Collect the failed replay projects
+        if: failure()
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:GITHUB_WORKSPACE 'build/replay-failed'
+          foreach ($folder in Get-ChildItem -Directory -Path $env:TEMP -Filter 'asm-replay-*' -ErrorAction SilentlyContinue) {
+            $destination = Join-Path $target $folder.Name
+            robocopy $folder.FullName $destination /E /XD PythonEnvs /NFL /NDL /NJH /NJS | Out-Null
+          }
+          exit 0
+
       - name: Keep the logs of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
-          # The Manager's logs, and the projects of failed replay cases (kept in the temporary folder) without their
-          # Python environments.
+          # The Manager's logs, and the projects of failed replay cases copied by the step above.
           path: |
             build/Progetti/**/*.log
             build/*.log
-            C:/Users/runneradmin/AppData/Local/Temp/asm-replay-*/
-            !C:/Users/runneradmin/AppData/Local/Temp/asm-replay-*/**/PythonEnvs/
+            build/replay-failed/
           if-no-files-found: ignore
           retention-days: 7
 
