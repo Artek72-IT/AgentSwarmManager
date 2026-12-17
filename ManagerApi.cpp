@@ -1,3 +1,4 @@
+#include <QElapsedTimer>
 #include "ManagerApi.h"
 #include "RecurringSchedule.h"
 #include "WebAddons.h"
@@ -284,13 +285,22 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
     constexpr int maxRequestBytes=maxHeaderBytes+maxBodyBytes+1;
     socket->setReadBufferSize(maxRequestBytes);
     connect(socket,&QTcpSocket::disconnected,socket,&QObject::deleteLater);
-    QTimer::singleShot(5000,socket,&QTcpSocket::abort);
-    const auto read=[this,socket,buffer=QByteArray{},handled=false]() mutable {
+    // The client has 5 s to send its request. Once it is read, the deadline only bounds the answer (a decision test
+    // can take minutes): an abort there would drop a reply already written but not yet sent, as on a slow machine
+    // where handling the request itself took longer than 5 s.
+    auto *deadline=new QTimer(socket);
+    deadline->setSingleShot(true);
+    connect(deadline,&QTimer::timeout,socket,&QTcpSocket::abort);
+    deadline->start(5000);
+    QElapsedTimer accepted;
+    accepted.start();
+    const auto read=[this,socket,deadline,accepted,buffer=QByteArray{},handled=false]() mutable {
         if(handled || socket->state()!=QAbstractSocket::ConnectedState)return;
         buffer+=socket->read(qMax<qint64>(0,maxRequestBytes-buffer.size()));
         const auto end=buffer.indexOf("\r\n\r\n");
         if(end<0 && buffer.size()<=maxHeaderBytes)return;
         handled=true;
+        deadline->start(15*60*1000);
         if(end<0 || end+4>maxHeaderBytes){
             reject(*socket,{431,"Request Header Fields Too Large"},"Request headers exceed the limit.");
             return;
@@ -419,6 +429,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
         }
         if(qulonglong(bodyBytes)<length){
             handled=false;
+            deadline->start(int(qMax<qint64>(1,5000-accepted.elapsed())));   // the rest of the body within the 5 s
             return;
         }
         const auto send=[socket](const Status &status,const QJsonObject &data){reply(*socket,status,data);};
