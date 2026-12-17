@@ -293,7 +293,7 @@ bool ProjectPanel::turnModel(TurnPlan &t){
         skipAuxiliary("Provider incompatible with the configuration | "+service);return false;
     }
     if(!markdownPreview && local && !modelId.isEmpty() && !localModelIds.contains(modelId)){
-        QNetworkRequest list(QUrl(QString("http://127.0.0.1:%1/v1/models").arg(port->value())));
+        QNetworkRequest list(QUrl(QString("http://127.0.0.1:%1/v1/models").arg(testLocalPort()?testLocalPort():port->value())));
         list.setTransferTimeout(15000);
         list.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
         auto reply=loopback.get(list);
@@ -450,7 +450,7 @@ void ProjectPanel::turnSend(TurnPlan &t){
     ProviderRequestSpec spec;
     spec.service=service; spec.model=modelId; spec.actor=actor; spec.runActor=runActor;
     spec.local=local; spec.openai=openai; spec.deepseek=deepseek; spec.plus=plus; spec.claude=claude; spec.coder=coder;
-    spec.localPort=port->value(); spec.messages=messages; spec.tools=tools; spec.maxOutput=maxOutput;
+    spec.localPort=testLocalPort()?testLocalPort():port->value(); spec.messages=messages; spec.tools=tools; spec.maxOutput=maxOutput;
     spec.profileEffort=lengthRetry && (deepseek || claude)?QString("low"):profile.value("effort").toString();
     if(local){
         QSettings settings("AgentSwarmManager","Locale");
@@ -464,7 +464,8 @@ void ProjectPanel::turnSend(TurnPlan &t){
     }
     spec.cacheAffinity=runProfile.value("promptCacheAffinity").toBool(); spec.cacheSeed=protocolSeed;
     spec.key=key; spec.toResponses=&ProjectPanel::plusBody;
-    spec.replayServer=claude?testClaudeUrl():testDeepSeekUrl();
+    spec.replayServer=claude?testClaudeUrl():openai?testOpenAiUrl():deepseek?testDeepSeekUrl():QUrl();
+    if(local && testLocalPort())spec.replayServer=QUrl(QString("http://127.0.0.1:%1").arg(testLocalPort()));
     for(auto it=commands.constBegin();it!=commands.constEnd();++it)spec.operations.append(it.key()+"="+it.value());
     const ProviderRequest built=buildProviderRequest(spec);
     const QNetworkRequest &req=built.request;

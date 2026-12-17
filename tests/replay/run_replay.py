@@ -99,6 +99,9 @@ class ReplayServer:
                 self.wfile.write(data)
 
             def do_GET(self):
+                if self.path == "/v1/models":  # the local server's model list, read before a local request
+                    self.reply(200, "application/json", json.dumps({"data": [{"id": "replay-local"}]}).encode("utf-8"))
+                    return
                 page = server.web.get("pages", {}).get(self.path)
                 if page is None:
                     self.reply(404, "text/plain", b"not found")
@@ -125,8 +128,12 @@ class ReplayServer:
                     self.reply(200, "application/json", json.dumps({"query": body.get("query"), "results": results}).encode("utf-8"))
                     return
                 claude = self.path.startswith("/v1/messages")
+                # Which provider sent it: Claude, OpenAI (ASM_TEST_OPENAI_URL), the local server (ASM_TEST_LOCAL_PORT)
+                # or DeepSeek.
+                provider = ("Claude" if claude else "OpenAI" if self.path.startswith("/openai/") else
+                            "Locale" if self.path.startswith("/v1/chat/completions") else "DeepSeek")
                 started = time.time()
-                status, payload = server.answer(self.headers, body, claude)
+                status, payload = server.answer(self.headers, body, claude, provider)
                 step = server.steps[server.local.index] if server.local.index >= 0 else {}
                 time.sleep(step.get("delay_s", 0))
                 with server.lock:
@@ -160,7 +167,7 @@ class ReplayServer:
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def answer(self, headers, body, claude=False):
+    def answer(self, headers, body, claude=False, provider=""):
         self.local.index = -1
         with self.lock:
             actor = headers.get("X-ASM-Test-Actor", "")
@@ -173,7 +180,7 @@ class ReplayServer:
                                     [claude_text(m.get("content", "")) for m in body.get("messages", [])])
             else:
                 prompt = "\n".join(str(m.get("content", "")) for m in body.get("messages", []))
-            self.requests.append({"actor": actor, "operations": sorted(operations), "prompt": prompt,
+            self.requests.append({"actor": actor, "provider": provider, "operations": sorted(operations), "prompt": prompt,
                                   "aliases": {alias: operation for operation, alias in operations.items()},
                                   "body": body})
             index = self.position
@@ -201,6 +208,8 @@ class ReplayServer:
             if expected and not actor.startswith(expected):
                 self.failures.append(f"step {index + 1}: request from {actor}, expected {expected}")
                 return 500, {"error": {"message": "replay: unexpected actor"}}
+            if step.get("expect_provider") and step["expect_provider"] != provider:
+                self.failures.append(f"step {index + 1} ({actor}): sent to {provider}, expected {step['expect_provider']}")
             for text in step.get("expect_prompt", []):
                 if text not in prompt:
                     self.failures.append(f"step {index + 1} ({actor}): prompt does not contain {text!r}")
@@ -406,6 +415,9 @@ def configure(database, settings):
         default_model = "claude-opus-5-5" if provider == "Claude" else "deepseek-v4-flash"
         con.execute("UPDATE agents SET provider=?, model=? WHERE id<>'AgentManager'",
                     (provider, settings.get("model", default_model)))
+        # "agents": a provider and model per agent, e.g. {"AgentCoder1": {"provider": "OpenAI", "model": "gpt-6.2-astra"}}.
+        for agent, profile in settings.get("agents", {}).items():
+            con.execute("UPDATE agents SET provider=?, model=? WHERE id=?", (profile["provider"], profile.get("model", ""), agent))
         if "wiki" in settings:  # Wiki settings, e.g. {"webResearch": true}
             con.execute("INSERT OR REPLACE INTO wiki_settings(id, options) VALUES(1, ?)", (json.dumps(settings["wiki"]),))
         for agent, tokens in settings.get("output_tokens", {}).items():
@@ -593,6 +605,7 @@ def run_case(path, exe, keep, record=None):
                 "ANTHROPIC_API_KEY": "replay_test_key_not_valid_0000",
                 "ASM_TEST_DEEPSEEK_URL": "", "ASM_TEST_CLAUDE_URL": ""})
     env.pop("OPENAI_API_KEY", None)
+    env.pop("OPENAI_ADMIN_KEY", None)
     replay = ReplayServer(case["responses"], case.get("web"))
     replay.decision = case.get("decision")
     replay.decisions_by_state = case.get("decisions_by_state", [])
@@ -605,6 +618,10 @@ def run_case(path, exe, keep, record=None):
         env["ASM_TEST_DECISION_PORT"] = str(replay.port)
     env["ASM_TEST_DEEPSEEK_URL"] = f"http://127.0.0.1:{replay.port}"
     env["ASM_TEST_CLAUDE_URL"] = f"http://127.0.0.1:{replay.port}"
+    # OpenAI and the agents' local server answer from the replay server too; OpenAI gets a fake key.
+    env["ASM_TEST_OPENAI_URL"] = f"http://127.0.0.1:{replay.port}"
+    env["ASM_TEST_LOCAL_PORT"] = str(replay.port)
+    env["OPENAI_API_KEY"] = "replay_test_key_not_valid_0000"
     env.update(case.get("env", {}))  # variables of the Manager's own environment, e.g. a private tool's test secret
     manager = Manager(exe, project, env, folder)
     task, failures, types = {}, [], []

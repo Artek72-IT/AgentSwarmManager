@@ -118,8 +118,20 @@ int main(int argc,char **argv){
         expect(r.replay && r.request.url()==QUrl("http://127.0.0.1:40000/chat/completions"),"replay server endpoint");
         expect(r.request.rawHeader("X-ASM-Test-Actor")=="AgentCoder1","replay actor header");
         expect(r.request.rawHeader("X-ASM-Test-Operations")=="read_file=cmd_1","replay operations header");
-        auto openai=spec; openai.deepseek=false; openai.openai=true;
-        expect(!buildProviderRequest(openai).replay,"replay server only for DeepSeek");
+        auto openai=spec; openai.deepseek=false; openai.openai=true; openai.service="OpenAI";
+        const auto o=buildProviderRequest(openai);
+        expect(o.replay && o.request.url()==QUrl("http://127.0.0.1:40000/openai/chat/completions") &&
+               o.request.rawHeader("X-ASM-Test-Actor")=="AgentCoder1","OpenAI replay endpoint and headers");
+        auto local=spec; local.deepseek=false; local.local=true; local.service="Locale"; local.localPort=40002;
+        local.replayServer=QUrl("http://127.0.0.1:40002");
+        const auto l=buildProviderRequest(local);
+        expect(l.replay && l.request.url()==QUrl("http://127.0.0.1:40002/v1/chat/completions?autoload=true") &&
+               l.request.rawHeader("X-ASM-Test-Operations")=="read_file=cmd_1","local replay endpoint and headers");
+        auto plus=openai; plus.openai=false; plus.plus=true; plus.service="ChatGPT Plus";
+        expect(!buildProviderRequest(plus).replay,"no replay server for ChatGPT Plus");
+        auto none=openai; none.replayServer=QUrl();
+        expect(!buildProviderRequest(none).replay && buildProviderRequest(none).request.url()==QUrl("https://api.openai.com/v1/chat/completions"),
+               "without the hook OpenAI keeps its address");
     }
 
     {   // Claude: Messages API, x-api-key and version headers, system blocks with a cache breakpoint, Anthropic tools.

@@ -173,10 +173,12 @@ ProviderRequest buildProviderRequest(const ProviderRequestSpec &spec){
     out.transferTimeoutMs=spec.local?600000:(spec.coder?300000:120000);
     req.setTransferTimeout(out.transferTimeoutMs);
     if(spec.plus)req.setUrl(QUrl("https://api.openai.com/v1/responses"));
-    if(spec.deepseek && !spec.local && !spec.plus && !spec.replayServer.isEmpty()){
+    if((spec.deepseek || spec.openai || spec.local) && !spec.plus && !spec.replayServer.isEmpty()){
         // Regression tests: the replay server needs the actor and the alias of each operation to answer like a model.
+        // OpenAI goes to /openai/chat/completions; the local server keeps its own path, at the test port.
         QUrl target=spec.replayServer;
-        target.setPath("/chat/completions");
+        if(spec.local)target=QUrl(QString("http://127.0.0.1:%1/v1/chat/completions?autoload=true").arg(spec.localPort));
+        else target.setPath(spec.openai?"/openai/chat/completions":"/chat/completions");
         req.setUrl(target);
         req.setRawHeader("X-ASM-Test-Actor",spec.runActor.toUtf8());
         req.setRawHeader("X-ASM-Test-Operations",spec.operations.join(',').toUtf8());

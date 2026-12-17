@@ -20,6 +20,23 @@ inline QUrl testClaudeUrl(){
     return url;
 }
 
+// Same for OpenAI: when ASM_TEST_OPENAI_URL is set to http://127.0.0.1:<port>, OpenAI chat requests go to
+// <url>/openai/chat/completions instead of api.openai.com.
+inline QUrl testOpenAiUrl(){
+    const QUrl url(QString::fromLocal8Bit(qgetenv("ASM_TEST_OPENAI_URL")).trimmed(),QUrl::StrictMode);
+    if(!url.isValid() || url.scheme()!="http" || url.host()!="127.0.0.1" || url.port()<1 || !url.userInfo().isEmpty())
+        return {};
+    return url;
+}
+
+// Same for the agents' local model server: when ASM_TEST_LOCAL_PORT names a port, agents on the local provider list
+// models and chat at http://127.0.0.1:<port> instead of the port in the agents panel.
+inline int testLocalPort(){
+    bool ok=false;
+    const int port=qEnvironmentVariable("ASM_TEST_LOCAL_PORT").trimmed().toInt(&ok);
+    return ok && port>0 && port<65536?port:0;
+}
+
 // Same for AgentWiki's web research: when ASM_TEST_SEARCH_URL is set to http://127.0.0.1:<port>, searches go to that
 // server instead of the search service, and fetch_url may download pages from that address and port only (every other
 // local address stays refused).
