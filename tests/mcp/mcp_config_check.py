@@ -146,6 +146,16 @@ def main():
             next(a for a in project["agents"] if a.get("id") == "AgentMaster")
         expect(not error and master.get("provider") == "Claude" and master.get("reasoning") == "high",
                "set_agents" + ("" if not error and master.get("provider") == "Claude" else f": {agents_reply} {master}"))
+        # Switched to a cloud provider: a limit given is kept, the other rises to the cloud minimum (65536 context)
+        expect(master.get("max_output_tokens") == 32000 and master.get("context_tokens") == 65536,
+               f"switch keeps the output limit given and raises the context: {master}")
+        _, error = bridge.call("set_agents", agents=[{"id": "AgentWorker", "provider": "Claude",
+                                                      "model": "claude-opus-5-5", "reasoning": ""}])
+        project, _ = bridge.call("get_project")
+        worker = project["agents"]["AgentWorker"] if isinstance(project["agents"], dict) else \
+            next(a for a in project["agents"] if a.get("id") == "AgentWorker")
+        expect(not error and worker.get("max_output_tokens") == 32768 and worker.get("context_tokens") == 65536,
+               f"Locale to Claude raises both limits: {worker}")
         _, error = bridge.call("set_agents", agents=[{"id": "AgentMaster", "provider": "Nessuno", "model": "x", "reasoning": ""}])
         expect(error, "set_agents refuses a provider outside the catalog")
 

@@ -141,6 +141,12 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
         promptCacheAffinity->setEnabled(service=="OpenAI" || service=="ChatGPT Plus" || service=="Come Master");
     };
     connect(provider,&QComboBox::currentTextChanged,this,updateCloudMemory);
+    // Switching an agent to a cloud provider raises its limits (ProjectPanel.h); select() sets the saved values after this.
+    connect(provider,&QComboBox::currentIndexChanged,this,[this]{
+        if(!cloudProvider(selectedProvider()))return;
+        cloudOutputTokens->setValue(qMax(cloudOutputTokens->value(),qMin(cloudSwitchOutputTokens,cloudOutputCeiling(selectedProvider()))));
+        cloudContextTokens->setValue(qMax(cloudContextTokens->value(),cloudSwitchContextTokens));
+    });
     connect(agent,&QComboBox::currentTextChanged,this,updateCloudMemory);
     auto reload=ui.reload;
     connect(provider,&QComboBox::currentIndexChanged,this,[this,reload]{

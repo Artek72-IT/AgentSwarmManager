@@ -65,6 +65,15 @@ private:
     QSpinBox *cloudOutputTokens = nullptr;
     // Input prepared for each cloud request, in tokens (about two bytes of prompt each).
     static constexpr int defaultCloudContextTokens=16384;
+    // When an agent is switched to a cloud provider its limits rise at least to these, never lower: an agent moved from
+    // Locale keeps otherwise the small values shown for a local model, and with DeepSeek or Claude the reasoning counts
+    // toward the output limit, so a 2048 limit cuts the answers off. The limits are caps, not spending: a request pays
+    // for the tokens it uses, while the context is sent with each request, so it is raised less.
+    static constexpr int cloudSwitchOutputTokens=32768;
+    static constexpr int cloudSwitchContextTokens=65536;
+    static bool cloudProvider(const QString &provider){
+        return provider=="OpenAI" || provider=="DeepSeek" || provider=="Claude" || provider=="ChatGPT Plus";
+    }
     QSpinBox *cloudContextTokens = nullptr;
     QCheckBox *promptCacheAffinity = nullptr;
     QJsonObject catalog, levels;

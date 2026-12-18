@@ -1148,6 +1148,19 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
                     {profile.value("provider").toString(),profile.value("model").toString(),id}) &&
                     project.sql("INSERT OR REPLACE INTO agent_effort(id,effort) VALUES(?,?)",
                     {id,profile.value("reasoning").toString()});
+                // Switched to a cloud provider without limits given: they rise at least to cloudSwitch*Tokens, never lower.
+                const QString newProvider=profile.value("provider").toString();
+                if(saved && ProjectPanel::cloudProvider(newProvider) && savedProfiles.value(id).value(0)!=newProvider){
+                    QSqlQuery limits(project.db);
+                    if(!profile.contains("max_output_tokens"))
+                        saved=project.sql("SELECT max_tokens FROM agent_cloud_output WHERE id=?",{id},&limits) &&
+                            project.sql("INSERT OR REPLACE INTO agent_cloud_output(id,max_tokens) VALUES(?,?)",{id,
+                                qMax(limits.next()?limits.value(0).toInt():0,ProjectPanel::cloudSwitchOutputTokens)});
+                    if(saved && !profile.contains("context_tokens"))
+                        saved=project.sql("SELECT max_tokens FROM agent_cloud_context WHERE id=?",{id},&limits) &&
+                            project.sql("INSERT OR REPLACE INTO agent_cloud_context(id,max_tokens) VALUES(?,?)",{id,
+                                qMax(limits.next()?limits.value(0).toInt():0,ProjectPanel::cloudSwitchContextTokens)});
+                }
                 if(saved && profile.contains("max_output_tokens"))saved=project.sql("INSERT OR REPLACE INTO agent_cloud_output(id,max_tokens) VALUES(?,?)",
                     {id,profile.value("max_output_tokens").toInt()});
                 if(saved && profile.contains("context_tokens"))saved=project.sql("INSERT OR REPLACE INTO agent_cloud_context(id,max_tokens) VALUES(?,?)",
@@ -1169,7 +1182,9 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
             {"provider",rows.value(1).toString()},{"model",rows.value(2).toString()},{"reasoning",rows.value(3).toString()},
             {"max_output_tokens",rows.value(4).isNull()?project.defaultCloudOutputTokens(rows.value(0).toString(),rows.value(1).toString()):rows.value(4).toInt()},
             {"context_tokens",rows.value(5).isNull()?ProjectPanel::defaultCloudContextTokens:rows.value(5).toInt()}});
-        send({200,"OK"},{{"agents",profiles},{"catalog",catalog},{"levels",project.levels}});
+        send({200,"OK"},{{"agents",profiles},{"catalog",catalog},{"levels",project.levels},
+            {"cloud_switch",QJsonObject{{"max_output_tokens",ProjectPanel::cloudSwitchOutputTokens},
+                                        {"context_tokens",ProjectPanel::cloudSwitchContextTokens}}}});
         return true;
     }
     if(list){

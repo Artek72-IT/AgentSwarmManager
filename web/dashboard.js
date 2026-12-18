@@ -1524,7 +1524,15 @@ function keyStatus() { $('keyStatus').textContent = $('service').value + ' · ' 
 $('service').onchange = () => { $('key').value = ''; keyStatus(); };
 $('aid').onchange = showAgent;
 $('model').onchange = () => showEffort();
-$('provider').onchange = () => showModels();
+// Switching an agent to a cloud provider raises its limits, never lowers them (cloud_switch, ProjectPanel.h)
+$('provider').onchange = () => {
+  const rise = agentData.cloud_switch;
+  if (rise && !['Locale', 'Come Master'].includes($('provider').value)) {
+    $('outputLimit').value = Math.max(Number($('outputLimit').value) || 0, rise.max_output_tokens);
+    $('contextLimit').value = Math.max(Number($('contextLimit').value) || 0, rise.context_tokens);
+  }
+  showModels();
+};
 function bindSave(id, save, done) {
   $(id).onsubmit = e => {
     e.preventDefault();
