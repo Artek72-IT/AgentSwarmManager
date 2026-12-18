@@ -422,5 +422,19 @@
   </div>
 </main>
 <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<!-- Confirmation of a long run asked by a web add-on (AddonRuns.cpp): outside the add-on's frame, from the Manager's preview -->
+<dialog id="addonDialog" class="addon-dialog" aria-labelledby="addonDialogTitle">
+  <form method="dialog">
+    <h2 id="addonDialogTitle">Avviare questa esecuzione?</h2>
+    <p class="hint" id="addonDialogFrom"></p>
+    <dl class="facts" id="addonDialogFacts"></dl>
+    <pre class="addon-dialog-input" id="addonDialogInput"></pre>
+    <p class="hint" id="addonDialogNote">Nessun modello e nessun token: il Manager avvia il programma del tool privato, isolato come i tool privati, con i limiti dichiarati in tool.json. Una sola esecuzione alla volta per progetto.</p>
+    <div class="row">
+      <button value="cancel" class="ghost" id="addonDialogCancel">Annulla</button>
+      <button value="confirm" class="primary" id="addonDialogConfirm">Avvia</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

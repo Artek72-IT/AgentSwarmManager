@@ -31,4 +31,15 @@ bool asset(const QString &projectRoot,const QString &name,const QString &path,QB
 // [{path, modified, size, text}] (text missing for a file over maxDataFileBytes) and truncated when the limits cut it.
 bool data(const QString &projectRoot,const QString &name,QJsonObject &out,QString &error);
 
+// Actions an add-on declares in addon.json, which the user can start from its page after a confirmation in the dashboard:
+//   "actions": {"<id>": {"title": "...", "tool": "<PrivateTools folder>", "input": {fixed fields},
+//                        "options": {"<key>": {"type": "choice"|"integer"|"text"|"boolean", ...}}}}
+// choice: "values" (strings); integer: "min", "max"; text: "max" (length, at most 200) and optional "pattern" (the
+// whole value must match); every option may have "default" and "label". The private tool must accept the command
+// (input.command) in its tool.json "long_runs". resolveAction checks the options the page sends against these
+// declarations and returns {"action", "title", "tool", "input"}: the fixed fields with the chosen options, the JSON
+// object the tool reads on stdin. Unknown actions, unknown options and invalid values are refused.
+bool resolveAction(const QString &projectRoot,const QString &name,const QString &action,const QJsonObject &options,
+                   QJsonObject &resolved,QString &error);
+
 }

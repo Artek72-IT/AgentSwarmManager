@@ -689,6 +689,17 @@ def run_case(path, exe, keep, record=None):
                 body = json.loads(json.dumps(action.get("body", {})).replace("{project}", name))
                 try:
                     answer = manager.call(action["method"], action["path"], None if action["method"] == "GET" else body)
+                    # "until_json": repeat the call (every 0.5 s, up to "timeout_s", default 30) until the answer contains
+                    # all these texts, for something that ends later, such as a run started from an add-on.
+                    until = time.time() + action.get("timeout_s", 30)
+                    while action.get("until_json") and time.time() < until and not all(
+                            wanted in json.dumps(answer, ensure_ascii=False) for wanted in action["until_json"]):
+                        time.sleep(0.5)
+                        answer = manager.call(action["method"], action["path"], None if action["method"] == "GET" else body)
+                    if action.get("until_json"):
+                        text = json.dumps(answer, ensure_ascii=False)
+                        failures += [f"{label}{action['path']} never contained {wanted!r}: {text[:400]}"
+                                     for wanted in action["until_json"] if wanted not in text]
                     if action.get("expect_error"):
                         failures.append(f"{label}{action['method']} {action['path']} succeeded, expected an error")
                     text = json.dumps(answer, ensure_ascii=False)

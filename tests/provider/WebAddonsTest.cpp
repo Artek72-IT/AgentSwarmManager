@@ -51,11 +51,23 @@ int main(int argc,char **argv){
     write(root+"/Dati/progetto.sqlite","SQLite");
     write(root+"/segreto.txt","segreto");
     write(temporary.path()+"/fuori.json","{}");
+    write(root+"/WebAddons/azioni/index.html","x");
+    write(root+"/WebAddons/azioni/addon.json",R"({"actions":{
+        "calcolo":{"title":"Calcolo","tool":"calcoli","input":{"command":"compute"},"options":{
+            "classe":{"type":"choice","values":["","rosso","blu"],"default":""},
+            "motori":{"type":"integer","min":1,"max":8,"default":6},
+            "nota":{"type":"text","max":5,"pattern":"[a-z]*"},
+            "rifai":{"type":"boolean","default":false}}},
+        "senzacomando":{"tool":"calcoli","input":{}},
+        "toolnonvalido":{"tool":"../x","input":{"command":"a"}},
+        "opzionerotta":{"tool":"calcoli","input":{"command":"a"},"options":{"x":{"type":"choice","values":[]}}},
+        "defaultfuori":{"tool":"calcoli","input":{"command":"a"},"options":{"n":{"type":"integer","min":1,"max":3,"default":9}}},
+        "sovrascrive":{"tool":"calcoli","input":{"command":"a"},"options":{"command":{"type":"text"}}}}})");
 
     {   // Listing: only valid names with a readable addon.json and an existing HTML entry.
         const auto list=WebAddons::list(root);
-        expect(list.size()==1,"one valid add-on listed, got "+QString::number(list.size()));
-        const auto addon=list.first().toObject();
+        expect(list.size()==2,"two valid add-ons listed, got "+QString::number(list.size()));
+        const auto addon=list.first().toObject().value("name").toString()=="grafici"?list.first().toObject():list.last().toObject();
         expect(addon.value("name").toString()=="grafici" && addon.value("title").toString()=="Grafici del progetto" &&
                addon.value("entry").toString()=="index.html","name, title and default entry");
         expect(addon.value("data").toArray().size()==4,"patterns with .. dropped, got "+
@@ -89,6 +101,33 @@ int main(int argc,char **argv){
         expect(!files[2].toObject().contains("text") && out.value("truncated").toBool(),"large file without text");
         expect(!files[0].toObject().value("modified").toString().isEmpty(),"modified time");
         expect(!WebAddons::data(root,"assente",out,error),"unknown add-on");
+    }
+
+    {   // Actions: only valid declarations; the options sent by the page are checked against them.
+        QJsonObject addon;
+        for(const auto &entry:WebAddons::list(root))
+            if(entry.toObject().value("name").toString()=="azioni")addon=entry.toObject();
+        const auto actions=addon.value("actions").toObject();
+        expect(actions.keys()==QStringList({"calcolo"}),"invalid actions left out: "+actions.keys().join(", "));
+        QJsonObject resolved;
+        QString error;
+        expect(WebAddons::resolveAction(root,"azioni","calcolo",{{"classe","blu"}},resolved,error) &&
+               resolved.value("input").toObject()==QJsonObject({{"command","compute"},{"classe","blu"},{"motori",6},{"rifai",false}}) &&
+               resolved.value("tool").toString()=="calcoli","defaults filled, fixed input kept: "+
+               QString::fromUtf8(QJsonDocument(resolved).toJson(QJsonDocument::Compact)));
+        expect(WebAddons::resolveAction(root,"azioni","calcolo",{{"motori",8},{"nota","abc"},{"rifai",true}},resolved,error) &&
+               resolved.value("input").toObject().value("motori").toInteger()==8,"valid values accepted");
+        const QList<QPair<QJsonObject,QString>> refused={
+            {{{"classe","verde"}},"not one of"},{{{"motori",9}},"integer from 1 to 8"},{{{"motori",2.5}},"integer"},
+            {{{"motori","3"}},"integer"},{{{"nota","abcdef"}},"invalid text"},{{{"nota","AB"}},"does not match"},
+            {{{"rifai",1}},"true or false"},{{{"command","rm"}},"Unknown option"}};
+        for(const auto &[options,reason]:refused){
+            const bool ok=WebAddons::resolveAction(root,"azioni","calcolo",options,resolved,error);
+            expect(!ok && error.contains(reason),"refused "+QString::fromUtf8(QJsonDocument(options).toJson(QJsonDocument::Compact))+
+                   ": "+error);
+        }
+        expect(!WebAddons::resolveAction(root,"azioni","assente",{},resolved,error),"undeclared action");
+        expect(!WebAddons::resolveAction(root,"grafici","calcolo",{},resolved,error),"add-on without actions");
     }
 
     std::printf("%d/%d checks passed\n",passed,passed+failed);

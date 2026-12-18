@@ -363,6 +363,14 @@ form.card button:not(.link){margin-top:6px}
 .flow-issues{margin:10px 0 0;padding-left:18px;color:var(--critical-ink);font:13px/1.5 Consolas,monospace}
 .ok-ink{color:var(--good-ink)}
 @media (max-width:1100px){.flow-layout{grid-template-columns:1fr}.flow-head{grid-template-columns:1fr}}
+.addon-dialog{border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:560px;width:calc(100% - 32px);background:var(--surface);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.addon-dialog::backdrop{background:rgba(10,20,30,.45)}
+.addon-dialog h2{margin:0 0 6px;font-size:17px}
+.addon-dialog .facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0;font-size:13px}
+.addon-dialog .facts dt{color:var(--ink-2)}
+.addon-dialog .facts dd{margin:0}
+.addon-dialog-input{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;max-height:180px;overflow:auto;white-space:pre-wrap}
+.addon-dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .addon-panel iframe{display:block;width:100%;height:calc(100vh - 170px);min-height:520px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
 /* Decision profiles */
 .cols.wide-right{grid-template-columns:1fr 1.6fr}

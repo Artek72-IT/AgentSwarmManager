@@ -79,7 +79,7 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
   - **Decisioni (Decisions):** the project's decision profiles: input, question and output of each, which agents have `decide`, and a test with the local model.
   - **Progress:** the project's progress journal.
   - **Settings:** task options, agent profiles, API keys, the project token limit and the document index.
-  - **Project add-ons:** a project can add its own tabs, such as charts or reports of its results, from `WebAddons/<name>/`. Each runs sandboxed and sees only the project files it declares.
+  - **Project add-ons:** a project can add its own tabs, such as charts or reports of its results, from `WebAddons/<name>/`. Each runs sandboxed and sees only the project files it declares. An add-on can also offer a long computation of a private tool (hours, no model, no tokens): you confirm it in the dashboard, and the page follows its progress and can stop it.
 - **Reproducible test runs:** tasks submitted through the API record a manifest, an execution log, their artifacts and automatic acceptance checks (`summary_equals`, `artifact_exists`, `csv_number`).
 
 ### Long-running projects

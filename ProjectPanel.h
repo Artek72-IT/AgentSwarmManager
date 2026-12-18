@@ -1,4 +1,6 @@
 #pragma once
+#include <QPointer>
+#include <QProcess>
 #include <QtWidgets>
 #include <QtNetwork>
 #include <QtSql>
@@ -227,6 +229,14 @@ private:
     void childTaskEnded(const QString &parent,const QString &child,const QString &state,const QString &reason);
     void collectParallelResults();
     bool waitingChildren=false;
+    // Long runs started from a web add-on (AddonRuns.cpp)
+    bool prepareAddonRun(const QString &addon,const QString &action,const QJsonObject &options,QJsonObject &plan,QString &error);
+    bool startAddonRun(const QString &addon,const QString &action,const QJsonObject &options,QJsonObject &run,QString &error);
+    bool stopAddonRun(const QString &addon,QString &error);
+    QJsonArray addonRuns(const QString &addon);
+    QPointer<QProcess> addonProcess;
+    QString addonRunId,addonOutput;
+    bool addonStopRequested=false,addonTimedOut=false;
     void publishChat(const QString &actor,const QString &run,const QString &text);
     void showTaskOutcome(const QString &id,const QString &state,const QString &reason={});
     QHash<QString,QString> localModelIds;

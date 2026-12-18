@@ -48,6 +48,77 @@ QByteArray mimeFor(const QString &suffix){
     return types.value(suffix.toLower());
 }
 
+const QRegularExpression keyPattern("^[A-Za-z][A-Za-z0-9_]{0,39}$");
+
+// One declared option, normalised; false if the declaration is invalid (the action is then left out).
+bool readOption(const QJsonObject &spec,QJsonObject &out){
+    const QString type=spec.value("type").toString();
+    out=QJsonObject{{"type",type},{"label",spec.value("label").toString().simplified().left(60)}};
+    if(type=="choice"){
+        QJsonArray values;
+        for(const auto &v:spec.value("values").toArray()){
+            if(!v.isString() || v.toString().size()>100 || values.size()>=200)return false;
+            values.append(v);
+        }
+        if(values.isEmpty())return false;
+        out["values"]=values;
+        if(spec.contains("default") && !values.contains(spec.value("default")))return false;
+    }else if(type=="integer"){
+        const double min=spec.value("min").toDouble(0),max=spec.value("max").toDouble(1000000);
+        if(min!=qRound64(min) || max!=qRound64(max) || min>max || qAbs(min)>1e9 || qAbs(max)>1e9)return false;
+        out["min"]=qint64(min);out["max"]=qint64(max);
+        if(spec.contains("default")){
+            const double d=spec.value("default").toDouble(min-1);
+            if(d!=qRound64(d) || d<min || d>max)return false;
+        }
+    }else if(type=="text"){
+        const int max=spec.value("max").toInt(100);
+        if(max<1 || max>200)return false;
+        out["max"]=max;
+        if(spec.contains("pattern")){
+            const QRegularExpression pattern(QRegularExpression::anchoredPattern(spec.value("pattern").toString()));
+            if(!pattern.isValid() || spec.value("pattern").toString().size()>200)return false;
+            out["pattern"]=spec.value("pattern").toString();
+        }
+        if(spec.contains("default") && (!spec.value("default").isString() || spec.value("default").toString().size()>max))return false;
+    }else if(type=="boolean"){
+        if(spec.contains("default") && !spec.value("default").isBool())return false;
+    }else return false;
+    if(spec.contains("default"))out["default"]=spec.value("default");
+    return true;
+}
+
+// The declared actions, normalised; invalid declarations are left out.
+QJsonObject readActions(const QJsonObject &manifest){
+    QJsonObject actions;
+    const auto declared=manifest.value("actions").toObject();
+    for(auto it=declared.constBegin();it!=declared.constEnd() && actions.size()<10;++it){
+        const auto spec=it.value().toObject();
+        const QString tool=spec.value("tool").toString();
+        if(!keyPattern.match(it.key()).hasMatch() || !validName(tool))continue;
+        QJsonObject input;
+        bool valid=true;
+        const auto fixed=spec.value("input").toObject();
+        for(auto f=fixed.constBegin();f!=fixed.constEnd();++f){
+            if(!keyPattern.match(f.key()).hasMatch() || f.value().isObject() || f.value().isArray() ||
+               f.value().toString().size()>200){valid=false;break;}
+            input[f.key()]=f.value();
+        }
+        QJsonObject options;
+        const auto declaredOptions=spec.value("options").toObject();
+        if(declaredOptions.size()>20)valid=false;
+        for(auto o=declaredOptions.constBegin();valid && o!=declaredOptions.constEnd();++o){
+            QJsonObject option;
+            if(!keyPattern.match(o.key()).hasMatch() || input.contains(o.key()) || !readOption(o.value().toObject(),option))valid=false;
+            else options[o.key()]=option;
+        }
+        if(!valid || !input.value("command").isString())continue;
+        const QString title=spec.value("title").toString().simplified().left(60);
+        actions[it.key()]=QJsonObject{{"title",title.isEmpty()?it.key():title},{"tool",tool},{"input",input},{"options",options}};
+    }
+    return actions;
+}
+
 bool readAddon(const QString &projectRoot,const QString &name,QJsonObject &out){
     if(!validName(name))return false;
     const QString dir=projectRoot+'/'+folderName+'/'+name;
@@ -65,7 +136,8 @@ bool readAddon(const QString &projectRoot,const QString &name,QJsonObject &out){
     for(const auto &value:object.value("data").toArray())
         if(value.isString() && !parts(value.toString().trimmed(),true).isEmpty())data.append(value.toString().trimmed());
     const QString title=object.value("title").toString().simplified().left(40);
-    out=QJsonObject{{"name",name},{"title",title.isEmpty()?name:title},{"entry",entry},{"data",data}};
+    out=QJsonObject{{"name",name},{"title",title.isEmpty()?name:title},{"entry",entry},{"data",data},
+                    {"actions",readActions(object)}};
     return true;
 }
 
@@ -133,6 +205,48 @@ bool data(const QString &projectRoot,const QString &name,QJsonObject &out,QStrin
         }
     }
     out=QJsonObject{{"name",name},{"files",files},{"truncated",truncated}};
+    return true;
+}
+
+bool resolveAction(const QString &projectRoot,const QString &name,const QString &action,const QJsonObject &options,
+                   QJsonObject &resolved,QString &error){
+    QJsonObject addon;
+    if(!readAddon(projectRoot,name,addon)){error="Add-on not found.";return false;}
+    const auto spec=addon.value("actions").toObject().value(action).toObject();
+    if(spec.isEmpty()){error="The add-on does not declare the action "+action.left(40)+".";return false;}
+    const auto declared=spec.value("options").toObject();
+    for(auto it=options.constBegin();it!=options.constEnd();++it)
+        if(!declared.contains(it.key())){error="Unknown option: "+it.key().left(40)+".";return false;}
+    QJsonObject input=spec.value("input").toObject();
+    for(auto it=declared.constBegin();it!=declared.constEnd();++it){
+        const auto option=it.value().toObject();
+        const QString type=option.value("type").toString();
+        QJsonValue value=options.contains(it.key())?options.value(it.key()):option.value("default");
+        if(value.isUndefined() || value.isNull())continue;
+        const QString what="Option "+it.key()+": ";
+        if(type=="choice"){
+            if(!option.value("values").toArray().contains(value)){error=what+"not one of the allowed values.";return false;}
+        }else if(type=="integer"){
+            const double v=value.toDouble(qQNaN());
+            if(!value.isDouble() || v!=qRound64(v) || v<option.value("min").toDouble() || v>option.value("max").toDouble()){
+                error=what+"an integer from "+QString::number(option.value("min").toInteger())+" to "+
+                      QString::number(option.value("max").toInteger())+" is required.";return false;
+            }
+            value=qint64(v);
+        }else if(type=="text"){
+            const QString text=value.toString();
+            static const QRegularExpression control("[\\p{Cc}]");
+            if(!value.isString() || text.size()>option.value("max").toInt() || text.contains(control)){error=what+"invalid text.";return false;}
+            if(option.contains("pattern") && !text.isEmpty() &&
+               !QRegularExpression(QRegularExpression::anchoredPattern(option.value("pattern").toString())).match(text).hasMatch()){
+                error=what+"the text does not match the allowed format.";return false;
+            }
+        }else if(type=="boolean"){
+            if(!value.isBool()){error=what+"true or false is required.";return false;}
+        }
+        input[it.key()]=value;
+    }
+    resolved=QJsonObject{{"action",action},{"title",spec.value("title")},{"tool",spec.value("tool")},{"input",input}};
     return true;
 }
 

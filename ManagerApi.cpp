@@ -409,6 +409,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                                  path=="/api/v1/web/decisions" || path=="/api/v1/web/decisions/agents")))) ||
             (method=="POST" && dashboardLocal && (path=="/api/v1/web/flow/approve" || path=="/api/v1/web/flow/revise" ||
              path=="/api/v1/web/schedules/run" || path=="/api/v1/web/schedules/delete" || path=="/api/v1/web/decisions/test" ||
+             path=="/api/v1/web/addons/preview" || path=="/api/v1/web/addons/run" || path=="/api/v1/web/addons/stop" ||
              (path.startsWith("/api/v1/web/flow/nodes/") && path.endsWith("/answer"))));
         const auto lengthHeader=headers.value("content-length","0");
         bool validLength=false;
@@ -666,6 +667,10 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 }
                 send({200,"OK"},out);return;
             }
+            if(method=="GET" && route=="/api/v1/web/addons/runs"){
+                const QUrlQuery query(QString::fromUtf8(path.mid(route.size()+1)));
+                send({200,"OK"},{{"runs",project.addonRuns(query.queryItemValue("name",QUrl::FullyDecoded))}});return;
+            }
             if(method=="GET" && route=="/api/v1/web/schedules"){
                 send({200,"OK"},{{"schedules",project.recurringTaskList()},{"minimum_minutes",Recurring::minimumMinutes}});return;
             }
@@ -721,6 +726,30 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 if(method=="POST" && route=="/api/v1/web/schedules/delete"){
                     if(!project.deleteRecurringTask(id)){reject(*socket,{404,"Not Found"},"Task ciclico non trovato.");return;}
                     send({200,"OK"},{{"deleted",true}});return;
+                }
+            }
+            // Long runs of web add-ons (AddonRuns.cpp): what an action would run, start it after the user's confirmation, stop it.
+            if(route.startsWith("/api/v1/web/addons/") && method=="POST"){
+                if(!sameProject){reject(*socket,{409,"Conflict"},"Il progetto indicato non è quello aperto.");return;}
+                QString error;
+                const QString name=data.value("name").toString();
+                if(route=="/api/v1/web/addons/preview"){
+                    QJsonObject plan;
+                    if(!project.prepareAddonRun(name,data.value("action").toString(),data.value("options").toObject(),plan,error)){
+                        reject(*socket,{400,"Bad Request"},error);return;
+                    }
+                    send({200,"OK"},plan);return;
+                }
+                if(route=="/api/v1/web/addons/run"){
+                    QJsonObject run;
+                    if(!project.startAddonRun(name,data.value("action").toString(),data.value("options").toObject(),run,error)){
+                        reject(*socket,{409,"Conflict"},error);return;
+                    }
+                    send({202,"Accepted"},run);return;
+                }
+                if(route=="/api/v1/web/addons/stop"){
+                    if(!project.stopAddonRun(name,error)){reject(*socket,{409,"Conflict"},error);return;}
+                    send({200,"OK"},{{"stopping",true}});return;
                 }
             }
             // Decision profiles (DecisionProfilesPage.cpp): save, enable decide for an agent, test a profile with a sample input.

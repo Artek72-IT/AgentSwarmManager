@@ -4,6 +4,18 @@
 // translated by translatePage(), which remembers the Italian original of every text node and attribute it changes.
 
 const EN = {
+  // Long runs of web add-ons
+  "Avviare questa esecuzione?": "Start this run?",
+  "Nessun modello e nessun token: il Manager avvia il programma del tool privato, isolato come i tool privati, con i limiti dichiarati in tool.json. Una sola esecuzione alla volta per progetto.": "No model and no tokens: the Manager starts the private tool's program, isolated like private tools, with the limits declared in tool.json. One run at a time per project.",
+  "Avvia": "Start",
+  "Ferma": "Stop",
+  "Richiesta dalla pagina {addon}: {title}.": "Asked by the page {addon}: {title}.",
+  "Richiesta dalla pagina {addon}.": "Asked by the page {addon}.",
+  "Tool privato": "Private tool",
+  "Limiti": "Limits",
+  "{p} processi, {m} MB, al massimo {h} ore": "{p} processes, {m} MB, at most {h} hours",
+  "Esecuzione avviata: {title}.": "Run started: {title}.",
+  "Fermare l'esecuzione in corso?": "Stop the run in progress?",
   // Decision profiles
   "Decisioni": "Decisions",
   "Profili decisionali": "Decision profiles",

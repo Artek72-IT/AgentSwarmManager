@@ -107,7 +107,8 @@ QJsonArray ProjectPanel::testedTools(){
 }
 
 // Private tools are installed by the user in PrivateTools/<folder>/: the program (.py or .exe), GUIDA.md and tool.json
-// {"program": "name.py", "secrets": ["VARIABLE", ...]}. Agents see the name and the guide and run them with run_tool;
+// {"program": "name.py", "secrets": ["VARIABLE", ...], "long_runs": {"commands": [...], "processes", "memory_mb",
+// "hours"}} (the last optional: commands a web add-on may start as a long run, see AddonRuns.cpp). Agents see the name and the guide and run them with run_tool;
 // their files stay outside the agents' file operations, and no review applies. The Manager passes each one only the
 // secrets it declares, from its own environment, plus ASM_PRIVATE_DIR (the tool's data folder) and ASM_CALL_ID.
 QJsonArray ProjectPanel::privateTools(){
@@ -145,9 +146,22 @@ QJsonArray ProjectPanel::privateTools(){
             if(variable.match(secret).hasMatch() && !reserved.contains(secret) && !secret.startsWith("ASM_"))secrets.append(secret);
             else log("Private tool secret ignored | "+folder.fileName()+" | "+secret);
         }
+        // "long_runs": the commands an add-on of the project may start with a long run (AddonRuns.cpp), and their limits.
+        QJsonObject longRuns;
+        {
+            const auto declared=spec["long_runs"].toObject();
+            QJsonArray commands;
+            for(const auto &c:declared["commands"].toArray())
+                if(c.isString() && !c.toString().isEmpty() && c.toString().size()<=40)commands.append(c);
+            if(!commands.isEmpty())
+                longRuns=QJsonObject{{"commands",commands},
+                    {"processes",qBound(1,declared["processes"].toInt(8),32)},
+                    {"memory_mb",qBound(256,declared["memory_mb"].toInt(4096),16384)},
+                    {"hours",qBound(1,declared["hours"].toInt(12),72)}};
+        }
         const QString hash=QString::fromLatin1(digest.result().toHex());
         names.insert(program.toCaseFolded());
-        result.append(QJsonObject{{"file",program},{"dir",dir},{"secrets",secrets},{"digest",hash},
+        result.append(QJsonObject{{"file",program},{"dir",dir},{"secrets",secrets},{"digest",hash},{"long_runs",longRuns},
             {"guide",toolGuideMarkdown(QString::fromUtf8(guide)).trimmed()},
             {"revision",QUuid::createUuidV5(QUuid("6f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5"),hash).toString(QUuid::WithoutBraces)}});
     }

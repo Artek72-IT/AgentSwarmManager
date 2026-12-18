@@ -233,15 +233,65 @@ async function postAddonData() {
   const name = S.addonShown, frame = $('addonFrame');
   if (!name || !S.tab.startsWith('addon:')) return;
   S.lastAddon = Date.now();
-  const data = await request('/web/addons/data?name=' + encodeURIComponent(name));
+  const [data, runs] = await Promise.all([request('/web/addons/data?name=' + encodeURIComponent(name)),
+    request('/web/addons/runs?name=' + encodeURIComponent(name))]);
   if (S.addonShown !== name || !frame.contentWindow) return;
   // The frame's origin is opaque, so no target origin can name it: the data are only what the add-on declared.
   frame.contentWindow.postMessage({type: 'asm-addon-data', addon: name, project: S.project, lang: LANG, theme: addonTheme(),
-    files: data.files || [], truncated: !!data.truncated, tasks: S.tasks}, '*');
+    files: data.files || [], truncated: !!data.truncated, tasks: S.tasks, runs: runs.runs || []}, '*');
+}
+// An add-on asks for one of the long runs it declares in addon.json ({type: 'asm-addon-action', action, options}) or to
+// stop its run ({type: 'asm-addon-stop'}). Nothing starts without the user's confirmation in this dialog, which shows
+// what the Manager itself would run (POST /web/addons/preview), never text written by the add-on's page.
+async function askAddonRun(name, action, options) {
+  const dialog = $('addonDialog');
+  if (dialog.open) return;
+  const plan = await request('/web/addons/preview', 'POST', {project: S.project, name, action, options});
+  $('addonDialogTitle').textContent = t('Avviare questa esecuzione?');
+  $('addonDialogFrom').textContent = t('Richiesta dalla pagina {addon}: {title}.', {addon: S.addons.find(a => a.name === name)?.title || name, title: plan.title});
+  const facts = [[t('Tool privato'), `${plan.tool} (${plan.program})`],
+    [t('Limiti'), t('{p} processi, {m} MB, al massimo {h} ore', {p: plan.processes, m: plan.memory_mb, h: plan.hours})]];
+  $('addonDialogFacts').replaceChildren(...facts.flatMap(([k, v]) => [make('dt', '', k), make('dd', '', v)]));
+  $('addonDialogInput').textContent = JSON.stringify(plan.input, null, 2);
+  $('addonDialogInput').hidden = false; $('addonDialogNote').hidden = false;
+  $('addonDialogConfirm').textContent = t('Avvia');
+  dialog.returnValue = '';
+  dialog.showModal();
+  dialog.onclose = () => {
+    if (dialog.returnValue !== 'confirm') return;
+    act(null, async () => {
+      await request('/web/addons/run', 'POST', {project: S.project, name, action, options});
+      notice(t('Esecuzione avviata: {title}.', {title: plan.title}));
+      S.lastAddon = 0; await postAddonData();
+    });
+  };
+}
+function askAddonStop(name) {
+  const dialog = $('addonDialog');
+  if (dialog.open) return;
+  $('addonDialogTitle').textContent = t('Fermare l\'esecuzione in corso?');
+  $('addonDialogFrom').textContent = t('Richiesta dalla pagina {addon}.', {addon: S.addons.find(a => a.name === name)?.title || name});
+  $('addonDialogFacts').replaceChildren();
+  $('addonDialogInput').hidden = true; $('addonDialogNote').hidden = true;
+  $('addonDialogConfirm').textContent = t('Ferma');
+  dialog.returnValue = '';
+  dialog.showModal();
+  dialog.onclose = () => {
+    if (dialog.returnValue !== 'confirm') return;
+    act(null, async () => { await request('/web/addons/stop', 'POST', {project: S.project, name}); S.lastAddon = 0; await postAddonData(); });
+  };
 }
 $('addonFrame').addEventListener('load', () => { S.lastAddon = 0; postAddonData().catch(e => message(e.message)); });
 addEventListener('message', e => {
-  if (e.source !== $('addonFrame').contentWindow || !['asm-addon-ready', 'asm-addon-refresh'].includes(e.data?.type)) return;
+  if (e.source !== $('addonFrame').contentWindow || !S.addonShown) return;
+  const type = e.data?.type;
+  if (type === 'asm-addon-action' && typeof e.data.action === 'string') {
+    const options = e.data.options && typeof e.data.options === 'object' && !Array.isArray(e.data.options) ? e.data.options : {};
+    askAddonRun(S.addonShown, e.data.action, options).catch(err => message(err.message));
+    return;
+  }
+  if (type === 'asm-addon-stop') { askAddonStop(S.addonShown); return; }
+  if (!['asm-addon-ready', 'asm-addon-refresh'].includes(type)) return;
   if (Date.now() - S.addonAsked < 2000) return;  // at most one read every 2 s on the add-on's request
   S.addonAsked = Date.now();
   postAddonData().catch(err => message(err.message));

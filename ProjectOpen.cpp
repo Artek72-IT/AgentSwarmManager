@@ -203,6 +203,11 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
           && sql("CREATE TABLE IF NOT EXISTS recurring_tasks(id TEXT PRIMARY KEY,name TEXT NOT NULL,markdown TEXT NOT NULL,"
                  "every_minutes INTEGER NOT NULL,next_utc TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,"
                  "token_budget INTEGER NOT NULL DEFAULT 0,last_task_id TEXT,last_run_utc TEXT,last_outcome TEXT)")
+          && sql("CREATE TABLE IF NOT EXISTS addon_runs(id TEXT PRIMARY KEY,addon TEXT NOT NULL,action TEXT NOT NULL,"
+                 "title TEXT NOT NULL,tool TEXT NOT NULL,options_json TEXT NOT NULL,state TEXT NOT NULL,started TEXT NOT NULL,"
+                 "ended TEXT,exit_code INTEGER,output TEXT NOT NULL DEFAULT '')")
+          // a run started from an add-on ends with the Manager (its job is closed)
+          && sql("UPDATE addon_runs SET state='interrupted' WHERE state='running'")
           && sql("INSERT INTO scheduler SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM scheduler)")
           && sql("UPDATE jobs SET state='interrotto' WHERE state='attivo'")
           // The Create_Master_md export was removed: a pending export would otherwise resume as a real Master task.
