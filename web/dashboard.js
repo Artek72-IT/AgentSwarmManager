@@ -1563,6 +1563,29 @@ $('indexDocuments').onclick = e => act(e.currentTarget, async () => {
   $('documentsStatus').textContent = r.status || t('Indice aggiornato.');
 });
 
+// Project reset (ProjectReset.cpp): the preview says what goes and what stays; nothing is deleted unless the user
+// confirms and types the project name, which the Manager checks.
+$('resetProject').onclick = e => act(e.currentTarget, async () => {
+  const wiki = $('resetWiki').checked;
+  const plan = await request('/web/project/reset/preview', 'POST', {project: S.project, wiki});
+  if (plan.blocked) { message(plan.blocked); return; }
+  const mb = n => (n / 1048576).toLocaleString(locale(), {maximumFractionDigits: 1}) + ' MB';
+  const lines = plan.paths.map(p => `- ${p.path}: ${t('{n} file', {n: p.files})}, ${mb(p.bytes)}`);
+  const text = t('Reset del progetto {name}?', {name: plan.project}) + '\n\n' +
+    t('Vengono cancellati lo storico di {tasks} task (eventi, messaggi, checkpoint, uso dei token, esecuzioni degli add-on), i log del progetto e questi file:', {tasks: plan.tasks}) +
+    '\n' + (lines.join('\n') || '-') + '\n\n' +
+    t('Restano: {kept}.', {kept: plan.kept.join(', ')}) + '\n\n' +
+    t('Prima viene fatto un backup in {folder}. Il conteggio dei token cloud del progetto riparte da zero.', {folder: plan.backup_folder});
+  if (!confirm(text)) return;
+  const typed = prompt(t('Per confermare scrivi il nome del progetto: {name}', {name: plan.project}));
+  if (typed === null) return;
+  if (typed !== plan.project) { message(t('Nome del progetto non corrispondente: reset annullato.')); return; }
+  const report = await request('/web/project/reset', 'POST', {project: S.project, wiki, confirm: typed});
+  $('resetStatus').textContent = t('Reset eseguito. Backup: {path}', {path: report.backup}) +
+    (report.not_deleted?.length ? ' | ' + t('Non cancellati: {list}', {list: report.not_deleted.join(', ')}) : '');
+  settingsLoaded = ''; refresh();
+});
+
 /* ---------- login and projects ---------- */
 async function loadProjects() {
   const {projects} = await request('/projects');

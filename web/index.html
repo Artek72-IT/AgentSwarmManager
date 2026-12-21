@@ -413,6 +413,15 @@
           <button id="indexDocuments">Aggiorna indice documenti</button>
         </section>
       </div>
+      <div class="cols">
+        <section class="card">
+          <h2>Reset del progetto</h2>
+          <p class="hint">Cancella il lavoro svolto: storico dei task, log, <span class="mono">TaskFiles</span> (tranne i tool pubblicati), <span class="mono">asm-build</span>, <span class="mono">PythonEnvs</span>, <span class="mono">TestRuns</span>, <span class="mono">PrivateJobs</span>, <span class="mono">Flusso</span>, <span class="mono">AVANZAMENTO.md</span> e il testo dell'OCR. Restano agenti, impostazioni, documenti, tool privati e pubblicati, add-on, task ciclici e la Wiki. Prima viene fatto un backup in <span class="mono">ResetBackups</span>. Rifiutato se un task è in coda o in corso.</p>
+          <label class="switch"><input type="checkbox" id="resetWiki"><span>Cancella anche la Wiki</span></label>
+          <p id="resetStatus" class="mono small"></p>
+          <button id="resetProject" class="danger">Reset del progetto…</button>
+        </section>
+      </div>
     </section>
 
     <!-- WEB ADD-ONS OF THE PROJECT (WebAddons/<name>/), in a sandboxed frame -->

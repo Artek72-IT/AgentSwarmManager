@@ -184,6 +184,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     connect(&tokenStatusTimer,&QTimer::timeout,this,&ProjectPanel::updateTokenStatus);
     connect(&recurringTimer,&QTimer::timeout,this,&ProjectPanel::runDueRecurringTasks);
     connect(ui.recurringButton,&QPushButton::clicked,this,&ProjectPanel::recurringTasksDialog);
+    connect(ui.resetProject,&QPushButton::clicked,this,&ProjectPanel::resetProjectDialog);
     connect(open,&QPushButton::clicked,this,&ProjectPanel::choose);
     connect(ui.persist,&QPushButton::clicked,this,[this]{ if(save()) refresh(); });
     connect(ui.run,&QPushButton::clicked,this,[this]{enqueue();});

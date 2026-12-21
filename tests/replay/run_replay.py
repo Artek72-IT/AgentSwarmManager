@@ -506,14 +506,19 @@ def check(expect, task, database, replay, final=True):
         if not any(rule in d.get("state", "") for d in replay.decisions):
             failures.append(f"no decision request whose state contains {rule!r}")
     for rule in expect.get("files", []):  # files the task must leave in the project, with optional text
-        path = project / rule["path"]
-        if not path.is_file():
+        # a path with * is a pattern: the first file it matches is checked; "lacks" lists texts the file must not contain
+        matches = sorted(p for p in project.glob(rule["path"]) if p.is_file()) if "*" in rule["path"] else [project / rule["path"]]
+        path = matches[0] if matches else None
+        if path is None or not path.is_file():
             failures.append(f"missing file {rule['path']}")
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         for wanted in rule.get("contains", []):
             if wanted not in text:
                 failures.append(f"{rule['path']} does not contain {wanted!r}")
+        for unwanted in rule.get("lacks", []):
+            if unwanted in text:
+                failures.append(f"{rule['path']} contains {unwanted!r}")
     for name in expect.get("absent_files", []):  # a name with * is a pattern
         found = list(project.glob(name)) if "*" in name else [project / name] if (project / name).exists() else []
         if found:

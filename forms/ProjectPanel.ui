@@ -681,6 +681,16 @@
                 </widget>
                </item>
                <item>
+                <widget class="QPushButton" name="resetProject">
+                 <property name="toolTip">
+                  <string>Delete the work done in this project (task history, logs, work files) after a backup in ResetBackups; agents, settings, documents and tools stay.</string>
+                 </property>
+                 <property name="text">
+                  <string>Reset project...</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
                 <widget class="QPushButton" name="readDocuments">
                  <property name="toolTip">
                   <string>Index files in ProjectDocuments for the next task.</string>

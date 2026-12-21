@@ -4,6 +4,23 @@
 // translated by translatePage(), which remembers the Italian original of every text node and attribute it changes.
 
 const EN = {
+  // Project reset
+  "Reset del progetto": "Project reset",
+  "Cancella il lavoro svolto: storico dei task, log,": "Deletes the work done: task history, logs,",
+  "(tranne i tool pubblicati),": "(except the published tools),",
+  "e il testo dell'OCR. Restano agenti, impostazioni, documenti, tool privati e pubblicati, add-on, task ciclici e la Wiki. Prima viene fatto un backup in": "and the OCR text. Agents, settings, documents, private and published tools, add-ons, recurring tasks and the Wiki stay. A backup goes first to",
+  ". Rifiutato se un task è in coda o in corso.": ". Refused while a task is queued or running.",
+  "Cancella anche la Wiki": "Also delete the Wiki",
+  "Reset del progetto…": "Reset project…",
+  "{n} file": "{n} files",
+  "Reset del progetto {name}?": "Reset the project {name}?",
+  "Vengono cancellati lo storico di {tasks} task (eventi, messaggi, checkpoint, uso dei token, esecuzioni degli add-on), i log del progetto e questi file:": "Deleted: the history of {tasks} tasks (events, messages, checkpoints, token use, add-on runs), the project logs and these files:",
+  "Restano: {kept}.": "Kept: {kept}.",
+  "Prima viene fatto un backup in {folder}. Il conteggio dei token cloud del progetto riparte da zero.": "A backup goes first to {folder}. The project's cloud token count starts again from zero.",
+  "Per confermare scrivi il nome del progetto: {name}": "To confirm, type the project name: {name}",
+  "Nome del progetto non corrispondente: reset annullato.": "The project name does not match: reset cancelled.",
+  "Reset eseguito. Backup: {path}": "Project reset. Backup: {path}",
+  "Non cancellati: {list}": "Not deleted: {list}",
   // Long runs of web add-ons
   "Avviare questa esecuzione?": "Start this run?",
   "Nessun modello e nessun token: il Manager avvia il programma del tool privato, isolato come i tool privati, con i limiti dichiarati in tool.json. Una sola esecuzione alla volta per progetto.": "No model and no tokens: the Manager starts the private tool's program, isolated like private tools, with the limits declared in tool.json. One run at a time per project.",

@@ -410,6 +410,7 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
             (method=="POST" && dashboardLocal && (path=="/api/v1/web/flow/approve" || path=="/api/v1/web/flow/revise" ||
              path=="/api/v1/web/schedules/run" || path=="/api/v1/web/schedules/delete" || path=="/api/v1/web/decisions/test" ||
              path=="/api/v1/web/addons/preview" || path=="/api/v1/web/addons/run" || path=="/api/v1/web/addons/stop" ||
+             path=="/api/v1/web/project/reset/preview" || path=="/api/v1/web/project/reset" ||
              (path.startsWith("/api/v1/web/flow/nodes/") && path.endsWith("/answer"))));
         const auto lengthHeader=headers.value("content-length","0");
         bool validLength=false;
@@ -750,6 +751,30 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 if(route=="/api/v1/web/addons/stop"){
                     if(!project.stopAddonRun(name,error)){reject(*socket,{409,"Conflict"},error);return;}
                     send({200,"OK"},{{"stopping",true}});return;
+                }
+            }
+            // Project reset (ProjectReset.cpp): what a reset would delete and keep, then the reset itself. The dashboard asks
+            // the user to type the project name, sent as "confirm"; without it nothing is deleted. Not offered to MCP clients.
+            if(route.startsWith("/api/v1/web/project/reset") && method=="POST"){
+                if(!sameProject){reject(*socket,{409,"Conflict"},"Il progetto indicato non è quello aperto.");return;}
+                QString error;
+                const bool wiki=data.value("wiki").toBool();
+                if(route=="/api/v1/web/project/reset/preview"){
+                    QJsonObject plan;
+                    if(!project.projectResetPlan(wiki,plan,error)){reject(*socket,{500,"Error"},error);return;}
+                    send({200,"OK"},plan);return;
+                }
+                if(route=="/api/v1/web/project/reset"){
+                    if(data.value("confirm").toString()!=data.value("project").toString()){
+                        reject(*socket,{400,"Bad Request"},"Per confermare il reset scrivi il nome del progetto in confirm.");return;
+                    }
+                    QJsonObject report;
+                    if(!project.resetProject(wiki,report,error)){
+                        if(report.isEmpty()){reject(*socket,{409,"Conflict"},error);return;}
+                        report["error"]=error;
+                        send({500,"Error"},report);return;
+                    }
+                    send({200,"OK"},report);return;
                 }
             }
             // Decision profiles (DecisionProfilesPage.cpp): save, enable decide for an agent, test a profile with a sample input.

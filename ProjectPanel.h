@@ -125,6 +125,11 @@ private:
     bool saveRecurringTask(const QJsonObject &input,QJsonObject &saved,QString &error);
     bool deleteRecurringTask(const QString &id);
     QTimer recurringTimer;
+    // Project reset (ProjectReset.cpp): the work done goes, after a backup in ResetBackups/<time>; the structure stays.
+    QString projectResetBlocker();
+    bool projectResetPlan(bool wiki,QJsonObject &plan,QString &error);
+    bool resetProject(bool wiki,QJsonObject &report,QString &error);
+    void resetProjectDialog();
     void refreshToolIndex();
     void plusLogin();
     void plusRefresh(QString actor, QString payload);

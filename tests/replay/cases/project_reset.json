@@ -1,0 +1,330 @@
+{
+  "title": "Project reset: after a task that wrote files, published a tool and ran it, the reset (refused without the project name) backs up the database, the deleted files and the logs in ResetBackups, empties the history and the work files, and keeps agents, settings, documents, private and published tools, add-ons, recurring tasks and the Wiki; the next task still runs the published tool",
+  "settings": {
+    "coder": true,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "project_files": {
+    "ISTRUZIONI.md": "# Istruzioni del progetto\nScrivi in italiano.\n",
+    "ProjectDocuments/nota.md": "# Nota\nDocumento curato dall'utente.\n",
+    "OCRFiles/scansione.txt": "sorgente da convertire",
+    "PrivateTools/lungo/tool.json": "{\"program\": \"lungo.py\"}",
+    "PrivateTools/lungo/GUIDA.md": "## Purpose\nPrivate tool of the reset test.\n",
+    "PrivateTools/lungo/lungo.py": "print('ok')\n",
+    "PrivateTools/lungo/data/stato.json": "{\"curato\": true}",
+    "WebAddons/prova/addon.json": "{\"title\": \"Prova\"}",
+    "WebAddons/prova/index.html": "<!doctype html><title>Prova</title>",
+    "Wiki/Argomenti/faro.md": "# Faro\nNota curata.\n",
+    "PrivateJobs/vecchio/AgentMaster.md": "# AgentMaster\nmemoria di un task\n",
+    "asm-build/vecchio/nota.txt": "bozza",
+    "PythonEnvs/vecchio/pyvenv.cfg": "home = x",
+    "Flusso/revisioni/flusso_r1.json": "{}"
+  },
+  "tasks": [
+    {
+      "markdown": "Primo lavoro: scrivi dati.csv, fai creare eco.py al Coder ed eseguilo.",
+      "before": [
+        {
+          "method": "PUT",
+          "path": "/web/schedules",
+          "body": {
+            "project": "{project}",
+            "name": "Controllo settimanale",
+            "markdown": "Controlla i dati.",
+            "every_minutes": 10080,
+            "enabled": false
+          }
+        }
+      ],
+      "expect": {
+        "state": "completed",
+        "files": [
+          {
+            "path": "TaskFiles/dati.csv"
+          },
+          {
+            "path": "TaskFiles/eco.py"
+          },
+          {
+            "path": "TaskFiles/eco_uno.txt"
+          },
+          {
+            "path": "GuideTool/eco.py.md"
+          },
+          {
+            "path": "ProjectDocuments/AVANZAMENTO.md",
+            "contains": [
+              "PRIMO-LAVORO"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "markdown": "Secondo lavoro: esegui eco.py.",
+      "before": [
+        {
+          "method": "POST",
+          "path": "/web/project/reset/preview",
+          "body": {
+            "project": "{project}"
+          },
+          "expect_json": [
+            "\"blocked\": \"\"",
+            "\"kept_tools\": [\"eco.py\"]",
+            "\"path\": \"TaskFiles/dati.csv\"",
+            "\"path\": \"PrivateJobs\"",
+            "\"path\": \"asm-build\"",
+            "\"path\": \"Flusso\"",
+            "\"path\": \"ProjectDocuments/AVANZAMENTO.md\"",
+            "\"name\": \"task_events\"",
+            "\"unclassified_tables\": []"
+          ],
+          "reject_json": [
+            "\"path\": \"TaskFiles/eco.py\"",
+            "\"path\": \"Wiki\"",
+            "\"path\": \"PrivateTools",
+            "\"path\": \"WebAddons"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/web/project/reset",
+          "body": {
+            "project": "{project}",
+            "confirm": "un altro nome"
+          },
+          "expect_error": "confirm"
+        },
+        {
+          "method": "GET",
+          "path": "/web/tasks",
+          "reject_json": [
+            "\"tasks\": []"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/web/project/reset",
+          "body": {
+            "project": "{project}",
+            "confirm": "{project}"
+          },
+          "expect_json": [
+            "\"backup\": \"ResetBackups/",
+            "\"not_deleted\": []",
+            "\"reopened\": true"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/web/tasks",
+          "expect_json": [
+            "\"tasks\": []"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/web/schedules",
+          "expect_json": [
+            "Controllo settimanale"
+          ]
+        }
+      ],
+      "expect": {
+        "state": "completed",
+        "files": [
+          {
+            "path": "TaskFiles/eco.py"
+          },
+          {
+            "path": "TaskFiles/eco_due.txt"
+          },
+          {
+            "path": "GuideTool/eco.py.md"
+          },
+          {
+            "path": "ISTRUZIONI.md"
+          },
+          {
+            "path": "ProjectDocuments/nota.md"
+          },
+          {
+            "path": "OCRFiles/scansione.txt"
+          },
+          {
+            "path": "PrivateTools/lungo/lungo.py"
+          },
+          {
+            "path": "PrivateTools/lungo/data/stato.json"
+          },
+          {
+            "path": "WebAddons/prova/addon.json"
+          },
+          {
+            "path": "Wiki/Argomenti/faro.md"
+          },
+          {
+            "path": "PrivateAgents/AgentMaster.md"
+          },
+          {
+            "path": "TOOL_AGENTI.json"
+          },
+          {
+            "path": "ProjectDocuments/AVANZAMENTO.md",
+            "contains": [
+              "SECONDO-LAVORO"
+            ],
+            "lacks": [
+              "PRIMO-LAVORO"
+            ]
+          },
+          {
+            "path": "conversazione.log",
+            "lacks": [
+              "Primo lavoro"
+            ]
+          },
+          {
+            "path": "ResetBackups/*/AgentSwarmManager.sqlite"
+          },
+          {
+            "path": "ResetBackups/*/RESET.md",
+            "contains": [
+              "task_events",
+              "TaskFiles/dati.csv",
+              "cartelle.zip"
+            ]
+          },
+          {
+            "path": "ResetBackups/*/cartelle.zip",
+            "contains": [
+              "TaskFiles/dati.csv",
+              "TaskFiles/eco_uno.txt",
+              "PrivateJobs/vecchio/AgentMaster.md",
+              "asm-build/vecchio/nota.txt",
+              "Flusso/revisioni/flusso_r1.json",
+              "ProjectDocuments/AVANZAMENTO.md",
+              "TestRuns/",
+              "conversazione.log",
+              "operazioni.log"
+            ],
+            "lacks": [
+              "PythonEnvs/",
+              "TaskFiles/eco.py",
+              "PrivateTools/",
+              "ProjectDocuments/nota.md"
+            ]
+          }
+        ],
+        "absent_files": [
+          "TaskFiles/dati.csv",
+          "TaskFiles/eco_uno.txt",
+          "PrivateJobs/vecchio",
+          "asm-build/vecchio",
+          "PythonEnvs/vecchio",
+          "Flusso"
+        ]
+      }
+    }
+  ],
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "write_file",
+          "args": {
+            "name": "dati.csv",
+            "text": "valore\n10\n"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentCoder",
+            "task": "Create eco.py: print ECO=<input> and write eco_<input>.txt."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentCoder",
+      "calls": [
+        {
+          "op": "submit_python",
+          "args": {
+            "name": "eco.py",
+            "source": "import sys\nword = sys.stdin.read().strip()\nwith open(f\"eco_{word}.txt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(word)\nprint(f\"ECO={word}\")\n",
+            "usage_md": "## Purpose\nRepeats its input.\n\n**Input.** input: a word.\n\n**Output.** Prints `ECO=<word>` and writes eco_<word>.txt.\n\n**Example.** run_tool name=eco.py input=uno prints `ECO=uno`."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "run_tool",
+          "args": {
+            "name": "eco.py",
+            "input": "uno"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "ECO=uno"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "PRIMO-LAVORO"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "eco.py"
+      ],
+      "reject_prompt": [
+        "PRIMO-LAVORO",
+        "ECO=uno"
+      ],
+      "calls": [
+        {
+          "op": "run_tool",
+          "args": {
+            "name": "eco.py",
+            "input": "due"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "ECO=due"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "SECONDO-LAVORO"
+          }
+        }
+      ]
+    }
+  ]
+}
