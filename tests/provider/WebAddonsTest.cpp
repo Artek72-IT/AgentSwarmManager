@@ -52,7 +52,8 @@ int main(int argc,char **argv){
     write(root+"/segreto.txt","segreto");
     write(temporary.path()+"/fuori.json","{}");
     write(root+"/WebAddons/azioni/index.html","x");
-    write(root+"/WebAddons/azioni/addon.json",R"({"actions":{
+    write(root+"/WebAddons/azioni/addon.json",R"({"links":["https://PoePlanner.com/poe2/","http://chiaro.it/",
+        "https://utente:pw@esempio.com/","https://esempio.org","https://q.it/?a=1"],"actions":{
         "calcolo":{"title":"Calcolo","tool":"calcoli","input":{"command":"compute"},"options":{
             "classe":{"type":"choice","values":["","rosso","blu"],"default":""},
             "motori":{"type":"integer","min":1,"max":8,"default":6},
@@ -109,6 +110,9 @@ int main(int argc,char **argv){
             if(entry.toObject().value("name").toString()=="azioni")addon=entry.toObject();
         const auto actions=addon.value("actions").toObject();
         expect(actions.keys()==QStringList({"calcolo"}),"invalid actions left out: "+actions.keys().join(", "));
+        // Links: https only, without user name or query, normalised to origin and path
+        expect(addon.value("links").toArray()==QJsonArray({"https://poeplanner.com/poe2/","https://esempio.org/"}),
+               "declared links: "+QString::fromUtf8(QJsonDocument(addon.value("links").toArray()).toJson(QJsonDocument::Compact)));
         QJsonObject resolved;
         QString error;
         expect(WebAddons::resolveAction(root,"azioni","calcolo",{{"classe","blu"}},resolved,error) &&

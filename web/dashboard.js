@@ -281,6 +281,21 @@ function askAddonStop(name) {
     act(null, async () => { await request('/web/addons/stop', 'POST', {project: S.project, name}); S.lastAddon = 0; await postAddonData(); });
   };
 }
+// An add-on asks to open a link of an external site ({type: 'asm-addon-open', url}): the frame itself cannot. The
+// dashboard opens it in a new tab, without referrer or opener, only if it is https and starts with one of the links
+// the add-on declares in addon.json ("links").
+function openAddonLink(name, url) {
+  const declared = S.addons.find(a => a.name === name)?.links || [];
+  let target = null;
+  try { target = typeof url === 'string' && url.length <= 8192 ? new URL(url) : null; } catch { target = null; }
+  const text = target ? target.href : '';
+  if (!target || target.protocol !== 'https:' || target.username || target.password ||
+      !declared.some(prefix => text.startsWith(prefix))) {
+    message(t('La pagina {addon} ha chiesto di aprire un link che non dichiara.', {addon: S.addons.find(a => a.name === name)?.title || name}));
+    return;
+  }
+  window.open(text, '_blank', 'noopener,noreferrer');
+}
 $('addonFrame').addEventListener('load', () => { S.lastAddon = 0; postAddonData().catch(e => message(e.message)); });
 addEventListener('message', e => {
   if (e.source !== $('addonFrame').contentWindow || !S.addonShown) return;
@@ -291,6 +306,7 @@ addEventListener('message', e => {
     return;
   }
   if (type === 'asm-addon-stop') { askAddonStop(S.addonShown); return; }
+  if (type === 'asm-addon-open') { openAddonLink(S.addonShown, e.data.url); return; }
   if (!['asm-addon-ready', 'asm-addon-refresh'].includes(type)) return;
   if (Date.now() - S.addonAsked < 2000) return;  // at most one read every 2 s on the add-on's request
   S.addonAsked = Date.now();

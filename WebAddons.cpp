@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QUrl>
 
 namespace WebAddons{
 namespace{
@@ -119,6 +120,23 @@ QJsonObject readActions(const QJsonObject &manifest){
     return actions;
 }
 
+// The external sites the page may open in a new browser tab ("links": ["https://poeplanner.com/"]): https only, no user
+// name or password, at most 10. Each is kept as its origin and path, so it works as a prefix: the dashboard opens a link
+// the page asks for only if it starts with one of them.
+QJsonArray readLinks(const QJsonObject &manifest){
+    QJsonArray links;
+    for(const auto &value:manifest.value("links").toArray()){
+        if(links.size()>=10)break;
+        const QString text=value.toString().trimmed();
+        const QUrl url(text,QUrl::StrictMode);
+        if(text.size()>200 || !url.isValid() || url.scheme()!="https" || url.host().isEmpty() || !url.userInfo().isEmpty() ||
+           url.hasQuery() || url.hasFragment())continue;
+        const QString path=url.path().isEmpty()?QString("/"):url.path();
+        links.append("https://"+url.host().toLower()+(url.port()>0?":"+QString::number(url.port()):QString())+path);
+    }
+    return links;
+}
+
 bool readAddon(const QString &projectRoot,const QString &name,QJsonObject &out){
     if(!validName(name))return false;
     const QString dir=projectRoot+'/'+folderName+'/'+name;
@@ -137,7 +155,7 @@ bool readAddon(const QString &projectRoot,const QString &name,QJsonObject &out){
         if(value.isString() && !parts(value.toString().trimmed(),true).isEmpty())data.append(value.toString().trimmed());
     const QString title=object.value("title").toString().simplified().left(40);
     out=QJsonObject{{"name",name},{"title",title.isEmpty()?name:title},{"entry",entry},{"data",data},
-                    {"actions",readActions(object)}};
+                    {"actions",readActions(object)},{"links",readLinks(object)}};
     return true;
 }
 

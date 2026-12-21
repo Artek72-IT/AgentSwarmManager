@@ -23,6 +23,7 @@ const EN = {
   "Non cancellati: {list}": "Not deleted: {list}",
   // Long runs of web add-ons
   "Avviare questa esecuzione?": "Start this run?",
+  "La pagina {addon} ha chiesto di aprire un link che non dichiara.": "The {addon} page asked to open a link it does not declare.",
   "Nessun modello e nessun token: il Manager avvia il programma del tool privato, isolato come i tool privati, con i limiti dichiarati in tool.json. Una sola esecuzione alla volta per progetto.": "No model and no tokens: the Manager starts the private tool's program, isolated like private tools, with the limits declared in tool.json. One run at a time per project.",
   "Avvia": "Start",
   "Ferma": "Stop",
