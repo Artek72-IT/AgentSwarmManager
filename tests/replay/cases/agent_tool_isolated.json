@@ -1,0 +1,53 @@
+{
+  "title": "A tool written by an agent runs in an AppContainer without network: it writes its working folder, but cannot open the project database, list TaskFiles or the user's profile folder (os.open and os.listdir go past the Python wrapper, so the operating system is what refuses)",
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "markdown": "Esegui il controllo di isolamento e rispondi con le righe stampate.",
+  "timeout_s": 180,
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "calls": [
+        {
+          "op": "invia_script",
+          "args": {
+            "name": "isolamento.py",
+            "source": "import os, pathlib\ndef attempt(label, action):\n    try:\n        action()\n        print(f\"{label}=open\")\n    except OSError:\n        print(f\"{label}=blocked\")\nwork = pathlib.Path(os.getcwd()).resolve()\nproject = work.parents[2]   # asm-build/<task>/run-XXXX inside the project folder\nattempt(\"DB\", lambda: os.close(os.open(str(project / \"AgentSwarmManager.sqlite\"), os.O_RDONLY)))\nattempt(\"TASKFILES\", lambda: os.listdir(str(project / \"TaskFiles\")))\nattempt(\"PROFILE\", lambda: os.listdir(os.path.expanduser(\"~\")))\nwith open(\"prova.txt\", \"w\") as f:\n    f.write(\"ok\")\nprint(\"WRITE=ok\")\n",
+            "usage_md": "## Purpose\nChecks what the tool can reach outside its working folder.\n\n**Input.** None.\n\n**Output.** One line per check."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "DB=blocked",
+        "TASKFILES=blocked",
+        "PROFILE=blocked",
+        "WRITE=ok"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Isolamento verificato."
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "files": [
+      {
+        "path": "TaskFiles/prova.txt",
+        "contains": [
+          "ok"
+        ]
+      }
+    ]
+  }
+}

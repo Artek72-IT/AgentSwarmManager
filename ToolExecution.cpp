@@ -7,7 +7,6 @@
 #include "ExperimentChecks.h"
 #include "ToolIndex.h"
 #include "ProcessJob.h"
-#include "Toolchain.h"
 #include <QPdfWriter>
 #include <QTextDocument>
 #include <QTextDocumentFragment>
@@ -231,19 +230,23 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
             stagedNames.insert(file.key().toCaseFolded());
         }
     }
-    // A private tool runs in an AppContainer: network, but only its own folder, its data, the working folder and what
-    // it needs to start (the task's Python environment and the Python it was made from, or the runtime DLLs).
+    // Every tool runs in an AppContainer: it sees only the working folder and what it needs to start (the task's Python
+    // environment and the Python it was made from, or the runtime DLLs), not the user's files nor the stored keys.
+    // A tool written by an agent has no network; a private tool, installed by the user, also has network, its own folder
+    // and its data.
     const QString privateData=privateRun?privateTool["dir"].toString()+"/data":QString();
     AppContainerAccess container;
-    if(privateRun){
-        if(!QDir().mkpath(privateData) || !safeDirectory(privateData)){finish(false,"Private tool data folder unavailable");return;}
-        container.network=true;
-        container.writable={staging->path(),privateData};
-        container.readable={privateTool["dir"].toString()};
+    if(run){
+        container.writable={staging->path()};
+        if(privateRun){
+            if(!QDir().mkpath(privateData) || !safeDirectory(privateData)){finish(false,"Private tool data folder unavailable");return;}
+            container.network=true;
+            container.writable<<privateData;
+            container.readable={privateTool["dir"].toString()};
+        }
         if(native){
-            const QString compiler=Toolchain::compilerBin(QCoreApplication::applicationDirPath());
-            if(!compiler.isEmpty())container.readable<<compiler;
-            // Only the libraries beside the Manager, not its folder: that may hold the projects.
+            // The runtime DLLs (Qt6Core, libstdc++, libgcc, winpthread) beside the Manager, not its folder: that may hold
+            // the projects. Not the compiler's folder: one installed by an administrator cannot be shared.
             const QDir application(QCoreApplication::applicationDirPath());
             for(const auto &library:application.entryList({"*.dll"},QDir::Files))container.readable<<application.filePath(library);
         } else {
@@ -261,7 +264,7 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
     {
         // Every process started for an agent runs in a Windows job: limits, no leftover children, no breakaway.
         QString jobError;
-        if(!confineToJob(proc,run?ProcessJobPresets::tool:ProcessJobPresets::pythonSetup,jobError,privateRun?&container:nullptr)){
+        if(!confineToJob(proc,run?ProcessJobPresets::tool:ProcessJobPresets::pythonSetup,jobError,run?&container:nullptr)){
             proc->deleteLater();finish(false,"Could not confine the tool process | "+jobError);return;
         }
     }
@@ -270,11 +273,9 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
     if(run){
         QProcessEnvironment minimal;
         for(const auto &key:{"SystemRoot","WINDIR","TEMP","TMP"})if(environment.contains(key))minimal.insert(key,environment.value(key));
-        if(native){  // a C++ tool finds Qt6Core.dll and the MinGW runtime beside the Manager, or in the compiler's folder
-            const QString compiler=Toolchain::compilerBin(QCoreApplication::applicationDirPath());
-            minimal.insert("PATH",(compiler.isEmpty()?QString():QDir::toNativeSeparators(compiler)+";")+
-                QDir::toNativeSeparators(QCoreApplication::applicationDirPath())+";"+QDir(minimal.value("SystemRoot")).filePath("System32"));
-        }
+        if(native)  // a C++ tool finds Qt6Core.dll and the MinGW runtime beside the Manager
+            minimal.insert("PATH",QDir::toNativeSeparators(QCoreApplication::applicationDirPath())+";"+
+                QDir(minimal.value("SystemRoot")).filePath("System32"));
         environment=minimal;
     }
     environment.remove("OPENAI_API_KEY");environment.remove("DEEPSEEK_API_KEY");
@@ -285,10 +286,12 @@ exec(compile(request['source'], 'tool.py', 'exec'), namespace)
             if(!value.isEmpty())environment.insert(entry.toString(),value);
         }
         environment.insert("ASM_PRIVATE_DIR",QDir::toNativeSeparators(privateData));
+        environment.insert("ASM_CALL_ID",id);
+    }
+    if(run){
         // The container cannot write the user's TEMP: temporary files go to the working folder.
         environment.insert("TEMP",QDir::toNativeSeparators(staging->path()));
         environment.insert("TMP",QDir::toNativeSeparators(staging->path()));
-        environment.insert("ASM_CALL_ID",id);
         // Windows needs these to create an AppContainer process; it gives the container its own folders in their place.
         for(const auto &key:{"USERPROFILE","LOCALAPPDATA"})
             if(QProcessEnvironment::systemEnvironment().contains(key))environment.insert(key,QProcessEnvironment::systemEnvironment().value(key));

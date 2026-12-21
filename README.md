@@ -110,7 +110,9 @@ Protection comes in several layers, each enforced by the Manager rather than by 
 6. **Separate environments.** Python environments are created per task from an approved catalog of packages. Web access is off by default and, when enabled, limited to one allowed domain.
 7. **Traceability.** Every step is recorded in the project database: messages, decisions, commands, results, tokens and time. Checkpoints and protocol data are encrypted with Windows DPAPI.
 
-What is not there yet: a Windows job controls resources and process lifetime, not file or network access. Tools still run under your Windows account. A file-system and network boundary (AppContainer) is on the roadmap. Until then, the layers above are designed for code written by the project's own agents, not for running programs of unknown origin.
+8. **AppContainer.** Tools written by the agents, and the C++ compiler that builds them, also run in a Windows AppContainer with no network. A tool writes only its working folder and reads only what it needs to start; the compiler reads only its own installation and the Qt headers and libraries (a compiler installed by an administrator cannot be shared with the container and then runs in the job only). The project database, other projects, your profile folder and the stored API keys are out of reach, whatever the code does. Private tools, installed by you, run in the same container with network access.
+
+What is not there yet: explicit rules for the network traffic of private tools. The layers above are designed for code written by the project's own agents, not for running programs of unknown origin.
 
 ## Download
 

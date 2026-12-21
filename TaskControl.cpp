@@ -247,19 +247,33 @@ void ProjectPanel::compileSource(QString run, QString source){
     if(bin.isEmpty() || qtSdk.isEmpty()){finish(false,Toolchain::unavailableMessage());return;}
     auto proc = new QProcess(this);
     {
-        // The compiler runs in a Windows job like every process started for an agent.
+        // The compiler runs in a Windows job like every process started for an agent, and in the tools' AppContainer:
+        // it reads only the compiler and the Qt headers and libraries, writes only the build folder, has no network.
+        // An #include of a path outside them (a key file, another project) fails instead of ending up in the tool.
+        AppContainerAccess container;
+        container.readable={QDir(bin+"/..").absolutePath(),qtSdk+"/include",qtSdk+"/lib"};
+        container.writable={folder};
+        // A compiler installed by an administrator (C:\Qt\Tools, Program Files) cannot be shared with the container: the
+        // Manager may not change the permissions of its folder. Then it runs in the job only, as before, and says so in
+        // the log; the full package's compiler, beside the Manager, is always shared.
         QString jobError;
-        if(!confineToJob(proc,ProcessJobPresets::compiler,jobError)){
-            proc->deleteLater();finish(false,"Could not confine the compiler process | "+jobError);return;
+        if(!confineToJob(proc,ProcessJobPresets::compiler,jobError,&container)){
+            log(run+" | compiler not isolated | "+jobError);
+            jobError.clear();
+            if(!confineToJob(proc,ProcessJobPresets::compiler,jobError)){
+                proc->deleteLater();finish(false,"Could not confine the compiler process | "+jobError);return;
+            }
         }
     }
     pendingProcess=proc;
-    auto env=QProcessEnvironment::systemEnvironment();
-    env.insert("PATH",bin+";"+env.value("PATH"));
-    env.remove("OPENAI_API_KEY");
-    env.remove("DEEPSEEK_API_KEY");
-    env.remove("ANTHROPIC_API_KEY");
-    env.remove("OPENAI_ADMIN_KEY");
+    // A minimal environment: the compiler's folder and System32 on PATH, temporary files in the build folder.
+    const auto system=QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env;
+    for(const auto &key:{"SystemRoot","WINDIR","USERPROFILE","LOCALAPPDATA"})
+        if(system.contains(key))env.insert(key,system.value(key));
+    env.insert("PATH",QDir::toNativeSeparators(bin)+";"+QDir(system.value("SystemRoot")).filePath("System32"));
+    env.insert("TEMP",QDir::toNativeSeparators(folder));
+    env.insert("TMP",QDir::toNativeSeparators(folder));
     proc->setProcessEnvironment(env);
     proc->setWorkingDirectory(folder);
     proc->setProcessChannelMode(QProcess::MergedChannels);
