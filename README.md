@@ -90,6 +90,10 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
 - **Parallel delegations within a task.** With several Coders or Workers and at least two slots, the Master can hand out up to eight independent assignments in one call (`delegate_parallel`). Each runs as a child task with its own Coder or Worker and a share of the budget; the Master receives all the results together. Cancelling or resuming the task does the same to its children. An optional pause stops the task before each Manager action and waits for your approval.
 - **Memory management.** Older steps are condensed, and agents can `recall` any earlier step by its number.
 
+### Example: the Path of Exile 2 Combo Atlas
+
+[AtlantePoE2](https://github.com/Artek72-IT/AtlantePoE2) is a real project built with the Manager. It ranks the ascendancies for every damaging skill of Path of Exile 2. A local engine computes each combination: Path of Building, run headless, with the same reference gear for everyone. It runs as a **private tool**, inside its AppContainer. Its **web add-on** shows the results in the dashboard and starts the long computation as a confirmed long run. The **agents** review the anomalies and write the skill notes with the tool, instead of doing the optimisation themselves. The repository holds the engine, the tool, the page, the method and the data, and can be installed into a Manager project with one script.
+
 ## Safety by design
 
 Protection comes in several layers, each enforced by the Manager rather than by the model:
