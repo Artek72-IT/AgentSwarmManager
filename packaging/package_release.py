@@ -8,7 +8,7 @@ Without mingw64/ the Manager looks for a compiler through ASM_MINGW_BIN (Toolcha
 with a message that points the agents to Python.
 
 Usage (from the repository root, after building AgentSwarmManager and ManagerMcpBridge):
-  py -I packaging/package_release.py --version 0.5 --qt C:/Qt/6.12.0/mingw_64 --mingw C:/Qt/Tools/mingw1310_64
+  py -I packaging/package_release.py --version 0.6 --qt C:/Qt/6.12.0/mingw_64 --mingw C:/Qt/Tools/mingw1310_64
 Options: --build DIR (default build), --out DIR (default dist), --base-only (skip the full package).
 """
 

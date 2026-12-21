@@ -406,7 +406,7 @@ void ProjectPanel::researchFetch(QUrl url,int redirects,const QString &run,const
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
         request.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
         request.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
-        request.setRawHeader("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AgentSwarmManager-WikiResearch/0.5");
+        request.setRawHeader("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AgentSwarmManager-WikiResearch/0.6");
         request.setRawHeader("Accept","text/html,application/xhtml+xml,text/plain,text/csv,application/json;q=0.9,*/*;q=0.5");
         timeline("web.started",wikiRole,run,{{"host",url.host()}});
         auto reply=net.get(request);
