@@ -12,6 +12,18 @@
 class LocalChatStream;
 class ProjectPanel : public QWidget {
 public:
+    // The local model server, shown in the Manager window with a Start/Stop button. localModelDetail is the model's name or
+    // the reason why it is not available.
+    enum class LocalModel{Unused,Checking,Loading,Ready,Stopped,Failed};
+    LocalModel localModelState=LocalModel::Unused;
+    QString localModelDetail;
+    bool autoStartLocalModel=false;  // set by the Manager window; the modes without a window never start it
+    std::function<void()> localModelChanged;
+    bool startLocalServer();
+    void stopLocalServer();
+    bool localServerRunning() const;
+    bool localModelPending() const;
+    QString localModelText() const;
     explicit ProjectPanel(std::function<void(QString)> audit, std::function<bool(QString)> openLog = {}, std::function<bool()> clearLog = {});
     bool canClose();
     bool openFolder(const QString &folder,bool saveCurrent=true,QString *error=nullptr);
@@ -139,7 +151,23 @@ private:
     bool credentials(QString service,QJsonObject &record,bool write=false);
     bool setProjectDeepSeekKey(const QString &key);
     void localSettings();
+    // Queries of the local model server (LocalServer.cpp); its state is in the public part, for the Manager window.
+    enum class LocalProbe{Nobody,Loading,Ready,Other};
+    // In place of a drafter's file name: llama.cpp drafts from the text already in the context, without a second model.
+    static constexpr const char *ngramDrafter="ngram-mod";
     QProcess *localServer=nullptr;
+    QTimer localModelTimer;
+    QElapsedTimer localServerClock;
+    int localModelGeneration=0;
+    void openLocalModel();
+    void pollLocalModel();
+    QStringList localAgents();
+    QString localModelPath() const;
+    void setLocalModel(LocalModel state,const QString &detail={});
+    void probeLocalModel(std::function<void(LocalProbe,const QString &)> found);
+    void showLocalProbe(LocalProbe probe,const QString &name);
+    qsizetype localPromptBytes=0;  // the size of the request being answered
+    void measureLocalPrompt(const QString &actor,int http,qint64 promptTokens);
     void showDecisionModels();
     QJsonObject decisionConfiguration() const;
     bool consultWikiMatches(const QString &query,const QJsonObject &page,const QString &continuation);

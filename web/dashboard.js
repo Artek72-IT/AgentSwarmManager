@@ -454,7 +454,9 @@ function renderOverview(o) {
   const sv = o.services, modes = {off:'disattivato', observe:'solo osservazione', prefetch:'consultazione anticipata', route:'instradamento attivo'};
   const decision = sv.decision_model;
   const items = [
-    [t('Modello locale'), sv.local_model.running, sv.local_model.running ? t('in ascolto sulla porta {n}', {n: sv.local_model.port}) : t('server non avviato')],
+    [t('Modello locale'), sv.local_model.running, sv.local_model.running ? t('in ascolto sulla porta {n}', {n: sv.local_model.port}) :
+      sv.local_model.loading ? t('caricamento del modello in corso') :
+      [t('server non avviato'), ...String(sv.local_model.status || '').split(' · ').slice(1)].join(' · ')],
     [t('d1-3B decisionale'), decision.mode !== 'off', [modes[decision.mode] ? t(modes[decision.mode]) : decision.mode, t('porta {n}', {n: decision.port}),
       ...(decision.mode === 'off' ? [] : [t(decision.running ? 'avviato dal Manager' : 'server esterno')])].join(' · ')],
     [t('Import documenti e OCR'), sv.document_import, sv.document_import ? t('in corso') : (sv.documents_status || t('fermo'))],

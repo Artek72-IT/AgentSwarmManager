@@ -1,0 +1,145 @@
+{
+  "title": "A local model that reads six small files still sees the first one after the last: the room its prompt leaves is measured from the tokens the server reports, not only estimated (project 24 loop)",
+  "settings": {
+    "provider": "Locale",
+    "model": "replay-local",
+    "coder": false,
+    "inspector": false,
+    "master_limit": 3
+  },
+  "task_files": {
+    "doc_a.md": "# Document A\nThe value set by document A is 4101.\nBackground line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. Background line of document A. \n",
+    "doc_b.md": "# Document B\nThe value set by document B is 4202.\nBackground line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. Background line of document B. \n",
+    "doc_c.md": "# Document C\nThe value set by document C is 4303.\nBackground line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. Background line of document C. \n",
+    "doc_d.md": "# Document D\nThe value set by document D is 4404.\nBackground line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. Background line of document D. \n",
+    "doc_e.md": "# Document E\nThe value set by document E is 4505.\nBackground line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. Background line of document E. \n",
+    "doc_f.md": "# Document F\nThe value set by document F is 4606.\nBackground line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. Background line of document F. \n"
+  },
+  "markdown": "Read doc_a.md, doc_b.md, doc_c.md, doc_d.md, doc_e.md and doc_f.md, then finish with the value of document A.",
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "usage": {
+        "prompt_tokens": 5800,
+        "completion_tokens": 50,
+        "total_tokens": 5850
+      },
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "doc_a.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "usage": {
+        "prompt_tokens": 5800,
+        "completion_tokens": 50,
+        "total_tokens": 5850
+      },
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "doc_b.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "usage": {
+        "prompt_tokens": 5800,
+        "completion_tokens": 50,
+        "total_tokens": 5850
+      },
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "doc_c.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "usage": {
+        "prompt_tokens": 5800,
+        "completion_tokens": 50,
+        "total_tokens": 5850
+      },
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "doc_d.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "usage": {
+        "prompt_tokens": 5800,
+        "completion_tokens": 50,
+        "total_tokens": 5850
+      },
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "doc_e.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "usage": {
+        "prompt_tokens": 5800,
+        "completion_tokens": 50,
+        "total_tokens": 5850
+      },
+      "calls": [
+        {
+          "op": "read_file",
+          "args": {
+            "name": "doc_f.md"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "usage": {
+        "prompt_tokens": 5800,
+        "completion_tokens": 50,
+        "total_tokens": 5850
+      },
+      "expect_prompt": [
+        "The value set by document A is 4101",
+        "The value set by document C is 4303",
+        "The value set by document F is 4606"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "4101"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "state": "completed",
+    "absent_events": [
+      "task.blocked",
+      "assignment.failed"
+    ]
+  }
+}

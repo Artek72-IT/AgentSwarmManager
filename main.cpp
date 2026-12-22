@@ -364,6 +364,23 @@ public:
             activityLabel->setText(state.second.isEmpty()?"● Idle":"● "+state.first+" · "+(state.second=="Chat"?"Chatting":state.second));
         };
         project->showActivity({},{},{});
+        // The local model server: state and one button, Start or Stop. A server started by another program is only shown.
+        project->autoStartLocalModel=!apiOnly;
+        project->localModelChanged=[this,label=ui.localModelLabel,button=ui.localModelButton]{
+            using State=ProjectPanel::LocalModel;
+            const State state=project->localModelState;
+            const bool own=project->localServerRunning();
+            const QString color=state==State::Ready?"#08764e":project->localModelPending()?"#8c5008":state==State::Failed?"#b3261e":"#666666";
+            label->setStyleSheet("QLabel { color: white; background-color: "+color+"; padding: 4px 8px; border-radius: 4px; }");
+            label->setText("● Local model · "+project->localModelText());
+            button->setText(own?"Stop":"Start");
+            button->setVisible(own || state==State::Stopped || state==State::Failed);
+        };
+        project->localModelChanged();
+        connect(ui.localModelButton,&QPushButton::clicked,this,[this]{
+            if(project->localServerRunning())project->stopLocalServer();
+            else project->startLocalServer();
+        });
         sentMarkdown->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         logUi.liveLayout->addWidget(liveTabs);
         connect(markdownTurns,&QComboBox::currentIndexChanged,this,[this](int index){

@@ -284,14 +284,50 @@
           </property>
         </widget>
       </item>
-      <item row="16" column="0" colspan="2">
+      <item row="16" column="0">
+        <widget class="QLabel" name="localFormLabel16">
+          <property name="text">
+            <string>Reasoning tokens per response</string>
+          </property>
+        </widget>
+      </item>
+      <item row="16" column="1">
+        <widget class="QSpinBox" name="reasoningBudget">
+          <property name="toolTip">
+            <string>After this many tokens of reasoning the model is told to conclude and answer. They count within the maximum per response.</string>
+          </property>
+          <property name="minimum">
+            <number>0</number>
+          </property>
+          <property name="maximum">
+            <number>1000000</number>
+          </property>
+          <property name="singleStep">
+            <number>512</number>
+          </property>
+          <property name="specialValueText">
+            <string>No limit</string>
+          </property>
+        </widget>
+      </item>
+      <item row="17" column="0" colspan="2">
         <widget class="QCheckBox" name="noPreserve">
           <property name="text">
             <string>--no-reasoning-preserve</string>
           </property>
         </widget>
       </item>
-      <item row="17" column="0" colspan="2">
+      <item row="18" column="0" colspan="2">
+        <widget class="QCheckBox" name="autoStart">
+          <property name="text">
+            <string>Start the server when a project with local agents opens</string>
+          </property>
+          <property name="toolTip">
+            <string>Applies to every project. If a server already answers on the project's port, the Manager uses it.</string>
+          </property>
+        </widget>
+      </item>
+      <item row="19" column="0" colspan="2">
         <layout class="QHBoxLayout" name="serverButtons">
           <item>
             <widget class="QPushButton" name="start">
@@ -309,14 +345,14 @@
           </item>
         </layout>
       </item>
-      <item row="18" column="0" colspan="2">
+      <item row="20" column="0" colspan="2">
         <widget class="QDialogButtonBox" name="buttons">
           <property name="standardButtons">
             <set>QDialogButtonBox::Save|QDialogButtonBox::Cancel</set>
           </property>
         </widget>
       </item>
-      <item row="19" column="0" colspan="2">
+      <item row="21" column="0" colspan="2">
         <widget class="QProgressBar" name="progress">
           <property name="minimum">
             <number>0</number>

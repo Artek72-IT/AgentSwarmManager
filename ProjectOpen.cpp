@@ -20,6 +20,10 @@ using namespace Prompt;
 
 void ProjectPanel::releaseProject(){
     apiProjectReady=false;
+    if(!coordinator && !localServerRunning()){
+        ++localModelGeneration;
+        setLocalModel(LocalModel::Unused);
+    }
     apiOcrRun={};
     tokenStatusTimer.stop();
     ++tokenStatusGeneration;
@@ -362,6 +366,7 @@ bool ProjectPanel::openFolder(const QString &requestedFolder,bool saveCurrent,QS
     q.finish();
     updateJobs();
     if(!coordinator)removeFinishedTaskFolders();
+    openLocalModel();
     startDocumentImport();
     QTimer::singleShot(0,this,[this]{pump();});
     log("Opened project | " + folder);

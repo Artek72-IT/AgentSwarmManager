@@ -54,7 +54,10 @@ bool ProjectPanel::turnContext(TurnPlan &t){
     const qint64 inputTokens=local?qMax<qint64>(0,qint64(localSettings.value("context",16384).toInt())/
         qMax(1,localSettings.value("slots",1).toInt())-maxOutput-512):
         qBound(8192,runProfile.value("contextTokens").toInt(defaultCloudContextTokens),262144);
-    const qsizetype budget=2*inputTokens;
+    // Two bytes a token is a safe estimate for any text, but the fixed part of a prompt takes about half of what it says.
+    // For a local model, whose context is small, the room it really leaves is measured on the previous requests
+    // (measureLocalPrompt) and only the text that changes is counted at two bytes a token.
+    const qsizetype budget=2*inputTokens+(local?qsizetype(snapshot.value("localPromptRoom").toObject().value(runActor).toInteger()):0);
     const int triggerTokens=snapshot.value("condenserTriggerTokens").toInt();
     const qsizetype handoffBudget=condenserEnabled && !condenserAttempted && triggerTokens>0
         ?qMin(budget,qsizetype(2)*triggerTokens):budget;

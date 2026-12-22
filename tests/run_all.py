@@ -48,6 +48,8 @@ def main():
         if not run("MCP configuration check", [sys.executable, "-I", "-u", "tests/mcp/mcp_config_check.py",
                                                "--build", str(build)]):
             failed.append("MCP configuration check")
+        if not run("local model check", [sys.executable, "-I", "-u", "tests/localmodel/local_model_check.py", "--build", str(build)]):
+            failed.append("local model check")
     print("\nAll checks passed." if not failed else f"\nFailed: {', '.join(failed)}")
     sys.exit(1 if failed else 0)
 

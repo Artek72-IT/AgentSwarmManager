@@ -421,6 +421,7 @@ void ProjectPanel::turnSend(TurnPlan &t){
     if(promptSize(messages,tools)>budget){
         skipAuxiliary("Instructions, assignment or tool schemas exceed available context");return;
     }
+    localPromptBytes=promptSize(messages,tools);
     const bool exemptFromBudget=local || condensing;
     // Use the same estimate as the context budget, with room for API framing.
     const qint64 reservation=local?0:(promptSize(messages,tools)+1)/2+maxOutput+128;

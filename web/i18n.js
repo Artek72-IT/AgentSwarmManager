@@ -115,7 +115,7 @@ const EN = {
   'nessun dato ancora disponibile': 'no data available yet',
   'disattivato': 'off', 'solo osservazione': 'observation only', 'consultazione anticipata': 'early consultation',
   'instradamento attivo': 'routing on', 'Modello locale': 'Local model', 'in ascolto sulla porta {n}': 'listening on port {n}',
-  'server non avviato': 'server not started', 'd1-3B decisionale': 'd1-3B decision model', 'porta {n}': 'port {n}',
+  'server non avviato': 'server not started', 'caricamento del modello in corso': 'loading the model', 'd1-3B decisionale': 'd1-3B decision model', 'porta {n}': 'port {n}',
   'avviato dal Manager': 'started by the Manager', 'server esterno': 'external server',
   'Import documenti e OCR': 'Document import and OCR', 'in corso': 'in progress', 'fermo': 'idle',
   'Solo modelli locali': 'Local models only', 'attivo: nessuna richiesta cloud': 'on: no cloud requests',

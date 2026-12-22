@@ -96,6 +96,7 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
     auto cachedTokens=consumption.value(plus?"input_tokens_details":"prompt_tokens_details").toObject().value("cached_tokens");
     if(cachedTokens.isUndefined())cachedTokens=consumption.value("prompt_cache_hit_tokens");
     int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if(local)measureLocalPrompt(runActor,http,consumption.value("prompt_tokens").toInteger());
     QVariant charged;
     if(usage.isDouble() && usage.toInteger(-1)>=0) charged = usage.toInteger();
     else if(http==400 || http==401 || http==403 || http==404 || http==429) charged = 0;

@@ -183,6 +183,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     });
     connect(&tokenStatusTimer,&QTimer::timeout,this,&ProjectPanel::updateTokenStatus);
     connect(&recurringTimer,&QTimer::timeout,this,&ProjectPanel::runDueRecurringTasks);
+    connect(&localModelTimer,&QTimer::timeout,this,&ProjectPanel::pollLocalModel);
     connect(ui.recurringButton,&QPushButton::clicked,this,&ProjectPanel::recurringTasksDialog);
     connect(ui.resetProject,&QPushButton::clicked,this,&ProjectPanel::resetProjectDialog);
     connect(open,&QPushButton::clicked,this,&ProjectPanel::choose);
@@ -318,6 +319,7 @@ bool ProjectPanel::canClose(){
         }
         active.clear();
     }
+    localModelTimer.stop();
     if(localServer){
         localServer->disconnect(this);
         if(localServer->state()!=QProcess::NotRunning)localServer->kill();

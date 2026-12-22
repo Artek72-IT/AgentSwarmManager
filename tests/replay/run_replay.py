@@ -250,7 +250,7 @@ class ReplayServer:
             finish = step.get("finish_reason", "tool_calls" if calls else "stop")
             return 200, {"id": f"replay-{index + 1}", "object": "chat.completion", "model": body.get("model", ""),
                          "choices": [{"index": 0, "finish_reason": finish, "message": message}],
-                         "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}}
+                         "usage": step.get("usage", {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150})}
 
 
 def claude_text(content):

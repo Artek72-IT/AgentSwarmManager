@@ -613,7 +613,9 @@ void ManagerApi::acceptConnection(QTcpSocket *socket){
                 out["credit"]=credit;
                 const auto decision=project.decisionConfiguration();
                 out["services"]=QJsonObject{
-                    {"local_model",QJsonObject{{"running",project.localServer && project.localServer->state()==QProcess::Running},
+                    {"local_model",QJsonObject{{"running",project.localModelState==ProjectPanel::LocalModel::Ready},
+                                               {"loading",project.localModelPending()},
+                                               {"status",project.localModelText()},
                                                {"port",project.port->value()}}},
                     {"decision_model",QJsonObject{{"mode",decision.value("mode")},{"port",decision.value("port")},
                                                   {"running",project.decisionServer && project.decisionServer->state()==QProcess::Running}}},

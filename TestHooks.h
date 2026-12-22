@@ -55,6 +55,10 @@ inline int testDecisionPort(){
     return ok && port>0 && port<65536?port:0;
 }
 
+// Same for the automatic start of the local model server: when ASM_TEST_LOCAL_MODEL names a file, the Manager uses it as
+// the local model, and starts its server when a project opens also without a window (--api-only).
+inline QString testLocalModel(){return qEnvironmentVariable("ASM_TEST_LOCAL_MODEL").trimmed();}
+
 // Regression-test hook for interrupted tasks. When ASM_TEST_CRASH_AT names one of the points below and the replay
 // server above is set, the Manager ends at once the first time it reaches that point, as on a power loss: no clean
 // shutdown, no state saved after that moment. The replay suite then starts the Manager again and resumes the task.

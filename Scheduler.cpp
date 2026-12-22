@@ -263,7 +263,7 @@ void ProjectPanel::continueManagerRequestFor(const QString &id){
 
 // Claim queued tasks in order up to the slot limit. Each worker shares the project database and owns its task state.
 void ProjectPanel::pump(){
-    if(documentImport)return;
+    if(documentImport || localModelPending())return;  // setLocalModel calls again when the local model is ready or failed
     while(db.isOpen() && runningTasks()<slotLimit->value()){
         QSqlQuery row(db);
         if(!sql("SELECT id,actor FROM jobs WHERE state='in coda' ORDER BY rowid LIMIT 1",{},&row) || !row.next())break;

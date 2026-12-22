@@ -158,7 +158,8 @@ void addStepHistory(QJsonArray &messages,const QJsonArray &tools,qsizetype budge
         messages.removeAt(index);
         ++included;
         if(excerpt==previousResult)markVisibleSteps(visible,step,previousResult);
-        if(!wiki && included==4*scale)break;
+        // A local model rereads what it no longer sees: many small results are worth their few bytes.
+        if(!wiki && included==(local?16:4)*scale)break;
     }
     if(included>0)
         addWithinBudget(messages,tools,historyBudget,{{"role","user"},{"content",text.trimmed()}},index);

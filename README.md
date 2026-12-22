@@ -60,7 +60,7 @@ A small local model (**d1-3B**, GGUF) can take the routine decisions of a task, 
 
 ### Local and cloud models
 
-- **Local models** run with llama.cpp on GGUF files: each model is loaded on demand, with an optional draft model for faster generation.
+- **Local models** run with llama.cpp on GGUF files: the Manager starts the server when a project with local agents opens and shows its state in the window, with an optional draft model for faster generation.
 - **Cloud providers** are DeepSeek, OpenAI, Claude, and the ChatGPT sign-in path available in the app.
   - **Claude** works only with an Anthropic API key from the Claude Console. A Claude Pro or Max subscription cannot be used: Anthropic's terms do not allow third-party apps to use claude.ai sign-in or subscription credentials.
 - **Provider and model per agent.** One task can mix them: for example the Master on Claude, the Coders on OpenAI, AgentWorker on DeepSeek and CondenserAgent on a local model (the replay case `mixed_providers` checks this combination).
@@ -142,7 +142,7 @@ The targets are `AgentSwarmManager` and `ManagerMcpBridge`.
 py -I tests\run_all.py
 ```
 
-This runs every automatic check: the unit tests (the `*Test` targets, built on request), the replay suite and the MCP configuration check. The replay suite plays scripted model responses through a local fake server, so nothing costs tokens or needs a key. See [tests/replay/README.md](tests/replay/README.md); `py -I tests\replay\run_replay.py <filter>` runs single cases.
+This runs every automatic check: the unit tests (the `*Test` targets, built on request), the replay suite, the MCP configuration check and the automatic start of the local model (with a stand-in for llama.cpp). The replay suite plays scripted model responses through a local fake server, so nothing costs tokens or needs a key. See [tests/replay/README.md](tests/replay/README.md); `py -I tests\replay\run_replay.py <filter>` runs single cases.
 
 GitHub Actions runs the same script for every release tag and pull request, and on request from the Actions page ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on a clean Windows machine with Qt MinGW under `C:\Qt`. The CI uses Qt 6.10.2, the newest release its installer supports, so the code must also build with it; the published packages come from the CI.
 

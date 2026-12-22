@@ -22,6 +22,7 @@ void ProjectPanel::localSettings(){
     auto &repeatPenalty=*ui.repeatPenalty;
     auto &topK=*ui.topK;
     auto &reasoning=*ui.reasoning;
+    auto &reasoningBudget=*ui.reasoningBudget;
     auto &noPreserve=*ui.noPreserve;
     auto &topP=*ui.topP;
     auto &minP=*ui.minP;
@@ -41,20 +42,22 @@ void ProjectPanel::localSettings(){
     draftMode.addItem("Standard","draft-simple");
     draftMode.addItem("EAGLE-3","draft-eagle3");
     draftMode.addItem("DFlash","draft-dflash");
+    draftMode.addItem("DSpark","draft-dspark");
     apiPort.setValue(port->value());
     reasoning.addItems({"default","minimal","low","medium","high","xhigh","max"});
     progress.hide();
     auto profileKey=[](const QString &path){return "profiles/"+QFileInfo(path).fileName();};
     QVariantMap defaults{{"port",port->value()},{"temp",0.8},{"topK",40},{"reasoningEffort","default"},
         {"repeatPenalty",1.0},{"context",16384},{"slots",1},{"noPreserve",true},{"topP",0.95},
-        {"minP",0.05},{"seed",-1},{"maxOutput",2048},{"draftFile",QString()},
+        {"minP",0.05},{"seed",-1},{"maxOutput",2048},{"reasoningBudget",0},{"draftFile",QString()},
         {"draftMode","draft-simple"},{"draftTokens",0}};
     const QString previousPath=settings.value("modelPath").toString();
     QVariantMap legacy=defaults;
     for(auto it=legacy.begin();it!=legacy.end();++it)
         it.value()=settings.value(it.key(),it.value());
     auto updateDraftWidgets=[&]{
-        const bool enabled=!draftModel.currentData().toString().isEmpty();
+        const QString draft=draftModel.currentData().toString();
+        const bool enabled=!draft.isEmpty() && draft!=ngramDrafter;
         draftMode.setEnabled(enabled);draftTokens.setEnabled(enabled);
     };
     connect(&draftModel,&QComboBox::currentIndexChanged,&dialog,updateDraftWidgets);
@@ -65,6 +68,7 @@ void ProjectPanel::localSettings(){
             const QSignalBlocker updating(&draftModel);
             draftModel.clear();
             draftModel.addItem("Disabled",QString());
+            draftModel.addItem("N-gram: repeats text already seen, no extra model",QString(ngramDrafter));
             for(int i=0;i<models.count();++i)
                 if(i!=models.currentIndex())draftModel.addItem(models.itemText(i),models.itemText(i));
             const QString selected=values.value("draftFile").toString();
@@ -83,6 +87,7 @@ void ProjectPanel::localSettings(){
         temp.setValue(values["temp"].toDouble());topK.setValue(values["topK"].toInt());
         repeatPenalty.setValue(values["repeatPenalty"].toDouble());reasoning.setCurrentText(values["reasoningEffort"].toString());
         noPreserve.setChecked(values["noPreserve"].toBool());
+        reasoningBudget.setValue(values["reasoningBudget"].toInt());
         topP.setValue(values["topP"].toDouble());minP.setValue(values["minP"].toDouble());
         seed.setValue(values["seed"].toInt());maxOutput.setValue(values["maxOutput"].toInt());
     };
@@ -92,7 +97,7 @@ void ProjectPanel::localSettings(){
     auto apply=[&]{
         QString path=models.currentData().toString();
         const QString draftFile=draftModel.currentData().toString();
-        if(!draftFile.isEmpty()){
+        if(!draftFile.isEmpty() && draftFile!=ngramDrafter){
             const QFileInfo draft(directory.filePath(draftFile));
             if(QFileInfo(draftFile).fileName()!=draftFile || !draft.isFile() || draft.isSymLink() ||
                draft.absoluteFilePath().compare(path,Qt::CaseInsensitive)==0){
@@ -103,13 +108,14 @@ void ProjectPanel::localSettings(){
         if(!previousPath.isEmpty() && !settings.contains(profileKey(previousPath)))
             settings.setValue(profileKey(previousPath),legacy);
         QVariantMap values{{"port",apiPort.value()},{"temp",temp.value()},{"topK",topK.value()},
-            {"reasoningEffort",reasoning.currentText()},{"repeatPenalty",repeatPenalty.value()},
+            {"reasoningEffort",reasoning.currentText()},{"reasoningBudget",reasoningBudget.value()},{"repeatPenalty",repeatPenalty.value()},
             {"context",context.value()},{"slots",slotsCount.value()},{"noPreserve",noPreserve.isChecked()},
             {"topP",topP.value()},{"minP",minP.value()},{"seed",seed.value()},{"maxOutput",maxOutput.value()},
             {"draftFile",draftFile},{"draftMode",draftMode.currentData().toString()},{"draftTokens",draftTokens.value()}};
         settings.setValue(profileKey(path),values);
         for(auto it=values.constBegin();it!=values.constEnd();++it)settings.setValue(it.key(),it.value());
         settings.setValue("modelPath",path);
+        settings.setValue("autoStart",ui.autoStart->isChecked());
         settings.sync();
         if(settings.status()!=QSettings::NoError){QMessageBox::warning(&dialog,"Local profile","Could not save the profile.");return false;}
         port->setValue(apiPort.value());
@@ -121,12 +127,11 @@ void ProjectPanel::localSettings(){
     };
     connect(&buttons,&QDialogButtonBox::accepted,&dialog,[&]{if(apply())dialog.accept();});
     connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    auto running=[this]{return localServer && localServer->state()!=QProcess::NotRunning;};
-    connect(&stop,&QPushButton::clicked,&dialog,[&]{if(running())localServer->kill();});
+    ui.autoStart->setChecked(settings.value("autoStart",true).toBool());
+    connect(&stop,&QPushButton::clicked,&dialog,[&]{stopLocalServer();});
     bool starting=false;
     QTimer startup;
     startup.setInterval(150);
-    QElapsedTimer startupElapsed;
     auto endStartup=[&]{
         startup.stop();
         starting=false;
@@ -135,60 +140,27 @@ void ProjectPanel::localSettings(){
         buttons.button(QDialogButtonBox::Save)->setEnabled(models.count()>0);
     };
     connect(&startup,&QTimer::timeout,&dialog,[&]{
-        if(running() && localServer->property("serverListening").toBool()){
+        if(localModelState==LocalModel::Ready){
             endStartup();
             dialog.accept();
-        }else if(!running() || startupElapsed.hasExpired(600000)){
-            if(running())localServer->kill();
+        }else if(localModelState!=LocalModel::Loading){
             endStartup();
-            QMessageBox::warning(&dialog,"Local server","The server failed to start. See the Manager log.");
+            QMessageBox::warning(&dialog,"Local server","The server failed to start: "+localModelText()+". See the Manager log.");
         }
     });
     connect(&start,&QPushButton::clicked,&dialog,[&]{
-        if(running()){QMessageBox::information(&dialog,"Local server","Stop the Manager server before changing models.");return;}
+        if(localServerRunning()){QMessageBox::information(&dialog,"Local server","Stop the Manager server before changing models.");return;}
         const QString path=models.currentData().toString();
         QString program=QStandardPaths::findExecutable("llama.exe");
         if(!QFileInfo(path).isFile() || program.isEmpty()){QMessageBox::information(&dialog,"Local server","Select a GGUF file and ensure llama.exe is on PATH.");return;}
         if(!apply())return;
-        if(!localServer){
-            localServer=new QProcess(this);
-            auto environment=QProcessEnvironment::systemEnvironment();
-            environment.remove("OPENAI_ADMIN_KEY");
-            localServer->setProcessEnvironment(environment);
-            localServer->setProcessChannelMode(QProcess::MergedChannels);
-            connect(localServer,&QProcess::readyReadStandardOutput,this,[this]{
-                const QByteArray chunk=localServer->readAllStandardOutput();
-                const QByteArray combined=localServer->property("startupTail").toByteArray()+chunk;
-                if(combined.contains("listening on http://127.0.0.1:") || combined.contains("server is listening on http://127.0.0.1:"))
-                    localServer->setProperty("serverListening",true);
-                localServer->setProperty("startupTail",combined.right(128));
-                log("llama | "+QString::fromUtf8(chunk).trimmed());
-            });
-            connect(localServer,&QProcess::errorOccurred,this,[this]{log("Local server | "+localServer->errorString());});
-            connect(localServer,&QProcess::finished,this,[this](int code){log("Local server exited | code "+QString::number(code));});
-        }
-        QStringList args{"serve","--host","127.0.0.1","--port",QString::number(apiPort.value()),"-m",path,"--alias",QFileInfo(path).completeBaseName(),
-            "-c",QString::number(context.value()),"-np",QString::number(slotsCount.value()),"--jinja","--reasoning-format","deepseek",
-            "--temp",QString::number(temp.value()),"--top-k",QString::number(topK.value()),
-            "--top-p",QString::number(topP.value()),"--min-p",QString::number(minP.value()),"--seed",QString::number(seed.value()),
-            "--repeat-penalty",QString::number(repeatPenalty.value()),"--reasoning-effort",reasoning.currentText(),
-            noPreserve.isChecked()?"--no-reasoning-preserve":"--reasoning-preserve"};
-        const QString draftFile=draftModel.currentData().toString();
-        if(!draftFile.isEmpty()){
-            args<<"--model-draft"<<directory.absoluteFilePath(draftFile)<<"--spec-type"<<draftMode.currentData().toString();
-            if(draftTokens.value()>0)args<<"--spec-draft-n-max"<<QString::number(draftTokens.value());
-        }
-        localServer->setProperty("startupTail",QByteArray{});
-        localServer->setProperty("serverListening",false);
+        if(!startLocalServer()){QMessageBox::warning(&dialog,"Local server",localModelText());return;}
         starting=true;
         progress.show();
         start.setEnabled(false);
         buttons.button(QDialogButtonBox::Save)->setEnabled(false);
-        localServer->start(program,args);
-        startupElapsed.start();
         startup.start();
-        log("Starting local AI | "+args.join(" "));
     });
     dialog.exec();
-    if(starting && running())localServer->kill();
+    if(starting)stopLocalServer();
 }
