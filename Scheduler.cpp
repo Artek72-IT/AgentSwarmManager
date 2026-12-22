@@ -64,6 +64,7 @@ void ProjectPanel::enqueue(){
         QMessageBox::information(this,"Project documents","Wait for the current document import to finish.");return;
     }
     if(!save())return;
+    followLocalModel();
     QJsonObject data;
     QString configError;
     if(!prepareMasterJob(data,configError)){

@@ -122,7 +122,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
         refreshToolIndex();
     });
     md->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    connect(ui.saveDocument,&QPushButton::clicked,this,[this]{ if(save()) refresh(); });
+    connect(ui.saveDocument,&QPushButton::clicked,this,[this]{ if(save()){followLocalModel();refresh();} });
     for(const QString &id:QStringList{"OpenAI","DeepSeek","Claude","Locale","ChatGPT Plus"})
         provider->addItem(displayProvider(id),id);
     connect(provider,&QComboBox::currentTextChanged,this,[this]{fillModels();});
@@ -187,7 +187,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     connect(ui.recurringButton,&QPushButton::clicked,this,&ProjectPanel::recurringTasksDialog);
     connect(ui.resetProject,&QPushButton::clicked,this,&ProjectPanel::resetProjectDialog);
     connect(open,&QPushButton::clicked,this,&ProjectPanel::choose);
-    connect(ui.persist,&QPushButton::clicked,this,[this]{ if(save()) refresh(); });
+    connect(ui.persist,&QPushButton::clicked,this,[this]{ if(save()){followLocalModel();refresh();} });
     connect(ui.run,&QPushButton::clicked,this,[this]{enqueue();});
     connect(ui.readDocuments,&QPushButton::clicked,this,&ProjectPanel::readProjectDocuments);
     connect(ui.updateWiki,&QPushButton::clicked,this,&ProjectPanel::enqueueWiki);
@@ -198,7 +198,7 @@ ProjectPanel::ProjectPanel(std::function<void(QString)> audit, std::function<boo
     connect(jobs,&QComboBox::currentIndexChanged,this,[this]{refresh();});
     connect(agent,&QComboBox::activated,this,[this](int index){
         auto id = agent->itemText(index);
-        if(save()) select(id); else agent->setCurrentText(current);
+        if(save()){followLocalModel();select(id);} else agent->setCurrentText(current);
     });
     connect(ui.add,&QPushButton::clicked,this,[this]{
         if(!save()) return;

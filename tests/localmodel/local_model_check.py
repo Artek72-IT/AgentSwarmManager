@@ -153,6 +153,32 @@ def leaves_cloud_projects_alone(build):
         case.close()
 
 
+def starts_when_an_agent_becomes_local(build):
+    """With the project open: a disabled local agent does not count; switching it on, or moving one to Local, does."""
+    case = Case(build, provider="DeepSeek")
+    try:
+        with sqlite3.connect(case.project / "AgentSwarmManager.sqlite") as con:
+            con.execute("UPDATE agents SET provider='Locale' WHERE id='AgentInspector'")
+            con.execute("UPDATE task_agent_roles SET inspector=0")
+        con.close()
+        case.start()
+        time.sleep(1)
+        assert case.status()["status"] == "not used by this project", case.status()
+        case.call("PUT", "/web/options", {"project": "project", "options": {"inspector": True}})
+        case.wait("ready")
+        assert sum(line.startswith("start") for line in case.llama()) == 1, case.llama()
+    finally:
+        case.close()
+    case = Case(build, provider="DeepSeek")
+    try:
+        case.start()
+        model = next(iter(case.call("GET", "/agents")["catalog"]["Locale"]))
+        case.call("PUT", "/agents", {"project": "project", "agents": [{"id": "AgentWorker", "provider": "Locale", "model": model, "reasoning": ""}]})
+        case.wait("ready")
+    finally:
+        case.close()
+
+
 def without_a_window_nothing_starts(build):
     case = Case(build)
     try:
@@ -189,7 +215,7 @@ def uses_a_server_already_running(build):
         case.close()
 
 
-CASES = [starts_and_holds_tasks, reports_why_it_failed, reports_a_missing_model, leaves_cloud_projects_alone,
+CASES = [starts_and_holds_tasks, reports_why_it_failed, reports_a_missing_model, leaves_cloud_projects_alone, starts_when_an_agent_becomes_local,
          without_a_window_nothing_starts, uses_a_server_already_running]
 
 

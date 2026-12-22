@@ -192,6 +192,13 @@ void ProjectPanel::openLocalModel(){
     });
 }
 
+// Called when the settings of the open project are saved: an agent switched on, or moved to the local provider, starts the
+// server as if the project had just opened. A server stopped by hand, or that failed, waits for the Start button.
+void ProjectPanel::followLocalModel(){
+    if(coordinator || !apiProjectReady)return;
+    if(localModelState==LocalModel::Unused || localAgents().isEmpty())openLocalModel();
+}
+
 void ProjectPanel::showLocalProbe(LocalProbe probe,const QString &name){
     if(probe==LocalProbe::Ready)setLocalModel(LocalModel::Ready,name);
     else if(probe==LocalProbe::Loading)setLocalModel(LocalModel::Loading,"the server already on port "+QString::number(port->value()));

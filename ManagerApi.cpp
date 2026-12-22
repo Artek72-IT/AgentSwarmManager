@@ -920,6 +920,7 @@ bool ManagerApi::applyWebOptions(const QJsonObject &options,QString &error){
         else spins.value(it.key())->setValue(int(it.value().toInteger()));
     }
     if(!project.save()){error="Salvataggio delle impostazioni non riuscito: controlla il log del Manager.";return false;}
+    project.followLocalModel();
     return true;
 }
 
@@ -1202,6 +1203,7 @@ bool ManagerApi::handleTestingRequest(const QByteArray &method,const QByteArray 
             project.initialPromptCache.clear();
             if(!selected.isEmpty())project.select(selected);
             project.scheduleTokenStatus();
+            project.followLocalModel();
             if(!readProfiles())return fail(internal,"Could not verify the saved agent profiles.");
         }
         QJsonArray profiles;

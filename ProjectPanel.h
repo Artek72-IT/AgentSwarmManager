@@ -160,6 +160,7 @@ private:
     QElapsedTimer localServerClock;
     int localModelGeneration=0;
     void openLocalModel();
+    void followLocalModel();
     void pollLocalModel();
     QStringList localAgents();
     QString localModelPath() const;
