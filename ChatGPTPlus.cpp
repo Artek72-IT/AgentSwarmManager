@@ -197,7 +197,8 @@ QJsonObject ProjectPanel::plusBody(QJsonObject body){
     }
     if(!tools.isEmpty()){
         result["tools"]=QJsonArray{QJsonObject{{"type","namespace"},{"name","manager"},{"description","Manager operations"},{"tools",tools}}};
-        result["parallel_tool_calls"]=false;
+        // As with the other cloud providers: reading ten files one response at a time costs ten turns of the whole prompt.
+        result["parallel_tool_calls"]=true;
     }
     if(body.contains("tool_choice"))result["tool_choice"]=body["tool_choice"];
     if(body.contains("reasoning_effort"))result["reasoning"]=QJsonObject{{"effort",body["reasoning_effort"]}};
