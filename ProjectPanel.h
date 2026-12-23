@@ -309,6 +309,10 @@ private:
     void toolRecordProgress(ToolCall &call);
     void toolReadProgress(ToolCall &call);
     void toolWiki(ToolCall &call);
+    void toolCards(ToolCall &call);
+    bool loadCards(QJsonObject &store) const;
+    bool hasCards() const;
+    QString assignmentCards(const QString &actor,const QString &assignmentText,const QHash<QString,QString> &commands,qsizetype room) const;
     void toolRecall(ToolCall &call);
     void toolListFiles(ToolCall &call);
     void toolVerifyHtml(ToolCall &call);

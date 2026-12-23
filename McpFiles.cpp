@@ -5,7 +5,7 @@ namespace McpFiles{
 
 namespace{
 
-const QStringList readRoots{"TaskFiles","ProjectDocuments","WebAddons","Flusso","Wiki"};
+const QStringList readRoots{"TaskFiles","ProjectDocuments","WebAddons","Flusso","Wiki","Schede"};
 
 bool validSegment(const QString &segment){
     // Letters of any alphabet, digits, spaces and . _ - ( ) & , ' + : Wiki note titles use them ("Merck & Co., Inc.md").

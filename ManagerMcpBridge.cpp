@@ -78,9 +78,9 @@ const QList<ConfigTool> &configTools(){
                  {"description","For this run; 0 = the Wiki research budget, then the Wiki one, then the project's."}}}},{}},
         {"start_wiki_update","wiki/update","Start a Wiki update now: AgentWiki writes a note for each project source "
             "(TaskFiles, ProjectDocuments) not yet published. Returns the task id, or an error when the Wiki is up to date.",{},{}},
-        {"list_files","files/list","List files under TaskFiles, ProjectDocuments, WebAddons, Flusso or Wiki, or a folder inside them.",
+        {"list_files","files/list","List files under TaskFiles, ProjectDocuments, WebAddons, Flusso, Wiki or Schede, or a folder inside them.",
             {{"folder",stringField("For example TaskFiles or WebAddons/classifica.")}},{"folder"}},
-        {"read_file","files/read","Read a text file under TaskFiles, ProjectDocuments, WebAddons, Flusso or Wiki (at most 256 KiB, "
+        {"read_file","files/read","Read a text file under TaskFiles, ProjectDocuments, WebAddons, Flusso, Wiki or Schede (at most 256 KiB, "
             "longer files are cut and marked truncated).",{{"path",stringField("Relative path, e.g. TaskFiles/report.csv.")}},{"path"}},
         {"write_file","files/write","Write a text file: a document under ProjectDocuments (.md .txt .csv .tsv .json; the document "
             "index is refreshed) or a web add-on file under WebAddons/<name>/ (.html .js .css .json .svg .md .txt .csv; an add-on "

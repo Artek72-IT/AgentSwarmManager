@@ -61,7 +61,7 @@ jobs:
         run: >
           cmake --build build --parallel 4 --target AgentSwarmManager ManagerMcpBridge
           ProviderRequestTest OperationCatalogTest PromptContextTest PromptHistoryTest CallValidationTest
-          ReadToolsTest RecurringScheduleTest McpFilesTest WebAddonsTest ToolchainTest FlowSpecTest ProcessJobTest FakeLlama
+          ReadToolsTest RecurringScheduleTest CardsTest McpFilesTest WebAddonsTest ToolchainTest FlowSpecTest ProcessJobTest FakeLlama
           WebResearchTest DecisionProfilesTest
           -- -k 0
 

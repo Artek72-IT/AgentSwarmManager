@@ -209,7 +209,7 @@ void markVisibleSteps(QSet<qint64> &visible,qint64 step,const QString &text){
 
 QString groupedCallsRetryNote(const QStringList &grouped,const QHash<QString,QString> &commands){
     static const QSet<QString> groupableReads{
-        "read_file","read_progress","read_wiki","search_wiki","list_files","search_text","list_tools","tool_guide","recall",
+        "read_file","read_progress","read_wiki","search_wiki","read_card","list_files","search_text","list_tools","tool_guide","recall",
         "verify_file","verify_html"};
     QStringList operational;
     for(const auto &operation:grouped)

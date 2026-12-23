@@ -229,6 +229,12 @@ bool ProjectPanel::agentToolAllowed(const QString &actor,const QString &command)
             if(profile.toObject().value("agents").toArray().contains(actor))return true;
         return false;
     }
+    // The project cards (ProjectCards.cpp) are for the Master and the Workers whose list names them; who writes them reads them.
+    if(command=="read_card" || command=="write_card"){
+        if(actor!="AgentMaster" && !AgentRoles::isWorker(actor))return false;
+        const auto allowed=config.value(config.contains(actor)?actor:AgentRoles::role(actor)).toArray();
+        return allowed.contains("write_card") || allowed.contains(command);
+    }
     // FlowChartAgent only writes the flow: everything it needs is in its request.
     if(actor=="FlowChartAgent" || command=="submit_flow")
         return actor=="FlowChartAgent" && (command=="submit_flow" || command=="report_blocked");

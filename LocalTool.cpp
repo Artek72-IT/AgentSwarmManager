@@ -93,7 +93,8 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
         if(cancelled){unlock();return;}
         if(!ok){
             const bool toolNonZeroExit=snapshot.take("toolNonZeroExit").toBool();
-            if(action=="record_progress" || action=="read_progress" || action=="read_wiki" || action=="search_wiki"){
+            if(action=="record_progress" || action=="read_progress" || action=="read_wiki" || action=="search_wiki" ||
+               action=="read_card" || action=="write_card"){
                 dispatch(actor,context+"\n[Manager result] "+action+" failed | "+result);
                 return;
             }
@@ -205,6 +206,7 @@ void ProjectPanel::localTool(QString action,QString actor,QString id,QJsonObject
     if(action=="record_progress"){toolRecordProgress(call);return;}
     if(action=="read_progress"){toolReadProgress(call);return;}
     if(action=="read_wiki" || action=="search_wiki"){toolWiki(call);return;}
+    if(action=="read_card" || action=="write_card"){toolCards(call);return;}
     if(action=="recall"){toolRecall(call);return;}
     const bool indexRead=actor=="AgentMaster" && (action=="read_file" || action=="tool_guide") &&
         name.compare("TOOL_DEL_PROGETTO.md",Qt::CaseInsensitive)==0;

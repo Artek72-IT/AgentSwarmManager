@@ -200,7 +200,7 @@ bool ProjectPanel::projectResetPlan(bool wiki,QJsonObject &plan,QString &error){
     QJsonArray kept;
     for(const QString item:{"PrivateAgents (agent profiles and instructions)","project Markdown files and settings files",
                             "ProjectDocuments","OCRFiles (the scanned sources)","PrivateTools","GuideTool",
-                            "published tools in TaskFiles and TaskFiles/Revisions","WebAddons","recurring tasks",
+                            "published tools in TaskFiles and TaskFiles/Revisions","WebAddons","Schede (project cards)","recurring tasks",
                             "agent and project settings"})
         kept.append(item);
     if(!wiki)kept.append("Wiki");

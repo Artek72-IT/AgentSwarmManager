@@ -1,0 +1,281 @@
+{
+  "title": "write_card refuses a quote that is not in its source and leaves the correction to the Master, then saves two linked cards; the next task gets the card of the subject it names, with the current data, and so does the Worker it delegates to",
+  "settings": {
+    "coder": false,
+    "inspector": false,
+    "agent_tools_add": {
+      "AgentMaster": [
+        "write_card"
+      ],
+      "AgentWorker": [
+        "read_card"
+      ]
+    }
+  },
+  "task_files": {
+    "manual.md": "# Press P4\n\nThe press P4 uses **hydraulic oil** ISO 46.\nIt is made by Rossi SpA in Turin.\n",
+    "hours.md": "# Hours\n\n## P4\n1830 hours\n\n## P5\n12 hours\n"
+  },
+  "tasks": [
+    {
+      "markdown": "Create the cards of the project from manual.md.",
+      "expect": {
+        "state": "completed",
+        "events": [
+          "card.saved"
+        ],
+        "event_counts": [
+          {
+            "type": "card.saved",
+            "count": 2
+          }
+        ],
+        "files": [
+          {
+            "path": "Schede/schede.json",
+            "contains": [
+              "\"Press P4\"",
+              "\"manufacturer\""
+            ]
+          },
+          {
+            "path": "Schede/Press-P4-*.md",
+            "contains": [
+              "**Rossi**: manufacturer, 80%",
+              "1830 hours"
+            ],
+            "lacks": [
+              "12 hours"
+            ]
+          },
+          {
+            "path": "Schede/Rossi-*.md",
+            "contains": [
+              "**Press P4**: machine made, 80%"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "markdown": "Say when the oil of the P4 must be changed.",
+      "expect": {
+        "state": "completed"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "actor": "AgentMaster",
+      "reject_prompt": [
+        "Cards of the subjects"
+      ],
+      "calls": [
+        {
+          "op": "write_card",
+          "args": {
+            "title": "Rossi",
+            "refs": [
+              {
+                "source": "manual.md",
+                "quote": "It is made by Rossi SpA in Milan"
+              }
+            ],
+            "sections": [
+              {
+                "title": "Company",
+                "rows": [
+                  {
+                    "text": "Based in Milan.",
+                    "refs": [
+                      1
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Nothing saved",
+        "the quote is not in manual.md"
+      ],
+      "calls": [
+        {
+          "op": "write_card",
+          "args": {
+            "title": "Rossi",
+            "refs": [
+              {
+                "source": "manual.md",
+                "quote": "It is made by Rossi SpA in Turin"
+              }
+            ],
+            "sections": [
+              {
+                "title": "Company",
+                "rows": [
+                  {
+                    "text": "Based in Turin.",
+                    "refs": [
+                      1
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Card \"Rossi\" created with 0 links"
+      ],
+      "calls": [
+        {
+          "op": "write_card",
+          "args": {
+            "title": "Press P4",
+            "aliases": [
+              "P4"
+            ],
+            "refs": [
+              {
+                "source": "manual.md",
+                "quote": "The press P4 uses hydraulic oil ISO 46."
+              },
+              {
+                "source": "manual.md",
+                "quote": "It is made by Rossi SpA in Turin."
+              }
+            ],
+            "sections": [
+              {
+                "title": "Maintenance",
+                "rows": [
+                  {
+                    "text": "Oil ISO 46.",
+                    "refs": [
+                      1
+                    ]
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "card": "Rossi",
+                "type": "manufacturer",
+                "inverse": "machine made",
+                "weight": 80,
+                "text": "Built the press.",
+                "ref": 2
+              }
+            ],
+            "data": [
+              {
+                "title": "Hours",
+                "file": "hours.md",
+                "heading": "P4"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Card \"Press P4\" created with 1 links"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Cards written"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Cards of the subjects named in this assignment",
+        "# Press P4",
+        "Oil ISO 46. [1]",
+        "1830 hours"
+      ],
+      "reject_prompt": [
+        "Based in Turin"
+      ],
+      "calls": [
+        {
+          "op": "read_card",
+          "args": {
+            "title": "Rossi"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "Based in Turin. [1]",
+        "**Press P4**: machine made, 80%"
+      ],
+      "calls": [
+        {
+          "op": "delegate_task",
+          "args": {
+            "agent": "AgentWorker",
+            "task": "Check the oil of the P4 on its card."
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentWorker",
+      "expect_prompt": [
+        "Cards of the subjects named in this assignment",
+        "Oil ISO 46. [1]"
+      ],
+      "calls": [
+        {
+          "op": "read_card",
+          "args": {
+            "title": "Bianchi"
+          }
+        }
+      ]
+    },
+    {
+      "actor": "AgentWorker",
+      "expect_prompt": [
+        "No card named \"Bianchi\""
+      ],
+      "calls": [],
+      "content": "ISO 46 is the oil of the P4."
+    },
+    {
+      "actor": "AgentMaster",
+      "expect_prompt": [
+        "ISO 46"
+      ],
+      "calls": [
+        {
+          "op": "finish_task",
+          "args": {
+            "summary": "Done"
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {}
+}

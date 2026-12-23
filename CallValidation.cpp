@@ -9,7 +9,7 @@ namespace Calls{
 
 bool readOnly(const QString &operation){
     static const QSet<QString> operations{
-        "read_file","read_progress","read_wiki","search_wiki","list_files","search_text","list_tools","tool_guide","recall",
+        "read_file","read_progress","read_wiki","search_wiki","read_card","list_files","search_text","list_tools","tool_guide","recall",
         "verify_file","verify_html"};
     return operations.contains(operation);
 }
@@ -74,7 +74,7 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
     const QString name=context.commands.value(alias);
     static const QStringList localActions{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_wiki_source","publish_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","submit_python","submit_script","submit_cpp_file","invia_script","run_python","run_cpp","list_tools","tool_guide","run_tool",
         "submit_flow","node_done",
-        "web_search","fetch_url","read_web_page","publish_topic","finish_research","estimate","decide"};
+        "web_search","fetch_url","read_web_page","publish_topic","finish_research","estimate","decide","read_card","write_card"};
     if(localActions.contains(name)){
         auto properties=QJsonObject{};
         for(const auto &descriptor:context.tools){
@@ -119,6 +119,15 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
                 if(parsed.isObject())args["options"]=parsed.object();
             }
         }
+        if(name=="read_card" && !args.contains("title"))args["title"]="";
+        // Lists sent as JSON text are accepted as the lists they encode; Cards::save checks what they contain.
+        static const QStringList cardLists{"aliases","refs","sections","links","data"};
+        if(name=="write_card")
+            for(const auto &key:cardLists){
+                if(!args.contains(key))args[key]=QJsonArray{};
+                const auto parsed=QJsonDocument::fromJson(args.value(key).toString().toUtf8());
+                if(parsed.isArray())args[key]=parsed.array();
+            }
         if(name=="decide"){
             if(!args.contains("input"))args["input"]=QJsonObject{};
             if(args.value("input").isString()){
@@ -141,6 +150,7 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
             if(name=="run_tool" && key=="files")return value.isObject();
             if(name=="submit_flow" && key=="flow")return value.isObject();
             if(name=="estimate" && key=="options")return value.isObject();
+            if(name=="write_card" && cardLists.contains(key))return value.isArray();
             if(name=="decide" && key=="input")return value.isObject();
             if(name=="publish_topic" && key=="evidence"){
                 if(!value.isArray())return false;

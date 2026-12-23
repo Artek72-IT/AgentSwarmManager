@@ -701,7 +701,7 @@ void ProjectPanel::handleAgentReply(const AgentTurn &turn){
                     if(!checkpointCall(actor,payload,action,id,args,{})){blockTask(actor,id,"Could not save the resume point");return;}
                     localTool(action,actor,id,args,payload);return;
                 }
-                if(QStringList{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","run_python","run_cpp","submit_python","submit_script","submit_cpp_file","invia_script"}.contains(action)){
+                if(QStringList{"recall","read_file","read_progress","record_progress","read_wiki","search_wiki","read_card","write_card","write_file","list_files","search_text","apply_patch","verify_file","verify_html","check_package","install_package","run_python","run_cpp","submit_python","submit_script","submit_cpp_file","invia_script"}.contains(action)){
                     if(!checkpointCall(actor,payload,action,id,args,prefetchOperations)){
                         blockTask(actor,id,"Could not save the resume point");return;
                     }

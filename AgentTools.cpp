@@ -221,6 +221,33 @@ bool ProjectPanel::turnTools(TurnPlan &t){
                          {"additionalProperties",QJsonObject{{"type","string"}}}}}}));
         }
     }
+    if(actor=="AgentMaster" || AgentRoles::isWorker(actor)){
+        const auto text=[](const QString &description,int most){return QJsonObject{{"type","string"},{"description",description},{"maxLength",most}};};
+        const auto list=[](const QString &description,const QJsonObject &properties,const QJsonArray &required){
+            return QJsonObject{{"type","array"},{"description",description},
+                {"items",QJsonObject{{"type","object"},{"properties",properties},{"required",required}}}};
+        };
+        const QJsonObject numbers{{"type","array"},{"items",QJsonObject{{"type","integer"}}},{"description","Numbers of its references, from 1."}};
+        tools.append(functionTool("read_card","Read a project card: everything the project knows about one subject, with links, current data and references. "
+            "Without title, list the cards.",{{"title",QJsonObject{{"type","string"},{"description","Title or alias of the card."}}}}));
+        tools.append(functionTool("write_card","Create a project card, or replace it whole, for one lasting subject (a product, customer, machine, topic). "
+            "The Manager checks that every quote is in its source and saves nothing if anything is wrong.",
+            {{"title",text("Name of the subject.",80)},
+             {"aliases",QJsonObject{{"type","array"},{"description","Other names by which assignments may call it."},{"items",QJsonObject{{"type","string"}}}}},
+             {"refs",list("Passages the card relies on, numbered from 1 in this order.",
+                 {{"source",text("Project text file, as named by list_files or as Wiki/Web/<page>.md.",400)},
+                  {"quote",text("15 to 240 characters copied exactly from it.",240)}},{"source","quote"})},
+             {"sections",list("1 to 8 sections of 1 to 10 rows.",
+                 {{"title",text("Heading.",80)},{"rows",list("One fact a row.",{{"text",text("The fact.",320)},{"refs",numbers}},{"text","refs"})}},{"title","rows"})},
+             {"links",list("Links to other existing cards. Write each once: it is shown on both cards.",
+                 {{"card",text("Title of the other card.",80)},{"type",text("What the other card is for this one, such as supplier.",40)},
+                  {"inverse",text("What this card is for the other one, such as customer.",40)},
+                  {"weight",QJsonObject{{"type","integer"},{"description","Strength, 1 to 100."}}},{"text",text("Why.",320)},
+                  {"ref",QJsonObject{{"type","integer"},{"description","Number of its reference."}}}},{"card","type","inverse","weight","text","ref"})},
+             {"data",list("Up to 4 project files whose current content is shown on the card, for figures that change. Do not copy such figures in rows.",
+                 {{"title",text("Heading.",80)},{"file",text("Project text file.",400)},{"heading",text("Only the part under this heading; empty for the whole file.",200)}},
+                 {"title","file"})}}));
+    }
     const bool masterWithoutCoder=actor=="AgentMaster" && !snapshot.value("coderEnabled").toBool(true);
     if(actor=="AgentMaster")
         tools.append(functionTool("invia_script",
@@ -239,9 +266,11 @@ bool ProjectPanel::turnTools(TurnPlan &t){
             tools.append(functionTool("submit_cpp_file","Submit one self-contained C++17 .cpp file already saved with write_file, and its guide, for review. For inline source use compile_cpp.",{{"name",stringType},{"usage_md",usageGuide}}));
         }
     }
+    const bool cardsPresent=hasCards();
     for(qsizetype i=tools.size();i>0;--i){
         const QString command=tools.at(i-1).toObject().value("function").toObject().value("name").toString();
-        if(!agentToolAllowed(actor,command) || (!hasWiki && (command=="read_wiki" || command=="search_wiki")))tools.removeAt(i-1);
+        if(!agentToolAllowed(actor,command) || (!hasWiki && (command=="read_wiki" || command=="search_wiki")) ||
+           (command=="read_card" && !cardsPresent))tools.removeAt(i-1);
     }
     if(!markdownPreview && actor=="AgentInspector" && !reviewRun.isEmpty() && !agentToolAllowed(actor,"review_source")){
         assignmentFailed(actor,{},"The review_source command required for review is disabled by TOOL_AGENTI.json.");

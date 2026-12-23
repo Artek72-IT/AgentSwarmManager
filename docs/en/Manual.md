@@ -122,6 +122,22 @@ Each run takes place in a temporary working folder (`asm-build/<task>/run-*`). T
 
 For Python, the environment is created for the task. `ASM_PYTHON` lets you specify the base executable. **Approved Python packages** selects the local wheel catalog, used by the permitted installations. The tool writes a summary on stdout and diagnostics on stderr. `FORMATI_PROGETTO.json`, with the `estensioni` key, governs the permitted document formats.
 
+### Project cards
+
+A **card** gathers in one text everything the project knows about a lasting subject: a product, a customer, a machine, a topic. It sits beside the Wiki, which is organized by source and read in pages. Cards are in the `Schede` folder: `schede.json` is the store the Manager uses, the `.md` files are readable copies, rewritten when the card or one of its links changes, and `storia.jsonl` keeps the replaced versions. Corrections go through an agent: the Manager does not read the `.md` files back.
+
+| Operation | What the Manager does |
+|---|---|
+| `read_card` (optional `title`) | Returns the whole card, found by title or other name. Without `title` it lists the cards. |
+| `write_card` (`title`, `refs`, `sections`; optional `aliases`, `links`, `data`) | Creates the card or replaces it whole. If anything is wrong it saves nothing and lists the problems. |
+
+- **References.** Every row and every link names a reference: a project text file and a passage of 15-240 characters. The Manager saves only if it finds every passage in its file; spaces, line breaks and Markdown emphasis do not count. The check covers the passage: it does not prove that the row reads it correctly. A web page can be cited if it is saved in `Wiki/Web/`. `.py`, `.cpp`, `.h` and `.hpp` sources cannot be cited.
+- **Links.** Each is written once, with its type in both directions (such as *supplier* and *customer*), a weight from 1 to 100, the reason and the reference. It appears on both cards, highest weight first.
+- **Data that change.** `data` names up to 4 project files, or the part under a heading. The card shows their content at the moment an agent reads it, up to 3000 characters each: a tool updates the file and nobody rewrites the card.
+- **Attached cards.** If the assignment names the title or another name of a card, the Manager attaches it to the prompt of the Master and the Workers, without a read. It attaches up to 3 whole cards, within 16,000 bytes and a quarter of the context; it only names the others. Names of up to 4 characters count only with the same letter case.
+
+Cards are off until you add the commands in `TOOL_AGENTI.json`, to the `AgentMaster` or `AgentWorker` list: `write_card` also allows reading, `read_card` only reading and attached cards. Limits: 500 cards, 8 sections of 10 rows, 12 references and 16 links a card. The project reset keeps them.
+
 ### Wiki web research
 
 AgentWiki can also build the Wiki from the web, from an assignment, instead of from the project's sources. It is off until you enable it in **Wiki settings**, *Web research* box: there you choose the search service (Tavily or Brave Search), paste the API key (saved encrypted for the Windows user; alternatively `TAVILY_API_KEY` or `BRAVE_SEARCH_API_KEY`), set the limits per run (searches, pages read, results per search, note length, and *Token budget per research*: the tokens of one research run, separate from the budget of the project's tasks; empty uses *Token budget per update*, and if that is empty too the project's budget) and write the assignment, for example the list of topics and the sections each note must have. **Save and start web research** saves and queues the research. To keep it up to date, create a recurring task with *Runs: AgentWiki* (dashboard, Tasks tab, or `agent: "AgentWiki"` in `PUT /api/v1/web/schedules`): at each run its assignment starts a research, with the recurring task's own budget if set, otherwise the Wiki's.
@@ -425,6 +441,7 @@ The agent templates are in `templates/` in the sources and are copied to `tampla
 | [MemoryTools.cpp](../../MemoryTools.cpp), [FileTools.cpp](../../FileTools.cpp), [ToolSubmission.cpp](../../ToolSubmission.cpp), [ToolExecution.cpp](../../ToolExecution.cpp) | The handlers: progress, wiki and recall; listing, reading, writing, patching and checking of files; catalog and submission of sources for review; tool execution and package installation. |
 | [TaskFiles.cpp](../../TaskFiles.cpp), [ToolPublishing.cpp](../../ToolPublishing.cpp) | Task files and formats, publication and revisions of tools. |
 | [ProjectDocuments.cpp](../../ProjectDocuments.cpp), [ApiTasks.cpp](../../ApiTasks.cpp), [ExperimentChecks.cpp](../../ExperimentChecks.cpp) | Project documents and progress; tasks sent via API and MCP, verification and reproducibility. |
+| [Cards.cpp](../../Cards.cpp), [ProjectCards.cpp](../../ProjectCards.cpp) | Project cards: rules and text of the cards; store, operations and cards attached to assignments. |
 | [WikiResearch.cpp](../../WikiResearch.cpp), [WebResearch.cpp](../../WebResearch.cpp) | AgentWiki web research: operations, controlled download, page text, topic notes. |
 | [ProjectWiki.cpp](../../ProjectWiki.cpp), [DocumentImport.cpp](../../DocumentImport.cpp), [DocumentOcr.cpp](../../DocumentOcr.cpp), [import_project_documents.py](../../templates/import_project_documents.py) | Import, OCR, indexing, Wiki and source notes. |
 | [ManagerApi.cpp](../../ManagerApi.cpp), [ManagerMcpBridge.cpp](../../ManagerMcpBridge.cpp), [ManagerMcpScope.h](../../ManagerMcpScope.h) | HTTP and MCP boundaries, test project and exposed operations. |

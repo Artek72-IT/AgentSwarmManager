@@ -96,6 +96,9 @@ bool ProjectPanel::turnContext(TurnPlan &t){
     if(!condensing && !isolatedReview){
         if(!assignmentText.isEmpty())
             messages.append(QJsonObject{{"role","user"},{"content",assignmentText}});
+        const QString cards=assignmentCards(actor,(actor=="AgentMaster"?snapshot.value("apiAssignment").toString()+"\n":QString())+assignmentText,
+            commands,qMin<qsizetype>(16000,budget/4));
+        if(!cards.isEmpty())messages.append(QJsonObject{{"role","user"},{"content",cards}});
         if(delegated && snapshot.value("delegatedAgent").toString()==actor){
             const auto documents=snapshot.value("delegatedDocuments").toArray();
             if(!documents.isEmpty())messages.append(QJsonObject{{"role","user"},{"content",

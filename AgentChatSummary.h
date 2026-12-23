@@ -15,6 +15,7 @@ inline QString agentCommandSummary(const QString &operation){
         {"verify_html","Verifica una pagina HTML."},{"read_page","Legge una pagina web."},{"estimate","Chiede una stima al modello decisionale locale."},
         {"decide","Interroga il modello decisionale con un profilo del progetto."},
         {"read_progress","Consulta lo stato del progetto."},{"record_progress","Registra un aggiornamento del progetto."},
+        {"read_card","Legge una scheda del progetto."},{"write_card","Salva una scheda del progetto."},
         {"recall","Recupera un passaggio precedente."},{"search_wiki","Cerca nella wiki."},
         {"read_wiki","Legge una scheda della wiki."},{"read_wiki_source","Legge la fonte di una scheda."},
         {"publish_wiki","Pubblica una scheda nella wiki."},{"list_tools","Consulta il catalogo dei tool."},

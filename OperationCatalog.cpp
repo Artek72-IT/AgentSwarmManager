@@ -52,6 +52,8 @@ Result build(const QJsonArray &tools,const Context &context){
         if(operation=="recall")required=QJsonArray{"step"};
         if(operation=="read_progress")required=QJsonArray{};
         if(operation=="read_wiki")required=QJsonArray{};
+        if(operation=="read_card")required=QJsonArray{};
+        if(operation=="write_card")required=QJsonArray{"title","refs","sections"};
         if(operation=="search_wiki")required=QJsonArray{"query"};
         if(operation=="read_wiki_source")required=QJsonArray{};
         if(operation=="web_search")required=QJsonArray{"query"};
