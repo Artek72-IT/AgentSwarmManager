@@ -22,7 +22,7 @@ using namespace TaskToolsShared;
 
 QStringList ProjectPanel::projectFiles() const{
     const QDir root(QFileInfo(db.databaseName()).absolutePath());
-    const QStringList internal={"privateagents","privatejobs","privatetools","taskfiles","testruns","pythonenvs","asm-build",
+    const QStringList internal={"schede","privateagents","privatejobs","privatetools","taskfiles","testruns","pythonenvs","asm-build",
         "operazioni.log","conversazione.log","tool_del_progetto.md","agentswarmmanager.lock","wiki","ocrfiles","resetbackups",
         documentConfigName.toLower(),agentToolConfigName.toLower()};
     QStringList result,folders{QString()};

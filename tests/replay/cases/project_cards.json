@@ -1,5 +1,5 @@
 {
-  "title": "write_card refuses a quote that is not in its source and leaves the correction to the Master, then saves two linked cards; the next task gets the card of the subject it names, with the current data, and so does the Worker it delegates to",
+  "title": "write_card saves the right cards of a request and leaves the correction of the wrong one to the Master; the next task gets the card of the subject it names and the linked one, with the current data, and so does the Worker it delegates to",
   "settings": {
     "coder": false,
     "inspector": false,
@@ -42,7 +42,8 @@
             "path": "Schede/Press-P4-*.md",
             "contains": [
               "**Rossi**: manufacturer, 80%",
-              "1830 hours"
+              "1830 hours",
+              "> The press P4 uses hydraulic oil ISO 46."
             ],
             "lacks": [
               "12 hours"
@@ -74,22 +75,45 @@
         {
           "op": "write_card",
           "args": {
-            "title": "Rossi",
-            "refs": [
+            "cards": [
               {
-                "source": "manual.md",
-                "quote": "It is made by Rossi SpA in Milan"
-              }
-            ],
-            "sections": [
-              {
-                "title": "Company",
-                "rows": [
+                "title": "Press P4",
+                "aliases": [
+                  "P4"
+                ],
+                "facts": [
                   {
-                    "text": "Based in Milan.",
-                    "refs": [
-                      1
-                    ]
+                    "section": "Maintenance",
+                    "source": "manual.md",
+                    "quote": "The press P4 uses hydraulic oil ISO 46.",
+                    "text": "Oil ISO 46."
+                  }
+                ],
+                "links": [
+                  {
+                    "card": "Rossi",
+                    "type": "manufacturer",
+                    "inverse": "machine made",
+                    "weight": 80,
+                    "source": "manual.md",
+                    "quote": "It is made by Rossi SpA in Turin."
+                  }
+                ],
+                "data": [
+                  {
+                    "title": "Hours",
+                    "file": "hours.md",
+                    "heading": "P4"
+                  }
+                ]
+              },
+              {
+                "title": "Rossi",
+                "facts": [
+                  {
+                    "section": "Company",
+                    "source": "manual.md",
+                    "quote": "It is made by Rossi SpA in Milan"
                   }
                 ]
               }
@@ -101,29 +125,22 @@
     {
       "actor": "AgentMaster",
       "expect_prompt": [
-        "Nothing saved",
+        "Saved \"Press P4\" | the link to \"Rossi\" waits for that card",
+        "NOT saved \"Rossi\"",
         "the quote is not in manual.md"
       ],
       "calls": [
         {
           "op": "write_card",
           "args": {
-            "title": "Rossi",
-            "refs": [
+            "cards": [
               {
-                "source": "manual.md",
-                "quote": "It is made by Rossi SpA in Turin"
-              }
-            ],
-            "sections": [
-              {
-                "title": "Company",
-                "rows": [
+                "title": "Rossi",
+                "facts": [
                   {
-                    "text": "Based in Turin.",
-                    "refs": [
-                      1
-                    ]
+                    "section": "Company",
+                    "source": "manual.md",
+                    "quote": "It is made by Rossi SpA in Turin"
                   }
                 ]
               }
@@ -135,64 +152,7 @@
     {
       "actor": "AgentMaster",
       "expect_prompt": [
-        "Card \"Rossi\" created with 0 links"
-      ],
-      "calls": [
-        {
-          "op": "write_card",
-          "args": {
-            "title": "Press P4",
-            "aliases": [
-              "P4"
-            ],
-            "refs": [
-              {
-                "source": "manual.md",
-                "quote": "The press P4 uses hydraulic oil ISO 46."
-              },
-              {
-                "source": "manual.md",
-                "quote": "It is made by Rossi SpA in Turin."
-              }
-            ],
-            "sections": [
-              {
-                "title": "Maintenance",
-                "rows": [
-                  {
-                    "text": "Oil ISO 46.",
-                    "refs": [
-                      1
-                    ]
-                  }
-                ]
-              }
-            ],
-            "links": [
-              {
-                "card": "Rossi",
-                "type": "manufacturer",
-                "inverse": "machine made",
-                "weight": 80,
-                "text": "Built the press.",
-                "ref": 2
-              }
-            ],
-            "data": [
-              {
-                "title": "Hours",
-                "file": "hours.md",
-                "heading": "P4"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "actor": "AgentMaster",
-      "expect_prompt": [
-        "Card \"Press P4\" created with 1 links"
+        "Saved \"Rossi\""
       ],
       "calls": [
         {
@@ -209,12 +169,18 @@
         "Cards of the subjects named in this assignment",
         "# Press P4",
         "Oil ISO 46. [1]",
-        "1830 hours"
+        "1830 hours",
+        "# Rossi",
+        "made by Rossi SpA in Turin [1]"
       ],
       "reject_prompt": [
-        "Based in Turin"
+        "Cards of the subjects named in this assignment\n\n#"
       ],
       "calls": [
+        {
+          "op": "list_files",
+          "args": {}
+        },
         {
           "op": "read_card",
           "args": {
@@ -226,7 +192,6 @@
     {
       "actor": "AgentMaster",
       "expect_prompt": [
-        "Based in Turin. [1]",
         "**Press P4**: machine made, 80%"
       ],
       "calls": [
@@ -237,6 +202,9 @@
             "task": "Check the oil of the P4 on its card."
           }
         }
+      ],
+      "reject_prompt": [
+        "Press-P4-"
       ]
     },
     {

@@ -22,10 +22,18 @@ bool read(const QString &path,QString &text){
     return true;
 }
 
+QJsonObject fact(const QString &quote,const QString &text={},const QString &source="TaskFiles/manual.md"){
+    QJsonObject out{{"section","Maintenance"},{"source",source},{"quote",quote}};
+    if(!text.isEmpty())out["text"]=text;
+    return out;
+}
+
+QJsonObject link(const QString &card,const QString &type="manufacturer",const QString &inverse="machine made",int weight=80){
+    return {{"card",card},{"type",type},{"inverse",inverse},{"weight",weight},{"source","TaskFiles/manual.md"},{"quote","Made by Rossi."}};
+}
+
 QJsonObject card(const QString &title,QJsonObject changes={}){
-    QJsonObject out{{"title",title},{"aliases",QJsonArray{}},
-        {"refs",QJsonArray{QJsonObject{{"source","TaskFiles/manual.md"},{"quote","uses hydraulic oil ISO 46, changed every 2000 hours"}}}},
-        {"sections",QJsonArray{QJsonObject{{"title","Maintenance"},{"rows",QJsonArray{QJsonObject{{"text","Oil ISO 46."},{"refs",QJsonArray{1}}}}}}}}};
+    QJsonObject out{{"title",title},{"facts",QJsonArray{fact("uses hydraulic oil ISO 46, changed every 2000 hours")}}};
     for(auto it=changes.begin();it!=changes.end();++it)out[it.key()]=it.value();
     return out;
 }
@@ -37,24 +45,28 @@ int main(int argc,char **argv){
     using namespace Cards;
     const QString today="2026-12-23";
     QJsonObject store;
-    {   // A valid card; the quote is found across line breaks and Markdown emphasis.
-        const auto problems=save(store,card("Rossi",{{"aliases",QJsonArray{"Rossi SpA"}}}),today,read);
-        expect(problems.isEmpty(),"valid card: "+problems.join("; "));
-        expect(find(store,"rossi spa")=="Rossi","found by alias, letter case ignored");
-        expect(find(store,"Bianchi").isEmpty(),"unknown card");
-    }
-    {   // A link is written once and shown on both cards; data is read again at every rendering.
-        const QJsonObject link{{"card","Rossi SpA"},{"type","manufacturer"},{"inverse","machine made"},{"weight",80},{"text","Built the press."},{"ref",1}};
-        const auto problems=save(store,card("Press P4",{{"aliases",QJsonArray{"P4"}},{"links",QJsonArray{link}},
-            {"data",QJsonArray{QJsonObject{{"title","Hours"},{"file","TaskFiles/hours.md"},{"heading","P4"}}}}}),today,read);
+    {   // A link may come before the card it names, and is then tied to it by title or alias.
+        QStringList notes;
+        const auto problems=save(store,card("Press P4",{{"aliases",QJsonArray{"P4"}},{"links",QJsonArray{link("Rossi SpA")}},
+            {"facts",QJsonArray{fact("uses hydraulic oil ISO 46, changed every 2000 hours"),fact("ISO 46, changed every 2000 hours","Oil change every 2000 hours.")}},
+            {"data",QJsonArray{QJsonObject{{"title","Hours"},{"file","TaskFiles/hours.md"},{"heading","P4"}}}}}),today,read,&notes);
         expect(problems.isEmpty(),"card with link and data: "+problems.join("; "));
-        const QString press=render(store,"Press P4",read),maker=render(store,"Rossi",read);
-        expect(press.contains("- **Rossi**: manufacturer, 80%. Built the press. [1]"),"link on the card that wrote it: "+press);
-        expect(maker.contains("- **Press P4**: machine made, 80%. Built the press. [1]"),"link on the other card: "+maker);
+        expect(notes.join(";").contains("\"Rossi SpA\" waits"),"waiting link noted: "+notes.join(";"));
+        expect(linked(store,"Press P4").isEmpty(),"no linked card yet");
+        notes.clear();
+        expect(save(store,card("Rossi",{{"aliases",QJsonArray{"Rossi SpA"}},{"links",QJsonArray{link("P4","machine made","manufacturer")}}}),today,read,&notes).isEmpty(),"second card");
+        expect(notes.isEmpty() && store["links"].toArray().size()==1,"the same link written from the other side is not repeated");
+        expect(linked(store,"Rossi")==QStringList("Press P4") && linked(store,"Press P4")==QStringList("Rossi"),"linked both ways");
+        expect(find(store,"rossi spa")=="Rossi" && find(store,"Bianchi").isEmpty(),"found by alias, letter case ignored");
+        const QString press=render(store,"Press P4",read),maker=render(store,"Rossi",read),full=render(store,"Press P4",read,true);
+        expect(press.contains("- **Rossi**: manufacturer, 80%. Made by Rossi. [1]"),"link on the card that wrote it: "+press);
+        expect(maker.contains("- **Press P4**: machine made, 80%. Made by Rossi. [1]"),"link on the other card: "+maker);
         expect(press.contains("1830 hours") && press.contains("### Detail") && !press.contains("12 hours"),"only the heading asked for");
-        expect(press.contains("- Oil ISO 46. [1]") && press.contains("1. TaskFiles/manual.md: \"uses hydraulic oil"),"rows and references");
+        expect(press.contains("- uses hydraulic oil ISO 46, changed every 2000 hours [1]\n- Oil change every 2000 hours. [1]\n"),"facts");
+        expect(press.count("## Maintenance")==1 && press.contains("Sources: [1] TaskFiles/manual.md\n") && !press.contains("  > "),"one heading, one source, no quotes");
+        expect(full.contains("- Oil change every 2000 hours. [1]\n  > ISO 46, changed every 2000 hours\n"),"quotes for the user");
         const auto gone=[](const QString &,QString &){return false;};
-        expect(render(store,"Press P4",gone).contains("file not available: TaskFiles/hours.md"),"missing data file reported");
+        expect(render(store,"Press P4",gone).contains("(file not available)"),"missing data file reported");
     }
     {   // Refused requests leave the store as it was.
         const auto before=store;
@@ -62,19 +74,17 @@ int main(int argc,char **argv){
             const auto problems=save(store,request,today,read).join("; ");
             expect(problems.contains(text),"refused with \""+text+"\": "+problems);
         };
-        const auto ref=[](const QString &source,const QString &quote){return QJsonArray{QJsonObject{{"source",source},{"quote",quote}}};};
-        refused(card("New",{{"refs",ref("TaskFiles/manual.md","uses hydraulic oil ISO 68, changed")}}),"not in TaskFiles/manual.md");
-        refused(card("New",{{"refs",ref("TaskFiles/none.md","uses hydraulic oil ISO 46")}}),"not a readable project file");
-        refused(card("New",{{"refs",ref("TaskFiles/manual.md","oil")}}),"15 to 240");
-        refused(card("New",{{"refs",QJsonArray{}}}),"refs: 1 to");
-        refused(card("New",{{"sections",QJsonArray{QJsonObject{{"title","A section"},{"rows",QJsonArray{QJsonObject{{"text","No source"}}}}}}}}),"refs must list");
-        refused(card("New",{{"sections",QJsonArray{QJsonObject{{"title","A section"},{"rows",QJsonArray{QJsonObject{{"text","x"},{"refs",QJsonArray{2}}}}}}}}}),"refs must list");
-        refused(card("New",{{"sections",QJsonArray{}}}),"sections: 1 to");
+        const auto facts=[](const QJsonObject &item){return QJsonObject{{"facts",QJsonArray{item}}};};
+        refused(card("New",facts(fact("uses hydraulic oil ISO 68, changed"))),"not in TaskFiles/manual.md");
+        refused(card("New",facts(fact("uses hydraulic oil ISO 46",{},"TaskFiles/none.md"))),"not a readable project file");
+        refused(card("New",facts(fact("oil"))),"8 to 320");
+        refused(card("New",{{"facts",QJsonArray{}}}),"facts: 1 to");
+        refused(card("New",facts({{"source","TaskFiles/manual.md"},{"quote","Made by Rossi."}})),"section must be");
         refused(card("New",{{"aliases",QJsonArray{"P4"}}}),"belongs to the card \"Press P4\"");
         refused(card("P4"),"is an alias of the card \"Press P4\"");
-        refused(card("New",{{"links",QJsonArray{QJsonObject{{"card","Bianchi"},{"type","a"},{"inverse","b"},{"weight",10},{"text","x"},{"ref",1}}}}}),"write that card first");
-        refused(card("New",{{"links",QJsonArray{QJsonObject{{"card","Rossi"},{"type","a"},{"inverse","b"},{"weight",0},{"text","x"},{"ref",1}}}}}),"weight from 1");
-        refused(card("Rossi",{{"links",QJsonArray{QJsonObject{{"card","P4"},{"type","machine made"},{"inverse","manufacturer"},{"weight",80},{"text","x"},{"ref",1}}}}}),"already written on the card \"Press P4\"");
+        refused(card("New",{{"links",QJsonArray{link("New")}}}),"title of another card");
+        refused(card("New",{{"links",QJsonArray{link("Rossi","a","b",0)}}}),"weight from 1");
+        refused(card("New",{{"links",QJsonArray{link("Rossi","")}}}),"type and inverse");
         refused(card("New",{{"data",QJsonArray{QJsonObject{{"title","Hours"},{"file","TaskFiles/hours.md"},{"heading","P9"}}}}}),"no heading");
         refused(card("# New"),"title must be");
         expect(store==before,"store unchanged after refusals");

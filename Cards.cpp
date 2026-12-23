@@ -1,5 +1,6 @@
 #include "Cards.h"
 #include <QCryptographicHash>
+#include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <algorithm>
@@ -39,7 +40,7 @@ QString find(const QJsonObject &store,const QString &name){
     return {};
 }
 
-QStringList save(QJsonObject &store,const QJsonObject &request,const QString &today,const Reader &read){
+QStringList save(QJsonObject &store,const QJsonObject &request,const QString &today,const Reader &read,QStringList *notes){
     QStringList problems;
     const QString title=clean(request.value("title"));
     if(!validName(title))return {"title must be 2 to 80 characters, without Markdown marks"};
@@ -60,40 +61,33 @@ QStringList save(QJsonObject &store,const QJsonObject &request,const QString &to
         else if(alias.compare(key,Qt::CaseInsensitive)!=0)aliases.append(alias);
     }
 
-    QJsonArray refs;
-    const auto givenRefs=request.value("refs").toArray();
-    if(givenRefs.isEmpty() || givenRefs.size()>maxRefs)problems.append(QString("refs: 1 to %1 references").arg(maxRefs));
-    int number=0;
-    for(const auto &value:givenRefs){
-        const auto item=value.toObject();
-        const QString source=item.value("source").toString().trimmed(),quote=clean(item.value("quote")),where=QString("ref %1: ").arg(++number);
-        QString text;
-        if(quote.size()<15 || quote.size()>maxQuote)problems.append(where+QString("quote must be 15 to %1 characters").arg(maxQuote));
-        else if(!read(source,text))problems.append(where+"\""+source+"\" is not a readable project file");
-        else if(!plain(text).contains(plain(quote)))problems.append(where+"the quote is not in "+source+": copy it exactly");
-        refs.append(QJsonObject{{"source",source},{"quote",quote}});
-    }
-    const auto validRef=[&refs](const QJsonValue &value){return value.isDouble() && value.toInt()==value.toDouble() && value.toInt()>=1 && value.toInt()<=refs.size();};
-
-    QJsonArray sections;
-    const auto givenSections=request.value("sections").toArray();
-    if(givenSections.isEmpty() || givenSections.size()>maxSections)problems.append(QString("sections: 1 to %1").arg(maxSections));
-    for(const auto &value:givenSections){
-        const auto item=value.toObject();
-        const QString name=clean(item.value("title"));
-        const auto givenRows=item.value("rows").toArray();
-        if(!validName(name))problems.append("every section needs a title of 2 to 80 characters");
-        if(givenRows.isEmpty() || givenRows.size()>maxRows)problems.append("section \""+name+QString("\": 1 to %1 rows").arg(maxRows));
-        QJsonArray rows;
-        for(const auto &rowValue:givenRows){
-            const auto row=rowValue.toObject();
-            const QString text=clean(row.value("text")),where="section \""+name+QString("\" row %1: ").arg(rows.size()+1);
-            const auto used=row.value("refs").toArray();
-            if(text.isEmpty() || text.size()>maxText)problems.append(where+QString("text of 1 to %1 characters").arg(maxText));
-            if(used.isEmpty() || !std::all_of(used.begin(),used.end(),validRef))problems.append(where+"refs must list the numbers of its references");
-            rows.append(QJsonObject{{"text",text},{"refs",used}});
+    // The passage behind a fact or a link, checked; the text is optional and says the same in other words.
+    QHash<QString,QString> texts;
+    const auto passage=[&](const QJsonObject &item,const QString &where){
+        const QString source=item.value("source").toString().trimmed(),quote=clean(item.value("quote")),text=clean(item.value("text"));
+        if(quote.size()<minQuote || quote.size()>maxQuote)problems.append(where+QString("quote must be %1 to %2 characters").arg(minQuote).arg(maxQuote));
+        else{
+            if(!texts.contains(source)){
+                QString content;
+                texts.insert(source,read(source,content)?plain(content):QString());
+            }
+            if(texts.value(source).isEmpty())problems.append(where+"\""+source+"\" is not a readable project file");
+            else if(!texts.value(source).contains(plain(quote)))problems.append(where+"the quote is not in "+source+": copy it exactly");
         }
-        sections.append(QJsonObject{{"title",name},{"rows",rows}});
+        if(text.size()>maxText)problems.append(where+QString("text of at most %1 characters").arg(maxText));
+        QJsonObject out{{"source",source},{"quote",quote}};
+        if(!text.isEmpty() && plain(text)!=plain(quote))out["text"]=text;
+        return out;
+    };
+    QJsonArray facts;
+    const auto givenFacts=request.value("facts").toArray();
+    if(givenFacts.isEmpty() || givenFacts.size()>maxFacts)problems.append(QString("facts: 1 to %1").arg(maxFacts));
+    for(const auto &value:givenFacts){
+        const QString where=QString("fact %1: ").arg(facts.size()+1),section=clean(value.toObject().value("section"));
+        if(!validName(section))problems.append(where+"section must be a heading of 2 to 80 characters");
+        auto fact=passage(value.toObject(),where);
+        fact["section"]=section;
+        facts.append(fact);
     }
 
     QJsonArray data;
@@ -112,61 +106,95 @@ QStringList save(QJsonObject &store,const QJsonObject &request,const QString &to
     QJsonArray links;
     for(const auto &value:store.value("links").toArray())
         if(value.toObject().value("of").toString()!=key)links.append(value);
+    // Links that were waiting for this card, by its title or another name.
+    for(qsizetype i=0;i<links.size();++i){
+        auto link=links.at(i).toObject();
+        const QString other=link.value("other").toString();
+        if(other!=key && !cards.contains(other) && names(key,QJsonObject{{"aliases",aliases}}).contains(other,Qt::CaseInsensitive)){
+            link["other"]=key;
+            links.replace(i,link);
+        }
+    }
+    const auto othersLinks=links;
     const auto givenLinks=request.value("links").toArray();
     if(givenLinks.size()>maxLinks)problems.append(QString("links: at most %1").arg(maxLinks));
-    number=0;
+    int number=0;
     for(const auto &value:givenLinks){
         const auto item=value.toObject();
-        const QString other=find(store,item.value("card").toString()),type=clean(item.value("type")),inverse=clean(item.value("inverse")),
-            text=clean(item.value("text")),where=QString("link %1: ").arg(++number);
+        const QString name=clean(item.value("card")),known=find(store,name),other=known.isEmpty()?name:known,
+            type=clean(item.value("type")),inverse=clean(item.value("inverse")),where=QString("link %1: ").arg(++number);
         const auto weight=item.value("weight").toInt();
-        if(other.isEmpty() || other==key)problems.append(where+"\""+clean(item.value("card"))+"\" is not another existing card: write that card first");
+        if(!validName(other) || other.compare(key,Qt::CaseInsensitive)==0)problems.append(where+"card must be the title of another card");
         if(type.isEmpty() || type.size()>40 || inverse.isEmpty() || inverse.size()>40)
             problems.append(where+"type and inverse of 1 to 40 characters, for example \"supplier\" and \"customer\"");
-        if(text.isEmpty() || text.size()>maxText)problems.append(where+QString("text of 1 to %1 characters").arg(maxText));
         if(weight<1 || weight>100)problems.append(where+"weight from 1 to 100");
-        for(const auto &known:store.value("links").toArray()){
-            const auto link=known.toObject();
-            if(!other.isEmpty() && link.value("of")==other && link.value("other")==key &&
-               link.value("type").toString().compare(inverse,Qt::CaseInsensitive)==0)
-                problems.append(where+"already written on the card \""+other+"\" and shown on both: leave it out");
-        }
-        if(!validRef(item.value("ref")))problems.append(where+"ref must be the number of its reference");
-        else links.append(QJsonObject{{"of",key},{"other",other},{"type",type},{"inverse",inverse},{"weight",weight},{"text",text},
-            {"ref",refs.at(item.value("ref").toInt()-1)}});
+        auto link=passage(item,where);
+        const bool written=std::any_of(othersLinks.begin(),othersLinks.end(),[&](const QJsonValue &entry){
+            const auto old=entry.toObject();
+            return old.value("of").toString()==other && old.value("other").toString()==key &&
+                old.value("type").toString().compare(inverse,Qt::CaseInsensitive)==0;
+        });
+        if(written)continue;   // the other card already has it, and it is shown on both
+        if(known.isEmpty() && notes)notes->append("the link to \""+other+"\" waits for that card");
+        for(const auto &field:{std::pair{"of",key},std::pair{"other",other},std::pair{"type",type},std::pair{"inverse",inverse}})
+            link[QLatin1String(field.first)]=field.second;
+        link["weight"]=weight;
+        links.append(link);
     }
     if(!problems.isEmpty())return problems;
-    cards[key]=QJsonObject{{"updated",today},{"aliases",aliases},{"sections",sections},{"refs",refs},{"data",data}};
+    const QJsonObject card{{"updated",today},{"aliases",aliases},{"facts",facts},{"data",data}};
+    cards[key]=card;
     store["version"]=1;
     store["cards"]=cards;
     store["links"]=links;
     return {};
 }
 
-QString render(const QJsonObject &store,const QString &title,const Reader &read){
+QStringList linked(const QJsonObject &store,const QString &title){
+    QList<QPair<int,QString>> found;
+    const auto cards=store.value("cards").toObject();
+    for(const auto &value:store.value("links").toArray()){
+        const auto link=value.toObject();
+        const QString of=link.value("of").toString(),other=link.value("other").toString();
+        const QString name=of==title?other:other==title?of:QString();
+        if(cards.contains(name))found.append({link.value("weight").toInt(),name});
+    }
+    std::stable_sort(found.begin(),found.end(),[](const auto &a,const auto &b){return a.first>b.first;});
+    QStringList out;
+    for(const auto &item:found)out.append(item.second);
+    out.removeDuplicates();
+    return out;
+}
+
+QString render(const QJsonObject &store,const QString &title,const Reader &read,bool quotes){
     const auto card=store.value("cards").toObject().value(title).toObject();
     if(card.isEmpty())return {};
-    auto refs=card.value("refs").toArray();
     QString out="# "+title+"\n\n";
-    QStringList aliases;
+    QStringList aliases,sources,sections;
     for(const auto &alias:card.value("aliases").toArray())aliases.append(alias.toString());
     out+="Updated "+card.value("updated").toString()+(aliases.isEmpty()?QString():" | also: "+aliases.join(", "))+"\n";
-    const auto numbers=[](const QJsonArray &used){QString text;for(const auto &n:used)text+=QString(" [%1]").arg(n.toInt());return text;};
-    for(const auto &value:card.value("sections").toArray()){
-        const auto item=value.toObject();
-        out+="\n## "+item.value("title").toString()+"\n";
-        for(const auto &row:item.value("rows").toArray())
-            out+="- "+row.toObject().value("text").toString()+numbers(row.toObject().value("refs").toArray())+"\n";
+    // A fact is the passage itself, or the agent's wording of it.
+    const auto line=[&](const QJsonObject &item){
+        const QString source=item.value("source").toString(),quote=item.value("quote").toString(),text=item.value("text").toString();
+        if(!sources.contains(source))sources.append(source);
+        return (text.isEmpty()?quote:text)+QString(" [%1]\n").arg(sources.indexOf(source)+1)+
+            (quotes && !text.isEmpty()?"  > "+quote+"\n":QString());
+    };
+    const auto facts=card.value("facts").toArray();
+    for(const auto &fact:facts)sections.append(fact.toObject().value("section").toString());
+    sections.removeDuplicates();
+    for(const auto &name:std::as_const(sections)){
+        out+="\n## "+name+"\n";
+        for(const auto &fact:facts)if(fact.toObject().value("section").toString()==name)out+="- "+line(fact.toObject());
     }
     QList<QPair<int,QString>> links;
     for(const auto &value:store.value("links").toArray()){
         const auto link=value.toObject();
         const bool mine=link.value("of").toString()==title;
         if(!mine && link.value("other").toString()!=title)continue;
-        auto index=std::find(refs.begin(),refs.end(),link.value("ref"))-refs.begin();
-        if(index==refs.size())refs.append(link.value("ref"));
-        links.append({link.value("weight").toInt(),QString("- **%1**: %2, %3%. %4 [%5]\n").arg(link.value(mine?"other":"of").toString(),
-            link.value(mine?"type":"inverse").toString()).arg(link.value("weight").toInt()).arg(link.value("text").toString()).arg(index+1)});
+        const int weight=link.value("weight").toInt();
+        links.append({weight,"- **"+link.value(mine?"other":"of").toString()+"**: "+link.value(mine?"type":"inverse").toString()+
+            QString(", %1%. ").arg(weight)+line(link)});
     }
     std::stable_sort(links.begin(),links.end(),[](const auto &a,const auto &b){return a.first>b.first;});
     if(!links.isEmpty())out+="\n## Linked cards\n";
@@ -174,18 +202,14 @@ QString render(const QJsonObject &store,const QString &title,const Reader &read)
     for(const auto &value:card.value("data").toArray()){
         const auto item=value.toObject();
         QString text;
-        out+="\n## "+item.value("title").toString()+"\n";
-        if(!read(item.value("file").toString(),text)){out+="(file not available: "+item.value("file").toString()+")\n";continue;}
+        out+="\n## "+item.value("title").toString()+" (current, from "+item.value("file").toString()+")\n";
+        if(!read(item.value("file").toString(),text)){out+="(file not available)\n";continue;}
         text=section(text,item.value("heading").toString()).trimmed();
-        out+=text.left(3000)+(text.size()>3000?"\n[continues in "+item.value("file").toString()+"]":"")+"\n";
+        out+=text.left(3000)+(text.size()>3000?"\n[continues in the file]":"")+"\n";
     }
-    out+="\n## References\n";
-    int number=0;
-    for(const auto &value:refs){
-        const auto ref=value.toObject();
-        out+=QString("%1. ").arg(++number)+ref.value("source").toString()+": \""+ref.value("quote").toString()+"\"\n";
-    }
-    return out;
+    out+="\nSources:";
+    for(qsizetype i=0;i<sources.size();++i)out+=QString(" [%1] ").arg(i+1)+sources.at(i);
+    return out+"\n";
 }
 
 QString listing(const QJsonObject &store){

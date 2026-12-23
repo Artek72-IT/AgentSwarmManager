@@ -120,14 +120,11 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
             }
         }
         if(name=="read_card" && !args.contains("title"))args["title"]="";
-        // Lists sent as JSON text are accepted as the lists they encode; Cards::save checks what they contain.
-        static const QStringList cardLists{"aliases","refs","sections","links","data"};
-        if(name=="write_card")
-            for(const auto &key:cardLists){
-                if(!args.contains(key))args[key]=QJsonArray{};
-                const auto parsed=QJsonDocument::fromJson(args.value(key).toString().toUtf8());
-                if(parsed.isArray())args[key]=parsed.array();
-            }
+        // Cards sent as JSON text are accepted as the list they encode; Cards::save checks what they contain.
+        if(name=="write_card" && args.value("cards").isString()){
+            const auto parsed=QJsonDocument::fromJson(args.value("cards").toString().toUtf8());
+            if(parsed.isArray())args["cards"]=parsed.array();
+        }
         if(name=="decide"){
             if(!args.contains("input"))args["input"]=QJsonObject{};
             if(args.value("input").isString()){
@@ -150,7 +147,7 @@ Verdict validate(const QString &alias,QJsonObject &args,const Context &context){
             if(name=="run_tool" && key=="files")return value.isObject();
             if(name=="submit_flow" && key=="flow")return value.isObject();
             if(name=="estimate" && key=="options")return value.isObject();
-            if(name=="write_card" && cardLists.contains(key))return value.isArray();
+            if(name=="write_card" && key=="cards")return value.isArray();
             if(name=="decide" && key=="input")return value.isObject();
             if(name=="publish_topic" && key=="evidence"){
                 if(!value.isArray())return false;

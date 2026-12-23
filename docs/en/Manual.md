@@ -129,14 +129,16 @@ A **card** gathers in one text everything the project knows about a lasting subj
 | Operation | What the Manager does |
 |---|---|
 | `read_card` (optional `title`) | Returns the whole card, found by title or other name. Without `title` it lists the cards. |
-| `write_card` (`title`, `refs`, `sections`; optional `aliases`, `links`, `data`) | Creates the card or replaces it whole. If anything is wrong it saves nothing and lists the problems. |
+| `write_card` (`cards`: 1 to 12 cards) | Creates each card or replaces it whole. A card has `title`, `facts` and, if needed, `aliases`, `links`, `data`. Wrong cards are not saved and the Manager lists their problems; the others are saved. |
 
-- **References.** Every row and every link names a reference: a project text file and a passage of 15-240 characters. The Manager saves only if it finds every passage in its file; spaces, line breaks and Markdown emphasis do not count. The check covers the passage: it does not prove that the row reads it correctly. A web page can be cited if it is saved in `Wiki/Web/`. `.py`, `.cpp`, `.h` and `.hpp` sources cannot be cited.
-- **Links.** Each is written once, with its type in both directions (such as *supplier* and *customer*), a weight from 1 to 100, the reason and the reference. It appears on both cards, highest weight first.
+- **Facts and sources.** Every fact and every link is a passage of 8-320 characters copied from a project text file; `text` rewords it only when it is not clear by itself. The Manager saves the card only if it finds every passage in its file; spaces, line breaks and Markdown emphasis do not count. The check covers the passage: it does not prove that the rewording is right, and the `.md` files show both. A name without folder is looked for in `TaskFiles`, then in `ProjectDocuments`. A web page can be cited if it is saved in `Wiki/Web/`. `.py`, `.cpp`, `.h` and `.hpp` sources cannot be cited.
+- **Links.** Each is written once, with its type in both directions (such as *supplier* and *customer*), a weight from 1 to 100 and the passage that proves it. It appears on both cards, highest weight first. A link to a card that does not exist yet waits for it.
 - **Data that change.** `data` names up to 4 project files, or the part under a heading. The card shows their content at the moment an agent reads it, up to 3000 characters each: a tool updates the file and nobody rewrites the card.
-- **Attached cards.** If the assignment names the title or another name of a card, the Manager attaches it to the prompt of the Master and the Workers, without a read. It attaches up to 3 whole cards, within 16,000 bytes and a quarter of the context; it only names the others. Names of up to 4 characters count only with the same letter case.
+- **Attached cards.** If the assignment names the title or another name of a card, the Manager attaches it to the prompt of the Master and the Workers, without a read. It attaches up to 3 whole cards, within 16,000 bytes and a quarter of the context; it only names the others. It then adds the cards linked to these, up to 6 in all, while the total fits in half of the room. Names of up to 4 characters count only with the same letter case.
 
-Cards are off until you add the commands in `TOOL_AGENTI.json`, to the `AgentMaster` or `AgentWorker` list: `write_card` also allows reading, `read_card` only reading and attached cards. Limits: 500 cards, 8 sections of 10 rows, 12 references and 16 links a card. The project reset keeps them.
+Cards are off until you add the commands in `TOOL_AGENTI.json`, to the `AgentMaster` or `AgentWorker` list: `write_card` also allows reading, `read_card` only reading and attached cards. Limits: 500 cards, 60 facts and 16 links a card. The project reset keeps them. The file lists and searches of the agents do not show the `Schede` folder.
+
+Measured on 23 December 2026 with `deepseek-v4-flash`: an invented company, 8 short documents, three questions repeated 3 times. With cards, about 116,000 tokens for the three questions and 9 right answers out of 9; without, about 187,000 tokens and 3 out of 9, because the model did not read the minutes that corrected a manual. Writing the cards took about 90,000 tokens, recovered after about 4 questions. It is a small test: other documents and models may give other results.
 
 ### Wiki web research
 
